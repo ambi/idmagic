@@ -36,7 +36,8 @@ type ScimGroupRef struct {
 }
 
 type ScimRepository interface {
-	SaveUserRef(ctx context.Context, ref *ScimUserRef) error
+	// CreateUserRef は新しい対応を保存する。同じ scim_id の対応があれば失敗し、別の User へ付け替えない。
+	CreateUserRef(ctx context.Context, ref *ScimUserRef) error
 	FindUserRefByScimID(ctx context.Context, tenantID, scimID string) (*ScimUserRef, error)
 	FindUserRefByUserID(ctx context.Context, tenantID, userID string) (*ScimUserRef, error)
 	FindUserRefByAnchor(ctx context.Context, tenantID, tokenID, anchor string) (*ScimUserRef, error)
@@ -45,7 +46,8 @@ type ScimRepository interface {
 	FindUserRefsByUserIDs(ctx context.Context, tenantID string, userIDs []string) ([]*ScimUserRef, error)
 	DeleteUserRef(ctx context.Context, tenantID, scimID string) error
 
-	SaveGroupRef(ctx context.Context, ref *ScimGroupRef) error
+	// CreateGroupRef は新しい対応を保存する。同じ scim_id の対応があれば失敗し、別の Group へ付け替えない。
+	CreateGroupRef(ctx context.Context, ref *ScimGroupRef) error
 	FindGroupRefByScimID(ctx context.Context, tenantID, scimID string) (*ScimGroupRef, error)
 	FindGroupRefByGroupID(ctx context.Context, tenantID, groupID string) (*ScimGroupRef, error)
 	FindGroupRefsByGroupIDs(ctx context.Context, tenantID string, groupIDs []string) ([]*ScimGroupRef, error)

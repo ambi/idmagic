@@ -105,7 +105,7 @@ func (w *writes) CreateUser(ctx context.Context, ref scimports.ScimUserRef, user
 			return err
 		}
 		ref.TenantID, ref.UserID = created.TenantID, created.ID
-		return refs.SaveUserRef(ctx, &ref)
+		return refs.CreateUserRef(ctx, &ref)
 	})
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (w *writes) CreateGroup(ctx context.Context, scimID string, group *groupdom
 				return err
 			}
 		}
-		return refs.SaveGroupRef(ctx, &scimports.ScimGroupRef{TenantID: created.TenantID, ScimID: scimID, GroupID: created.ID})
+		return refs.CreateGroupRef(ctx, &scimports.ScimGroupRef{TenantID: created.TenantID, ScimID: scimID, GroupID: created.ID})
 	})
 	if err != nil {
 		return nil, err

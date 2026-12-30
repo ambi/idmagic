@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
@@ -40,7 +42,7 @@ func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}
-	if err := userRepo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), userRepo, user); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
@@ -108,7 +110,7 @@ func TestChangePasswordRejectsCurrentPasswordMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -139,7 +141,7 @@ func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
@@ -180,7 +182,7 @@ func TestChangePasswordRejectsBreachedPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
@@ -222,7 +224,7 @@ func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: initialHash,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

@@ -154,7 +154,7 @@ func seedAuthorizationCodeFor(
 	for _, change := range changes {
 		change(record)
 	}
-	if err := fixture.codes.Save(tenantports.WithTenantID(context.Background(), tenantID), record); err != nil {
+	if err := fixture.codes.Create(tenantports.WithTenantID(context.Background(), tenantID), record); err != nil {
 		t.Fatalf("認可コードの保存: %v", err)
 	}
 }
@@ -174,7 +174,7 @@ func seedRefreshToken(
 		Scopes:   []string{"openid", "offline_access"},
 		IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: absoluteExpiresAt,
 	}
-	if err := fixture.refreshes.Save(testing_tenant.Default(context.Background()), record); err != nil {
+	if err := fixture.refreshes.Create(testing_tenant.Default(context.Background()), record); err != nil {
 		t.Fatalf("リフレッシュトークンの保存: %v", err)
 	}
 	return record
@@ -487,7 +487,7 @@ func seedApprovedDeviceCode(t *testing.T, fixture *refusalFixture, tenantID, dev
 		State: spec.DeviceFlowApproved, UserID: &userID, AuthTime: &authTime,
 		IntervalSeconds: 5, IssuedAt: now, ExpiresAt: now.Add(10 * time.Minute),
 	}
-	if err := fixture.devices.Save(tenantports.WithTenantID(context.Background(), tenantID), record); err != nil {
+	if err := fixture.devices.Create(tenantports.WithTenantID(context.Background(), tenantID), record); err != nil {
 		t.Fatalf("device_code の保存: %v", err)
 	}
 }

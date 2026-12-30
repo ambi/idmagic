@@ -65,7 +65,7 @@ func templateRoundTrip(t *testing.T, f SettingsFixture) {
 		CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second),
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *override)
-	if err := f.Templates.Save(ctx, override); err != nil {
+	if err := putTemplate(ctx, f, override); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got := findTemplate(t, f, f.TenantA, "ja")
@@ -73,12 +73,19 @@ func templateRoundTrip(t *testing.T, f SettingsFixture) {
 		t.Fatal("保存した上書きを読めない")
 	}
 	testing_roundtrip.AssertEqual(t, *override, *got)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Templates.Update(ctx, f.TenantA, override.Key, "ja", func(current *notificationports.TemplateOverride) (*notificationports.TemplateOverride, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	if other := findTemplate(t, f, f.TenantA, "en"); other != nil {
 		t.Fatalf("ほかのロケールに上書きが現れた: %+v", other)
 	}
 	resaved := *override
 	resaved.Subject, resaved.CreatedAt, resaved.UpdatedAt = "パスワード再設定（改訂）", f.Now.Add(time.Hour), f.Now.Add(time.Hour)
-	if err := f.Templates.Save(ctx, &resaved); err != nil {
+	if err := putTemplate(ctx, f, &resaved); err != nil {
 		t.Fatalf("Save again: %v", err)
 	}
 	if got := findTemplate(t, f, f.TenantA, "ja"); got == nil || got.Subject != resaved.Subject || !got.CreatedAt.Equal(f.Now) {
@@ -108,7 +115,7 @@ func templateTenant(t *testing.T, f SettingsFixture) {
 		TenantID: f.TenantA, Key: notificationports.TemplateKeyPasswordReset, Locale: "en",
 		Subject: "Reset", BodyText: "text", BodyHTML: "<p>text</p>", CreatedAt: f.Now, UpdatedAt: f.Now,
 	}
-	if err := f.Templates.Save(ctx, override); err != nil {
+	if err := putTemplate(ctx, f, override); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got := findTemplate(t, f, f.TenantB, "en"); got != nil {
@@ -151,7 +158,7 @@ func branding(t *testing.T, f SettingsFixture) {
 		CreatedAt:   f.Now, UpdatedAt: f.Now.Add(time.Second),
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *full)
-	if err := f.Branding.Save(ctx, full); err != nil {
+	if err := putBranding(ctx, f, full); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Branding.FindByTenant(ctx, f.TenantA)
@@ -159,9 +166,6 @@ func branding(t *testing.T, f SettingsFixture) {
 		t.Fatalf("FindByTenant = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
-	testing_invariants.RequireRejected(t, *full,
-		func(b *tenancydomain.TenantBranding) error { return f.Branding.Save(ctx, b) },
-		func() (*tenancydomain.TenantBranding, error) { return f.Branding.FindByTenant(ctx, f.TenantA) })
 	testing_invariants.RequireRejected(t, *full,
 		func(b *tenancydomain.TenantBranding) error {
 			_, err := f.Branding.Update(ctx, f.TenantA, func(*tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) { return b, nil })
@@ -171,6 +175,13 @@ func branding(t *testing.T, f SettingsFixture) {
 	if leaked, err := f.Branding.FindByTenant(ctx, f.TenantB); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの FindByTenant = (%+v, %v)", leaked, err)
 	}
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Branding.Update(ctx, f.TenantA, func(current *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	if _, err := f.Branding.Update(ctx, f.TenantA, func(current *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
 		current.ProductName = "discarded"
 		return nil, errNoChange
@@ -198,7 +209,7 @@ func brandingAssets(t *testing.T, f SettingsFixture) {
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *logo)
 	for _, asset := range []*tenancydomain.TenantBrandingAsset{logo, favicon} {
-		if err := f.Assets.Save(ctx, asset); err != nil {
+		if err := f.Assets.Create(ctx, asset); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 	}
@@ -207,6 +218,13 @@ func brandingAssets(t *testing.T, f SettingsFixture) {
 		t.Fatalf("Find = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *logo, *got)
+	other := *logo
+	other.Data, other.SizeBytes = []byte{4, 5}, 2
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(a *tenancydomain.TenantBrandingAsset) error { return f.Assets.Create(ctx, a) },
+		func() (*tenancydomain.TenantBrandingAsset, error) {
+			return f.Assets.Find(ctx, f.TenantA, logo.Kind, logo.ID)
+		})
 	if leaked, err := f.Assets.Find(ctx, f.TenantB, logo.Kind, logo.ID); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの Find = (%+v, %v)", leaked, err)
 	}
@@ -222,4 +240,16 @@ func brandingAssets(t *testing.T, f SettingsFixture) {
 	if kept, err := f.Assets.Find(ctx, f.TenantA, favicon.Kind, favicon.ID); err != nil || kept == nil {
 		t.Fatalf("ほかの種類のアセット = (%+v, %v)、残るはず", kept, err)
 	}
+}
+
+func putTemplate(ctx context.Context, f SettingsFixture, override *notificationports.TemplateOverride) error {
+	_, err := f.Templates.Update(ctx, override.TenantID, override.Key, override.Locale, func(*notificationports.TemplateOverride) (*notificationports.TemplateOverride, error) {
+		return override, nil
+	})
+	return err
+}
+
+func putBranding(ctx context.Context, f SettingsFixture, branding *tenancydomain.TenantBranding) error {
+	_, err := f.Branding.Update(ctx, branding.TenantID, func(*tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) { return branding, nil })
+	return err
 }

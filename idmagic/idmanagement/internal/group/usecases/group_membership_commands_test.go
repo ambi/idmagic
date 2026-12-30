@@ -20,7 +20,7 @@ func TestGroupMembershipCommandsDesiredState(t *testing.T) {
 	users := pgstore.NewUserRepository(t)
 	users.Seed(&userdomain.User{ID: pgstore.ID("alice"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "unused", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now})
 	groups := pgstore.NewGroupRepository(t)
-	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("engineering"), TenantID: pgstore.ID("tenant-a"), Name: "Engineering", MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := groups.Create(ctx, &groupdomain.Group{ID: pgstore.ID("engineering"), TenantID: pgstore.ID("tenant-a"), Name: "Engineering", MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	events := []spec.DomainEvent{}

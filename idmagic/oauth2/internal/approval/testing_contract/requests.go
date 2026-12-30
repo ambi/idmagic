@@ -57,7 +57,7 @@ func newApproval(f ApprovalFixture, userID string, now time.Time) *approvaldomai
 
 func saveApproval(t *testing.T, f ApprovalFixture, rec *approvaldomain.ApprovalRequest) {
 	t.Helper()
-	if err := f.Store.Save(f.Context, rec); err != nil {
+	if err := f.Store.Create(f.Context, rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 }
@@ -120,9 +120,10 @@ func approvalRoundTrip(t *testing.T, f ApprovalFixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
 	for _, valid := range []approvaldomain.ApprovalRequest{*full, started} {
-		testing_invariants.RequireRejected(t, valid,
-			func(rec *approvaldomain.ApprovalRequest) error { return f.Store.Save(f.Context, rec) },
-			func() (*approvaldomain.ApprovalRequest, error) { return findApproval(t, f, valid.ID), nil })
+		testing_invariants.RequireRejected(t, valid, func(rec *approvaldomain.ApprovalRequest) error { return f.Store.Create(f.Context, rec) }, func() (*approvaldomain.ApprovalRequest, error) { return findApproval(t, f, valid.ID), nil })
+		recreated := valid
+		recreated.ExpiresAt = recreated.ExpiresAt.Add(time.Minute)
+		testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(rec *approvaldomain.ApprovalRequest) error { return f.Store.Create(f.Context, rec) }, func() (*approvaldomain.ApprovalRequest, error) { return findApproval(t, f, valid.ID), nil })
 	}
 }
 

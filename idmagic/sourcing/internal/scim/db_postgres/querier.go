@@ -9,6 +9,8 @@ import (
 )
 
 type Querier interface {
+	CreateScimGroupRef(ctx context.Context, arg CreateScimGroupRefParams) error
+	CreateScimUserRef(ctx context.Context, arg CreateScimUserRefParams) error
 	DeleteScimGroupRef(ctx context.Context, arg DeleteScimGroupRefParams) error
 	DeleteScimUserRef(ctx context.Context, arg DeleteScimUserRefParams) error
 	FindScimGroupRefByGroupID(ctx context.Context, arg FindScimGroupRefByGroupIDParams) (*FindScimGroupRefByGroupIDRow, error)
@@ -22,8 +24,6 @@ type Querier interface {
 	// 接続は uuid を text として登録しているが、uuid[] の要素はバイナリで符号化されるため、
 	// 配列は text[] で受け取ってから uuid[] にする。
 	ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUserRefsByUserIDsParams) ([]*ScimUserRef, error)
-	SaveScimGroupRef(ctx context.Context, arg SaveScimGroupRefParams) error
-	SaveScimUserRef(ctx context.Context, arg SaveScimUserRefParams) error
 	SetScimUserDelegation(ctx context.Context, arg SetScimUserDelegationParams) (int64, error)
 	SetScimUserSourceAnchor(ctx context.Context, arg SetScimUserSourceAnchorParams) (int64, error)
 }

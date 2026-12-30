@@ -28,7 +28,7 @@ func TestPersistenceContract(t *testing.T) {
 			CreatedAt: now, UpdatedAt: now,
 		}
 		connections := &db_postgres.ConnectionRepository{Pool: db}
-		if err := connections.Save(context.Background(), connection); err != nil {
+		if err := connections.Create(context.Background(), connection); err != nil {
 			t.Fatalf("seed connection: %v", err)
 		}
 		return testing_contract.Fixture{
@@ -47,7 +47,7 @@ func TestIdentityContract(t *testing.T) {
 		tenant := pgfixtures.SeedTenant(t, db)
 		now := pgfixtures.TestClock()
 		connection := testConnection(t, tenant.ID, now)
-		if err := (&db_postgres.ConnectionRepository{Pool: db}).Save(context.Background(), connection); err != nil {
+		if err := (&db_postgres.ConnectionRepository{Pool: db}).Create(context.Background(), connection); err != nil {
 			t.Fatalf("seed connection: %v", err)
 		}
 		return testing_contract.IdentityFixture{

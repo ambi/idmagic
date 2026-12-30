@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -32,7 +34,7 @@ func TestReceiverConnectsWithItsOwnAccessToken(t *testing.T) {
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, Scope: "ssf.read ssf.manage",
 		IDTokenSignedResponseAlg: "RS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.Clients.Save(t.Context(), client); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), s.Clients, client); err != nil {
 		t.Fatal(err)
 	}
 	do := func(request *http.Request, want int) map[string]any {
@@ -69,7 +71,7 @@ func TestReceiverConnectsWithItsOwnAccessToken(t *testing.T) {
 	}
 
 	client.Scope = "openid"
-	if err := s.Clients.Save(t.Context(), client); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), s.Clients, client); err != nil {
 		t.Fatal(err)
 	}
 	manage(http.MethodGet, endpoint+"?stream_id="+created["stream_id"].(string), "", http.StatusForbidden)

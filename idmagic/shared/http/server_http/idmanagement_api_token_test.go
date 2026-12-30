@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -142,7 +144,7 @@ func TestAccountTokenWithMismatchedUserIDChangesNothing(t *testing.T) {
 		t.Fatalf("前提が壊れている: 保存されたトークンが %d 件", len(stored))
 	}
 	stored[0].UserID = apiTokenAdminSub
-	if err := stack.repo.Save(context.Background(), stored[0]); err != nil {
+	if _, err := rows.Isolated(t).Exec(t.Context(), "UPDATE api_tokens SET user_id = $1 WHERE id = $2", stored[0].UserID, stored[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -168,7 +170,7 @@ func TestAccountTokenWithMismatchedUserIDChangesNothing(t *testing.T) {
 
 	// 対照: 食い違いを戻すと同じトークンで同じ変更が通る。
 	stored[0].UserID = apiTokenTargetSub
-	if err := stack.repo.Save(context.Background(), stored[0]); err != nil {
+	if _, err := rows.Isolated(t).Exec(t.Context(), "UPDATE api_tokens SET user_id = $1 WHERE id = $2", stored[0].UserID, stored[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	accepted := stack.accountProfileRequest(t, http.MethodPatch, tenancydomain.DefaultRealm, token,

@@ -264,7 +264,7 @@ func TestWithdrawingConsentRevokesRefreshTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	issued.Record.TenantID = tenancydomain.DefaultTenantID
-	if err := fixture.refresh.Save(t.Context(), issued.Record); err != nil {
+	if err := fixture.refresh.Create(t.Context(), issued.Record); err != nil {
 		t.Fatal(err)
 	}
 	if revoked := fixture.withdraw(t); revoked.Code != http.StatusNoContent {

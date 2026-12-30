@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -67,7 +69,7 @@ func TestListTenantKeyHealth(t *testing.T) {
 
 	// テナントを 2 つ作成
 	for _, realm := range []string{"tenant-a", "tenant-b"} {
-		if err := tenantRepo.Save(ctx, &tenancydomain.Tenant{
+		if err := testing_tenant.Put(ctx, tenantRepo, &tenancydomain.Tenant{
 			ID: rows.ID(realm), Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive,
 			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {

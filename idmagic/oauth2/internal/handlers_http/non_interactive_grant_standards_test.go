@@ -67,9 +67,9 @@ type nigCountingApprovalStore struct {
 	saves atomic.Int64
 }
 
-func (s *nigCountingApprovalStore) Save(ctx context.Context, rec *oauthdomain.ApprovalRequest) error {
+func (s *nigCountingApprovalStore) Create(ctx context.Context, rec *oauthdomain.ApprovalRequest) error {
 	s.saves.Add(1)
-	return s.ApprovalRequestStore.Save(ctx, rec)
+	return s.ApprovalRequestStore.Create(ctx, rec)
 }
 
 type nigFixture struct {
@@ -292,7 +292,7 @@ func (f *nigFixture) advanceApprovalClock(t *testing.T, authReqID string, d time
 	if err := f.approvals.DeleteAllForSub(ctx, rec.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.approvals.Save(ctx, rec); err != nil {
+	if err := f.approvals.Create(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
 }

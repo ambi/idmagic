@@ -19,18 +19,19 @@ func (r *ReceivedSecurityEventRepository) ExistsByJTI(ctx context.Context, tenan
 	})
 }
 
-func (r *ReceivedSecurityEventRepository) Save(ctx context.Context, e *ssdomain.ReceivedSecurityEvent) error {
+func (r *ReceivedSecurityEventRepository) Record(ctx context.Context, e *ssdomain.ReceivedSecurityEvent) (bool, error) {
 	if err := e.Validate(); err != nil {
-		return err
+		return false, err
 	}
 	subjectJSON, err := json.Marshal(e.Subject)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return New(r.Pool).SaveReceivedSecurityEvent(ctx, SaveReceivedSecurityEventParams{
+	recorded, err := New(r.Pool).RecordReceivedSecurityEvent(ctx, RecordReceivedSecurityEventParams{
 		ID: e.ID, TenantID: e.TenantID, StreamID: e.StreamID, SetJti: e.SetJTI,
 		EventType: string(e.EventType), Subject: subjectJSON,
 		VerificationResult: string(e.VerificationResult), ReceivedAt: e.ReceivedAt,
 		ReflectedAt: timestamptzOrNilPtr(e.ReflectedAt),
 	})
+	return recorded > 0, err
 }

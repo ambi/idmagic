@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
@@ -29,7 +31,7 @@ func newAdminAuthEventBucketPaginationHandler(t *testing.T) (*echo.Echo, *authnp
 	t.Helper()
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
-	if err := users.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), users, &userdomain.User{
 		ID: pgstore.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

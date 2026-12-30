@@ -4,6 +4,7 @@ package testing_contract
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -42,6 +43,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		check func(*testing.T, Fixture)
 	}{
 		{"往復", roundTrip},
+		{"付与と更新の条件", grantAndRenew},
 		{"撤回と削除の件数", revokeAndDelete},
 		{"テナントの分離", tenantIsolation},
 		{"一覧のページ", listPages},
@@ -61,8 +63,8 @@ func consent(f Fixture, userID, clientID string) *consentdomain.Consent {
 
 func save(t *testing.T, f Fixture, c *consentdomain.Consent) {
 	t.Helper()
-	if err := f.Repository.Save(context.Background(), f.TenantID, c); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Repository.Grant(context.Background(), f.TenantID, c); err != nil {
+		t.Fatalf("Grant: %v", err)
 	}
 }
 
@@ -93,8 +95,46 @@ func roundTrip(t *testing.T, f Fixture) {
 	testing_roundtrip.AssertEqual(t, *c, *got,
 		testing_roundtrip.Except("AuthorizationDetails", "認可詳細を含む要求は毎回同意を求めるので、保存した同意の認可詳細はどの判定も読まない"))
 	testing_invariants.RequireRejected(t, *c,
-		func(c *consentdomain.Consent) error { return f.Repository.Save(context.Background(), f.TenantID, c) },
+		func(c *consentdomain.Consent) error { return f.Repository.Grant(context.Background(), f.TenantID, c) },
 		func() (*consentdomain.Consent, error) { return find(t, f, f.TenantID, f.UserID, f.ClientID), nil })
+}
+
+// grantAndRenew は、付与が撤回していない同意を書き換えず、更新が撤回した同意と存在しない同意を作り直さないことを確かめる。
+// 付与の操作は、読んだ状態から使用量を予約し、この条件で状態が変わっていないことを確かめる。
+//
+//spec:covers REQ-TENANCY-050: 使用量を占める付与と占めない更新が、同時に確定した付与と撤回を上書きしないこと。
+func grantAndRenew(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := context.Background()
+	c := consent(f, f.UserID, f.ClientID)
+	if err := f.Repository.Renew(ctx, f.TenantID, c); !errors.Is(err, consentports.ErrConsentNotHeld) {
+		t.Fatalf("存在しない同意への Renew = %v、ErrConsentNotHeld のはず", err)
+	}
+	save(t, f, c)
+	other := *c
+	other.Scopes = []string{"openid"}
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(v *consentdomain.Consent) error { return f.Repository.Grant(ctx, f.TenantID, v) },
+		func() (*consentdomain.Consent, error) { return find(t, f, f.TenantID, f.UserID, f.ClientID), nil })
+	if err := f.Repository.Renew(ctx, f.TenantID, &other); err != nil {
+		t.Fatalf("Renew: %v", err)
+	}
+	if got := find(t, f, f.TenantID, f.UserID, f.ClientID); got == nil || !slices.Equal(got.Scopes, other.Scopes) {
+		t.Fatalf("更新した同意 = %+v、スコープ %v のはず", got, other.Scopes)
+	}
+	if _, err := f.Repository.Revoke(ctx, f.TenantID, f.UserID, f.ClientID, f.Now); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	if err := f.Repository.Renew(ctx, f.TenantID, c); !errors.Is(err, consentports.ErrConsentNotHeld) {
+		t.Fatalf("撤回した同意への Renew = %v、ErrConsentNotHeld のはず", err)
+	}
+	if got := find(t, f, f.TenantID, f.UserID, f.ClientID); got == nil || got.State != consentdomain.ConsentRevoked {
+		t.Fatalf("撤回した同意 = %+v、Revoked のはず", got)
+	}
+	save(t, f, c)
+	if got := find(t, f, f.TenantID, f.UserID, f.ClientID); got == nil || got.State != consentdomain.ConsentGranted || got.RevokedAt != nil {
+		t.Fatalf("付与し直した同意 = %+v、Granted のはず", got)
+	}
 }
 
 // revokeAndDelete は、撤回が最初の時刻を保ち、利用者の削除が使用量を占める行の件数を返すことを確かめる。
@@ -107,11 +147,11 @@ func revokeAndDelete(t *testing.T, f Fixture) {
 	c := consent(f, f.UserID, f.ClientID)
 	save(t, f, c)
 	revokedAt := f.Now.Add(time.Minute)
-	if err := f.Repository.Revoke(ctx, f.TenantID, c.UserID, c.ClientID, revokedAt); err != nil {
-		t.Fatalf("Revoke: %v", err)
+	if revoked, err := f.Repository.Revoke(ctx, f.TenantID, c.UserID, c.ClientID, revokedAt); err != nil || !revoked {
+		t.Fatalf("Revoke = (%v, %v)、撤回するはず", revoked, err)
 	}
-	if err := f.Repository.Revoke(ctx, f.TenantID, c.UserID, c.ClientID, revokedAt.Add(time.Minute)); err != nil {
-		t.Fatalf("Revoke again: %v", err)
+	if revoked, err := f.Repository.Revoke(ctx, f.TenantID, c.UserID, c.ClientID, revokedAt.Add(time.Minute)); err != nil || revoked {
+		t.Fatalf("二度目の Revoke = (%v, %v)、何もしないはず", revoked, err)
 	}
 	got := find(t, f, f.TenantID, c.UserID, c.ClientID)
 	if got == nil || got.State != consentdomain.ConsentRevoked || got.RevokedAt == nil || !got.RevokedAt.Equal(revokedAt) {
@@ -151,8 +191,8 @@ func tenantIsolation(t *testing.T, f Fixture) {
 	save(t, f, c)
 	grant := consent(f, f.UserID, "")
 	grant.AgentID = f.AgentID
-	if err := f.Repository.SaveAgentDelegation(ctx, f.TenantID, grant); err != nil {
-		t.Fatalf("SaveAgentDelegation: %v", err)
+	if err := f.Repository.GrantAgentDelegation(ctx, f.TenantID, grant); err != nil {
+		t.Fatalf("GrantAgentDelegation: %v", err)
 	}
 	if got := find(t, f, f.OtherTenantID, f.UserID, f.ClientID); got != nil {
 		t.Fatalf("別のテナントの Find が同意を返した: %+v", got)
@@ -160,11 +200,11 @@ func tenantIsolation(t *testing.T, f Fixture) {
 	if got, err := f.Repository.FindAgentDelegation(ctx, f.OtherTenantID, f.UserID, f.AgentID); err != nil || got != nil {
 		t.Fatalf("別のテナントの FindAgentDelegation = (%+v, %v)", got, err)
 	}
-	if err := f.Repository.Revoke(ctx, f.OtherTenantID, f.UserID, f.ClientID, f.Now); err != nil {
-		t.Fatalf("別のテナントの Revoke: %v", err)
+	if revoked, err := f.Repository.Revoke(ctx, f.OtherTenantID, f.UserID, f.ClientID, f.Now); err != nil || revoked {
+		t.Fatalf("別のテナントの Revoke = (%v, %v)、何もしないはず", revoked, err)
 	}
-	if err := f.Repository.RevokeAgentDelegation(ctx, f.OtherTenantID, f.UserID, f.AgentID, f.Now); err != nil {
-		t.Fatalf("別のテナントの RevokeAgentDelegation: %v", err)
+	if revoked, err := f.Repository.RevokeAgentDelegation(ctx, f.OtherTenantID, f.UserID, f.AgentID, f.Now); err != nil || revoked {
+		t.Fatalf("別のテナントの RevokeAgentDelegation = (%v, %v)、何もしないはず", revoked, err)
 	}
 	if err := f.Repository.TouchAgentDelegation(ctx, f.OtherTenantID, f.UserID, f.AgentID, f.Now); err != nil {
 		t.Fatalf("別のテナントの TouchAgentDelegation: %v", err)
@@ -295,8 +335,8 @@ func agentDelegation(t *testing.T, f Fixture) {
 	ctx := context.Background()
 	grant := consent(f, f.UserID, "")
 	grant.AgentID = f.AgentID
-	if err := f.Repository.SaveAgentDelegation(ctx, f.TenantID, grant); err != nil {
-		t.Fatalf("SaveAgentDelegation: %v", err)
+	if err := f.Repository.GrantAgentDelegation(ctx, f.TenantID, grant); err != nil {
+		t.Fatalf("GrantAgentDelegation: %v", err)
 	}
 	got, err := f.Repository.FindAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID)
 	if err != nil || got == nil {
@@ -305,7 +345,7 @@ func agentDelegation(t *testing.T, f Fixture) {
 	testing_roundtrip.AssertEqual(t, *grant, *got,
 		testing_roundtrip.Except("AuthorizationDetails", "代行の付与は認可詳細を持たない"))
 	testing_invariants.RequireRejected(t, *grant,
-		func(c *consentdomain.Consent) error { return f.Repository.SaveAgentDelegation(ctx, f.TenantID, c) },
+		func(c *consentdomain.Consent) error { return f.Repository.GrantAgentDelegation(ctx, f.TenantID, c) },
 		func() (*consentdomain.Consent, error) {
 			return f.Repository.FindAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID)
 		})
@@ -314,19 +354,34 @@ func agentDelegation(t *testing.T, f Fixture) {
 		t.Fatalf("TouchAgentDelegation: %v", err)
 	}
 	grant.Scopes = []string{"openid"}
-	if err := f.Repository.SaveAgentDelegation(ctx, f.TenantID, grant); err != nil {
-		t.Fatalf("SaveAgentDelegation again: %v", err)
+	if err := f.Repository.GrantAgentDelegation(ctx, f.TenantID, grant); !errors.Is(err, consentports.ErrConsentHeld) {
+		t.Fatalf("撤回していない付与への GrantAgentDelegation = %v、ErrConsentHeld のはず", err)
+	}
+	if err := f.Repository.RenewAgentDelegation(ctx, f.TenantID, grant); err != nil {
+		t.Fatalf("RenewAgentDelegation: %v", err)
 	}
 	got, err = f.Repository.FindAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID)
 	if err != nil || got == nil || got.LastUsedAt == nil || !got.LastUsedAt.Equal(usedAt) || !slices.Equal(got.Scopes, []string{"openid"}) {
 		t.Fatalf("置き換えた付与 = (%+v, %v)、利用の時刻を保つはず", got, err)
 	}
-	if err := f.Repository.RevokeAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID, usedAt); err != nil {
-		t.Fatalf("RevokeAgentDelegation: %v", err)
+	if revoked, err := f.Repository.RevokeAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID, usedAt); err != nil || !revoked {
+		t.Fatalf("RevokeAgentDelegation = (%v, %v)、撤回するはず", revoked, err)
+	}
+	if revoked, err := f.Repository.RevokeAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID, usedAt.Add(time.Minute)); err != nil || revoked {
+		t.Fatalf("二度目の RevokeAgentDelegation = (%v, %v)、何もしないはず", revoked, err)
+	}
+	if err := f.Repository.RenewAgentDelegation(ctx, f.TenantID, grant); !errors.Is(err, consentports.ErrConsentNotHeld) {
+		t.Fatalf("撤回した付与への RenewAgentDelegation = %v、ErrConsentNotHeld のはず", err)
 	}
 	got, err = f.Repository.FindAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID)
 	if err != nil || got == nil || got.State != consentdomain.ConsentRevoked || got.RevokedAt == nil || !got.RevokedAt.Equal(usedAt) {
 		t.Fatalf("撤回した付与 = (%+v, %v)", got, err)
+	}
+	if err := f.Repository.GrantAgentDelegation(ctx, f.TenantID, grant); err != nil {
+		t.Fatalf("撤回した後の GrantAgentDelegation: %v", err)
+	}
+	if got, err = f.Repository.FindAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID); err != nil || got == nil || got.State != consentdomain.ConsentGranted {
+		t.Fatalf("付与し直した付与 = (%+v, %v)、Granted のはず", got, err)
 	}
 	clients, err := f.Repository.FindAll(ctx, f.TenantID)
 	if err != nil {

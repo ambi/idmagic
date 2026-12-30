@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
@@ -49,7 +51,7 @@ func newStandardsFixture(t *testing.T, username string, policy PasswordPolicySna
 	}
 	now := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
 	userID := pgstore.ID(username)
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: userID, TenantID: pgstore.DefaultTenant, PreferredUsername: username, PasswordHash: encoded,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {

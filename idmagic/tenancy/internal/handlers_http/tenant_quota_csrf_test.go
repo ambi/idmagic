@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/labstack/echo/v5"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -43,7 +47,7 @@ type quotaCsrfServer struct {
 func systemConsoleOperator(t *testing.T) (*fakeAuthnResolver, *idmanagement.Module) {
 	t.Helper()
 	module := idmanagement.NewPostgresModule(rows.DB(t))
-	if err := module.UserRepo.Save(t.Context(), settingsActor(quotaOperatorID, tenancydomain.DefaultTenantID, []string{"system_admin"})); err != nil {
+	if err := testing_put.User(t.Context(), module.UserRepo, settingsActor(quotaOperatorID, tenancydomain.DefaultTenantID, []string{"system_admin"})); err != nil {
 		t.Fatal(err)
 	}
 	return &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
@@ -60,7 +64,7 @@ func quotaCsrfTenants(t *testing.T) tenantports.TenantRepository {
 		activeTenant(tenancydomain.DefaultTenantID, "Default"),
 		target,
 	} {
-		if err := tenants.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}

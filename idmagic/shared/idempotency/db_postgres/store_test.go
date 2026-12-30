@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
 	contract "github.com/ambi/idmagic/idmagic/shared/idempotency/testing_contract"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -24,7 +26,7 @@ func TestPostgresStoreContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := pgtest.Now()
-		if err := tenancy.NewPostgresModule(pool).TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: id, Realm: "idem-" + id[:8], DisplayName: "Idempotency", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenancy.NewPostgresModule(pool).TenantRepo, &tenancydomain.Tenant{ID: id, Realm: "idem-" + id[:8], DisplayName: "Idempotency", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		return id

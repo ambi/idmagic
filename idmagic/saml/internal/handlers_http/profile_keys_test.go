@@ -22,7 +22,14 @@ func saveProvisionedProfile(t *testing.T, repo samlports.SamlIdentityProviderPro
 	if err := (signingkeys.Module{KeyStore: keys}).FederationSigner().Provision(ctx, time.Now().UTC()); err != nil {
 		t.Fatalf("provision profile %s keys: %v", profile.ProfileID, err)
 	}
-	if err := repo.SaveIDPProfile(context.Background(), profile); err != nil {
+	// 一つのテストが複数のサーバーを組み立てると、同じプロファイルをもう一度置こうとする。
+	if saved, err := repo.FindIDPProfileByID(context.Background(), profile.TenantID, profile.ProfileID); err != nil || saved != nil {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err := repo.CreateIDPProfile(context.Background(), profile); err != nil {
 		t.Fatal(err)
 	}
 }

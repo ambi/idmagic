@@ -19,6 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -39,13 +43,13 @@ func newBrandingServer(t *testing.T, actor *userdomain.User, tenants ...*tenancy
 	t.Helper()
 	tenantRepo := tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo
 	for _, tenant := range tenants {
-		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
 	if actor != nil {
-		if err := userRepo.Save(context.Background(), actor); err != nil {
+		if err := testing_put.User(context.Background(), userRepo, actor); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -29,19 +29,17 @@ func seedEmailChangeToken(
 		IssuedAt:  testClock(),
 		ExpiresAt: testClock().Add(time.Hour),
 	}
-	if err := store.Save(context.Background(), envelope); err != nil {
+	if err := store.Create(context.Background(), envelope); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	return store, envelope
 }
 
-func changedUser(user *userdomain.User, newEmail string) *userdomain.User {
-	updated := *user
-	address := newEmail
-	updated.Email = &address
-	updated.EmailVerified = true
-	updated.UpdatedAt = testClock().Add(time.Minute)
-	return &updated
+func changeEmail(address string) userports.UserChange {
+	return func(user *userdomain.User) (bool, error) {
+		user.Email, user.EmailVerified, user.UpdatedAt = &address, true, testClock().Add(time.Minute)
+		return true, nil
+	}
 }
 
 func TestEmailChangeTokenStoreRefusesAnotherPurpose(t *testing.T) {
@@ -55,7 +53,7 @@ func TestEmailChangeTokenStoreRefusesAnotherPurpose(t *testing.T) {
 		Digest: actiontoken.Digest(uniqueID("digest")), IssuedAt: testClock(),
 		ExpiresAt: testClock().Add(time.Hour),
 	}
-	if err := store.Save(context.Background(), foreign); !errors.Is(err, actiontoken.ErrPurposeMismatch) {
+	if err := store.Create(context.Background(), foreign); !errors.Is(err, actiontoken.ErrPurposeMismatch) {
 		t.Fatalf("save error = %v, want ErrPurposeMismatch", err)
 	}
 	found, err := store.Find(context.Background(), foreign.Digest)
@@ -82,9 +80,9 @@ func TestEmailChangeTokenStoreFindReadsWithoutConsuming(t *testing.T) {
 			t.Fatalf("round trip lost data: %+v", found)
 		}
 	}
-	if err := store.ConsumeAndApply(ctx, userports.EmailChangeCommit{
+	if _, err := store.ConsumeAndApply(ctx, userports.EmailChangeCommit{
 		Digest: envelope.Digest, Now: testClock().Add(time.Minute),
-		User: changedUser(user, "new@example.com"),
+		UserID: user.ID, Change: changeEmail("new@example.com"),
 	}); err != nil {
 		t.Fatalf("consume after reads: %v", err)
 	}
@@ -105,10 +103,11 @@ func TestEmailChangeTokenStoreAppliesOnceUnderConcurrency(t *testing.T) {
 	results := make(chan error, 2)
 	for range 2 {
 		wg.Go(func() {
-			results <- store.ConsumeAndApply(context.Background(), userports.EmailChangeCommit{
+			_, err := store.ConsumeAndApply(context.Background(), userports.EmailChangeCommit{
 				Digest: envelope.Digest, Now: testClock().Add(time.Minute),
-				User: changedUser(user, "new@example.com"),
+				UserID: user.ID, Change: changeEmail("new@example.com"),
 			})
+			results <- err
 		})
 	}
 	wg.Wait()
@@ -142,10 +141,12 @@ func TestEmailChangeTokenStoreRollsBackWhenTheEffectFails(t *testing.T) {
 
 	// 同じテナントで使われている preferred_username へ変えようとして、
 	// 一意制約に当てる。トークンを使用済みにした後で作用が失敗する経路である。
-	broken := changedUser(user, "new@example.com")
-	broken.PreferredUsername = rival.PreferredUsername
-	if err := store.ConsumeAndApply(ctx, userports.EmailChangeCommit{
-		Digest: envelope.Digest, Now: testClock().Add(time.Minute), User: broken,
+	if _, err := store.ConsumeAndApply(ctx, userports.EmailChangeCommit{
+		Digest: envelope.Digest, Now: testClock().Add(time.Minute), UserID: user.ID,
+		Change: func(current *userdomain.User) (bool, error) {
+			current.PreferredUsername = rival.PreferredUsername
+			return changeEmail("new@example.com")(current)
+		},
 	}); err == nil {
 		t.Fatal("the conflicting effect was accepted")
 	}

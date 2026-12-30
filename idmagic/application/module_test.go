@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -20,14 +22,14 @@ import (
 //spec:covers REQ-APPLICATION-007: User は取得後の tenant_id を照合し、Group は tenant-scoped lookup を使って同一テナントの主体だけを公開する。
 func TestIDManagementSubjectDirectoryIsTenantScoped(t *testing.T) {
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{ID: rows.ID("tenant-user"), TenantID: rows.ID("tenant-a"), PreferredUsername: "tenant-user", CreatedAt: time.Now(), UpdatedAt: time.Now()})
-	_ = users.Save(context.Background(), &userdomain.User{ID: rows.ID("foreign-user"), TenantID: rows.ID("tenant-b"), PreferredUsername: "foreign-user", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = testing_put.User(context.Background(), users, &userdomain.User{ID: rows.ID("tenant-user"), TenantID: rows.ID("tenant-a"), PreferredUsername: "tenant-user", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = testing_put.User(context.Background(), users, &userdomain.User{ID: rows.ID("foreign-user"), TenantID: rows.ID("tenant-b"), PreferredUsername: "foreign-user", CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	groups := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	for _, group := range []*groupdomain.Group{
 		{ID: rows.ID("tenant-group"), TenantID: rows.ID("tenant-a"), Name: "Tenant Group", CreatedAt: time.Now(), UpdatedAt: time.Now()},
 		{ID: rows.ID("foreign-group"), TenantID: rows.ID("tenant-b"), Name: "Foreign Group", CreatedAt: time.Now(), UpdatedAt: time.Now()},
 	} {
-		if err := groups.Save(t.Context(), group); err != nil {
+		if err := testing_put.Group(t.Context(), groups, group); err != nil {
 			t.Fatalf("seed group: %v", err)
 		}
 	}

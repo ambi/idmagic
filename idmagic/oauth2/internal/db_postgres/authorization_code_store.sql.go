@@ -12,6 +12,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createAuthorizationCode = `-- name: CreateAuthorizationCode :exec
+INSERT INTO oauth2_authorization_codes (code, tenant_id, state, redeemed_at, issued_family_id, issued_access_jti, expires_at, payload)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type CreateAuthorizationCodeParams struct {
+	Code            string
+	TenantID        string
+	State           string
+	RedeemedAt      pgtype.Timestamptz
+	IssuedFamilyID  pgtype.Text
+	IssuedAccessJti pgtype.Text
+	ExpiresAt       time.Time
+	Payload         []byte
+}
+
+func (q *Queries) CreateAuthorizationCode(ctx context.Context, arg CreateAuthorizationCodeParams) error {
+	_, err := q.db.Exec(ctx, createAuthorizationCode,
+		arg.Code,
+		arg.TenantID,
+		arg.State,
+		arg.RedeemedAt,
+		arg.IssuedFamilyID,
+		arg.IssuedAccessJti,
+		arg.ExpiresAt,
+		arg.Payload,
+	)
+	return err
+}
+
 const deleteExpiredAuthorizationCodesBatch = `-- name: DeleteExpiredAuthorizationCodesBatch :execrows
 DELETE FROM oauth2_authorization_codes AS o
 WHERE o.code IN (
@@ -172,39 +202,4 @@ func (q *Queries) RedeemAuthorizationCode(ctx context.Context, arg RedeemAuthori
 		&i.IssuedAccessJti,
 	)
 	return &i, err
-}
-
-const saveAuthorizationCode = `-- name: SaveAuthorizationCode :exec
-INSERT INTO oauth2_authorization_codes (code, tenant_id, state, redeemed_at, issued_family_id, issued_access_jti, expires_at, payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (code) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, state = EXCLUDED.state, redeemed_at = EXCLUDED.redeemed_at,
-        issued_family_id = EXCLUDED.issued_family_id, issued_access_jti = EXCLUDED.issued_access_jti,
-        expires_at = EXCLUDED.expires_at,
-        payload = EXCLUDED.payload, updated_at = now()
-`
-
-type SaveAuthorizationCodeParams struct {
-	Code            string
-	TenantID        string
-	State           string
-	RedeemedAt      pgtype.Timestamptz
-	IssuedFamilyID  pgtype.Text
-	IssuedAccessJti pgtype.Text
-	ExpiresAt       time.Time
-	Payload         []byte
-}
-
-func (q *Queries) SaveAuthorizationCode(ctx context.Context, arg SaveAuthorizationCodeParams) error {
-	_, err := q.db.Exec(ctx, saveAuthorizationCode,
-		arg.Code,
-		arg.TenantID,
-		arg.State,
-		arg.RedeemedAt,
-		arg.IssuedFamilyID,
-		arg.IssuedAccessJti,
-		arg.ExpiresAt,
-		arg.Payload,
-	)
-	return err
 }

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
@@ -51,7 +53,7 @@ func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server))
 	email := "alice@example.com"
 	users.Seed(&userdomain.User{ID: pgstore.ID("admin"), PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now})
 	users.Seed(&userdomain.User{ID: pgstore.ID("u1"), PreferredUsername: "alice", PasswordHash: "unused", Email: &email, TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now})
-	if err := groups.Save(context.Background(), &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := groups.Create(context.Background(), &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: pgstore.ID("g1"), UserID: pgstore.ID("u1"), Source: groupdomain.MembershipSourceManual, CreatedAt: now}); err != nil {
@@ -191,7 +193,7 @@ func TestDataExportHTTP_GroupCustomColumns(t *testing.T) {
 			schemas := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 			now := time.Now().UTC()
 			for tenantID, key := range map[string]string{tenancydomain.DefaultTenantID: "cost_center", pgstore.ID("other-tenant"): "other_only"} {
-				if err := schemas.Save(ctx, &groupdomain.TenantGroupAttributeSchema{
+				if err := testing_put.GroupAttributeSchema(ctx, schemas, &groupdomain.TenantGroupAttributeSchema{
 					TenantID: tenantID, CreatedAt: now, UpdatedAt: now,
 					Attributes: []groupdomain.GroupAttributeDef{{Key: key, Type: idmdomain.AttributeTypeString}},
 				}); err != nil {

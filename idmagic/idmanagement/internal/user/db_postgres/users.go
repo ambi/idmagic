@@ -337,14 +337,14 @@ func usersFromRows(rows []*User, err error) ([]*userdomain.User, error) {
 	return out, nil
 }
 
-// Save は、User の行と unique の属性の値を一つのトランザクションで保存する。
-func (r *UserRepository) Save(ctx context.Context, u *userdomain.User) error {
+// Create は、User の行と unique の属性の値を一つのトランザクションで保存する。
+func (r *UserRepository) Create(ctx context.Context, u *userdomain.User) error {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := internalSaveUser(ctx, tx, u); err != nil {
+	if err := internalSaveUser(ctx, tx, u, createUserRow); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -366,14 +366,20 @@ func (r *UserRepository) Update(ctx context.Context, sub string, change userport
 	return updated, nil
 }
 
+// AdvancePurge は、手順を一文の条件付き更新で進める。同じ手順を進める二つの呼び出しのうち、一方だけが true を返す。
+func (r *UserRepository) AdvancePurge(ctx context.Context, sub string, from, to userdomain.PurgeStep) (bool, error) {
+	advanced, err := New(r.Pool).AdvanceUserPurge(ctx, AdvanceUserPurgeParams{ID: sub, Step: string(from), NextStep: string(to)})
+	return advanced > 0, err
+}
+
 // UserWriterInTx は、呼び出し側のトランザクションで User を保存する UserWriter を返す。
 // ほかのモジュールの書き込みと User の変更を同じトランザクションで確定させるため、組み立て地点が渡す。
 func UserWriterInTx(tx pgx.Tx) userports.UserWriter { return txUserWriter{tx: tx} }
 
 type txUserWriter struct{ tx pgx.Tx }
 
-func (w txUserWriter) Save(ctx context.Context, u *userdomain.User) error {
-	return internalSaveUser(ctx, w.tx, u)
+func (w txUserWriter) Create(ctx context.Context, u *userdomain.User) error {
+	return internalSaveUser(ctx, w.tx, u, createUserRow)
 }
 
 func (w txUserWriter) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {
@@ -401,7 +407,7 @@ func updateUserInTx(ctx context.Context, tx pgx.Tx, sub string, change userports
 	if !changed {
 		return user, nil
 	}
-	if err := internalSaveUser(ctx, tx, user); err != nil {
+	if err := internalSaveUser(ctx, tx, user, updateUserRow); err != nil {
 		return nil, err
 	}
 	row, err = New(tx).FindUserBySubIncludingDeleted(ctx, sub)
@@ -411,9 +417,9 @@ func updateUserInTx(ctx context.Context, tx pgx.Tx, sub string, change userports
 	return userFromRow(row)
 }
 
-// internalSaveUser は、呼び出し側のトランザクション tx で User の行を保存し、その User の
+// internalSaveUser は、呼び出し側のトランザクション tx で User の行を write で作るか更新し、その User の
 // unique の属性の値を一意性の表に書き直す。値の重なりは UniqueAttributeConflictError になる。
-func internalSaveUser(ctx context.Context, tx DBTX, u *userdomain.User) error {
+func internalSaveUser(ctx context.Context, tx DBTX, u *userdomain.User, write func(context.Context, *Queries, CreateUserParams) error) error {
 	if err := u.Validate(); err != nil {
 		return err
 	}
@@ -421,7 +427,11 @@ func internalSaveUser(ctx context.Context, tx DBTX, u *userdomain.User) error {
 	if err := q.LockUniqueAttributeValuesShared(ctx, u.TenantID); err != nil {
 		return err
 	}
-	if err := saveUserRow(ctx, q, u); err != nil {
+	row, err := userRow(u)
+	if err != nil {
+		return err
+	}
+	if err := write(ctx, q, row); err != nil {
 		return err
 	}
 	return writeUniqueAttributeValues(ctx, q, u)
@@ -467,22 +477,35 @@ func isUniqueAttributeValueViolation(err error) bool {
 		pgErr.ConstraintName == "user_unique_attribute_values_pkey"
 }
 
-func saveUserRow(ctx context.Context, q *Queries, u *userdomain.User) error {
+func createUserRow(ctx context.Context, q *Queries, row CreateUserParams) error {
+	return q.CreateUser(ctx, row)
+}
+
+func updateUserRow(ctx context.Context, q *Queries, row CreateUserParams) error {
+	return q.UpdateUser(ctx, UpdateUserParams{
+		ID: row.ID, PreferredUsername: row.PreferredUsername, PreferredUsernameKey: row.PreferredUsernameKey, EmailKey: row.EmailKey,
+		PasswordHash: row.PasswordHash, Name: row.Name, GivenName: row.GivenName, FamilyName: row.FamilyName,
+		Email: row.Email, EmailVerified: row.EmailVerified, MfaEnrolled: row.MfaEnrolled,
+		Roles: row.Roles, Lifecycle: row.Lifecycle, Attributes: row.Attributes, UpdatedAt: row.UpdatedAt,
+	})
+}
+
+func userRow(u *userdomain.User) (CreateUserParams, error) {
 	// lifecycle / attributes は JSONB に格納する。多値属性は本 PR では
 	// 単一カラムで持ち、検索が要るようになった段階で別テーブル化する。
 	roles, err := json.Marshal(u.Roles)
 	if err != nil {
-		return err
+		return CreateUserParams{}, err
 	}
 	lifecycle, err := json.Marshal(u.Lifecycle)
 	if err != nil {
-		return err
+		return CreateUserParams{}, err
 	}
 	attributes, err := json.Marshal(u.Attributes)
 	if err != nil {
-		return err
+		return CreateUserParams{}, err
 	}
-	return q.SaveUser(ctx, SaveUserParams{
+	return CreateUserParams{
 		ID:                u.ID,
 		TenantID:          u.TenantID,
 		PreferredUsername: u.PreferredUsername,
@@ -501,7 +524,7 @@ func saveUserRow(ctx context.Context, q *Queries, u *userdomain.User) error {
 		// 一意索引と検索が使う比較キーは、アプリケーションの判定と同じ関数で作る。
 		PreferredUsernameKey: idmdomain.NameKey(u.PreferredUsername),
 		EmailKey:             emailKeyOrNil(u.Email),
-	})
+	}, nil
 }
 
 func emailKeyOrNil(email *string) pgtype.Text {

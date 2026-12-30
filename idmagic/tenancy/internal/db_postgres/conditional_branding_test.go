@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/kernel"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -17,7 +19,7 @@ func TestBrandingConditionalWritesHaveOneWinner(t *testing.T) {
 	repo := &TenantBrandingRepository{Pool: db}
 	now := pgtest.Now()
 	initial := &tenancydomain.TenantBranding{TenantID: tenant.ID, ProductName: "Initial", CreatedAt: now, UpdatedAt: now}
-	if err := repo.Save(t.Context(), initial); err != nil {
+	if err := testing_tenant.PutBranding(t.Context(), repo, initial); err != nil {
 		t.Fatal(err)
 	}
 	start := make(chan struct{})

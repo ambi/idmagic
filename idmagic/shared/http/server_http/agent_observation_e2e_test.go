@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -117,7 +121,7 @@ func (f *observationFixture) list(t *testing.T, query string) map[string]observa
 func (f *observationFixture) seedAgent(t *testing.T, id string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := f.s.Agents.Save(context.Background(), &agentdomain.Agent{
+	if err := testing_put.Agent(context.Background(), f.s.Agents, &agentdomain.Agent{
 		ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stack.UserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -150,7 +154,7 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 	f.seedAgent(t, "same-name")
 	f.seedAgent(t, "disabled-binding")
 	hash := oauthdomain.HashClientSecret("observation-client-secret")
-	if err := f.s.Clients.Save(ctx, &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(ctx, f.s.Clients, &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 		ClientSecretHash: &hash, IDTokenSignedResponseAlg: "RS256", FapiProfile: oauthdomain.FapiNone,
@@ -164,7 +168,7 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 	const issuer = "https://cluster.example"
 	jwksURI := issuer + "/jwks"
 	bundleID := rows.ID("observation-bundle")
-	if err := f.s.WorkloadIdentity.TrustBundleRepo.Save(ctx, &workloaddomain.WorkloadTrustBundle{
+	if err := f.s.WorkloadIdentity.TrustBundleRepo.Create(ctx, &workloaddomain.WorkloadTrustBundle{
 		ID: bundleID, TenantID: tenancydomain.DefaultTenantID, Name: "bundle", Profile: workloaddomain.WorkloadTrustBundleProfileOIDC,
 		TrustDomain: "cluster.example", Issuer: issuer, JWKSURI: &jwksURI,
 		AcceptedAudiences: []string{stack.Issuer}, MaxSubjectTokenTTLSeconds: 300,
@@ -180,7 +184,7 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 		"both":     {"bound", "spiffe://cluster/both", workloaddomain.AgentWorkloadBindingStatusEnabled},
 		"disabled": {"disabled-binding", "spiffe://disabled/off", workloaddomain.AgentWorkloadBindingStatusDisabled},
 	} {
-		if err := f.s.WorkloadIdentity.BindingRepo.Save(ctx, &workloaddomain.AgentWorkloadBinding{
+		if err := f.s.WorkloadIdentity.BindingRepo.Create(ctx, &workloaddomain.AgentWorkloadBinding{
 			ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, TrustBundleID: bundleID, SubjectPattern: binding.pattern,
 			AgentID: rows.ID(binding.agent), Status: binding.status, CreatedAt: now,
 		}); err != nil {

@@ -63,25 +63,64 @@ func (r *AgentWorkloadBindingRepository) FindByID(ctx context.Context, tenantID,
 	return bindingFromRow(row)
 }
 
-func (r *AgentWorkloadBindingRepository) Save(ctx context.Context, b *workloaddomain.AgentWorkloadBinding) error {
-	if err := b.Validate(); err != nil {
-		return err
-	}
-	// 作成したばかりで更新のない行は、作成の時刻を更新の時刻として記録する。
-	updatedAt := b.CreatedAt
-	if b.UpdatedAt != nil {
-		updatedAt = *b.UpdatedAt
-	}
-	err := New(r.Pool).SaveAgentWorkloadBinding(ctx, SaveAgentWorkloadBindingParams{
-		ID: b.ID, TenantID: b.TenantID, TrustBundleID: b.TrustBundleID, SubjectPattern: b.SubjectPattern,
-		AgentID: b.AgentID, Status: string(b.Status), CreatedAt: b.CreatedAt, UpdatedAt: updatedAt,
-		DisabledAt: timestamptzOrNilPtr(b.DisabledAt),
-	})
+// bindingConflict は、同じ信頼設定の中の subject_pattern の重複を ErrBindingPatternConflict に写す。
+func bindingConflict(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return workloadports.ErrBindingPatternConflict
 	}
 	return err
+}
+
+func (r *AgentWorkloadBindingRepository) Create(ctx context.Context, b *workloaddomain.AgentWorkloadBinding) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
+	return bindingConflict(New(r.Pool).CreateAgentWorkloadBinding(ctx, CreateAgentWorkloadBindingParams{
+		ID: b.ID, TenantID: b.TenantID, TrustBundleID: b.TrustBundleID, SubjectPattern: b.SubjectPattern,
+		AgentID: b.AgentID, Status: string(b.Status), CreatedAt: b.CreatedAt, UpdatedAt: updatedAtOr(b.UpdatedAt, b.CreatedAt),
+		DisabledAt: timestamptzOrNilPtr(b.DisabledAt),
+	}))
+}
+
+func (r *AgentWorkloadBindingRepository) Update(ctx context.Context, tenantID, id string, change workloadports.BindingChange) (*workloaddomain.AgentWorkloadBinding, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*workloaddomain.AgentWorkloadBinding, error) {
+		q := New(tx)
+		key := LockAgentWorkloadBindingParams{TenantID: tenantID, ID: id}
+		if _, err := q.LockAgentWorkloadBinding(ctx, key); errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		row, err := q.FindAgentWorkloadBindingByID(ctx, FindAgentWorkloadBindingByIDParams(key))
+		if err != nil {
+			return nil, err
+		}
+		b, err := bindingFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		changed, err := change(b)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			return b, nil
+		}
+		if err := b.Validate(); err != nil {
+			return nil, err
+		}
+		if err := q.UpdateAgentWorkloadBinding(ctx, UpdateAgentWorkloadBindingParams{
+			TenantID: tenantID, ID: id, SubjectPattern: b.SubjectPattern, AgentID: b.AgentID, Status: string(b.Status),
+			UpdatedAt: updatedAtOr(b.UpdatedAt, b.CreatedAt), DisabledAt: timestamptzOrNilPtr(b.DisabledAt),
+		}); err != nil {
+			return nil, bindingConflict(err)
+		}
+		return b, nil
+	})
 }
 
 func (r *AgentWorkloadBindingRepository) Delete(ctx context.Context, tenantID, id string) error {

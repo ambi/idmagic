@@ -63,36 +63,43 @@ func (r *SsfStreamRepository) FindByID(ctx context.Context, tenantID, id string)
 	return streamFromRow(row)
 }
 
-func (r *SsfStreamRepository) Save(ctx context.Context, s *ssdomain.SsfStream) error {
-	if err := s.Validate(); err != nil {
-		return err
-	}
-	eventTypes := s.EventTypes
+// streamSettings は、作成と更新が共に書く項目を保存の形にする。
+func streamSettings(s *ssdomain.SsfStream) (UpdateSsfStreamSettingsParams, error) {
+	eventTypes, auditEventTypes, eventsRequested := s.EventTypes, s.AuditEventTypes, s.EventsRequested
 	if eventTypes == nil {
 		eventTypes = []ssdomain.CaepEventType{}
 	}
-	eventTypesJSON, err := json.Marshal(eventTypes)
-	if err != nil {
-		return err
+	if auditEventTypes == nil {
+		auditEventTypes = []string{}
+	}
+	if eventsRequested == nil {
+		eventsRequested = []string{}
 	}
 	updatedAt := s.CreatedAt
 	if s.UpdatedAt != nil {
 		updatedAt = *s.UpdatedAt
 	}
-	auditEventTypes := s.AuditEventTypes
-	if auditEventTypes == nil {
-		auditEventTypes = []string{}
+	eventTypesJSON, err := json.Marshal(eventTypes)
+	return UpdateSsfStreamSettingsParams{
+		TenantID: s.TenantID, ID: s.ID, EventTypes: eventTypesJSON, UpdatedAt: updatedAt,
+		AuditEventTypes: auditEventTypes, EventsRequested: eventsRequested, Description: s.Description,
+	}, err
+}
+
+func (r *SsfStreamRepository) Create(ctx context.Context, s *ssdomain.SsfStream) error {
+	if err := s.Validate(); err != nil {
+		return err
 	}
-	eventsRequested := s.EventsRequested
-	if eventsRequested == nil {
-		eventsRequested = []string{}
+	settings, err := streamSettings(s)
+	if err != nil {
+		return err
 	}
-	err = New(r.Pool).SaveSsfStream(ctx, SaveSsfStreamParams{
+	err = New(r.Pool).CreateSsfStream(ctx, CreateSsfStreamParams{
 		ID: s.ID, TenantID: s.TenantID, Direction: string(s.Direction),
-		EventTypes: eventTypesJSON, Status: string(s.Status),
-		CreatedAt: s.CreatedAt, UpdatedAt: updatedAt, AuditEventTypes: auditEventTypes,
+		EventTypes: settings.EventTypes, Status: string(s.Status),
+		CreatedAt: s.CreatedAt, UpdatedAt: settings.UpdatedAt, AuditEventTypes: settings.AuditEventTypes,
 		StatusChangedBy: textOrNull(string(s.StatusChangedBy)), StatusReason: s.StatusReason,
-		ClientID: textOrNull(s.ClientID), EventsRequested: eventsRequested, Description: s.Description,
+		ClientID: textOrNull(s.ClientID), EventsRequested: settings.EventsRequested, Description: s.Description,
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "ssf_streams_client_key" {
 		return ssdomain.ErrClientStreamExists
@@ -100,11 +107,41 @@ func (r *SsfStreamRepository) Save(ctx context.Context, s *ssdomain.SsfStream) e
 	return err
 }
 
-func (r *SsfStreamRepository) Delete(ctx context.Context, tenantID, id string) error {
+func (r *SsfStreamRepository) Update(ctx context.Context, tenantID, id string, change func(*ssdomain.SsfStream) error) (*ssdomain.SsfStream, error) {
 	if !sharedpg.IsUUIDText(id) {
-		return nil
+		return nil, nil
 	}
-	return New(r.Pool).DeleteSsfStream(ctx, DeleteSsfStreamParams{TenantID: tenantID, ID: id})
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*ssdomain.SsfStream, error) {
+		q := New(tx)
+		if _, err := q.LockSsfStream(ctx, LockSsfStreamParams{TenantID: tenantID, ID: id}); errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		stream, err := (&SsfStreamRepository{Pool: sharedpg.BindTransaction(tx)}).FindByID(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := change(stream); err != nil {
+			return nil, err
+		}
+		if err := stream.Validate(); err != nil {
+			return nil, err
+		}
+		settings, err := streamSettings(stream)
+		if err != nil {
+			return nil, err
+		}
+		return stream, q.UpdateSsfStreamSettings(ctx, settings)
+	})
+}
+
+func (r *SsfStreamRepository) Delete(ctx context.Context, tenantID, id string) (bool, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return false, nil
+	}
+	deleted, err := New(r.Pool).DeleteSsfStream(ctx, DeleteSsfStreamParams{TenantID: tenantID, ID: id})
+	return deleted > 0, err
 }
 
 func (r *SsfStreamRepository) DeleteUnlessHeld(ctx context.Context, tenantID, id string) (bool, error) {

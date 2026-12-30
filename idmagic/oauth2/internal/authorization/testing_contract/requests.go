@@ -41,7 +41,7 @@ func newRequest(t *testing.T, f RequestFixture) *authorizationdomain.Authorizati
 
 func saveRequest(t *testing.T, f RequestFixture, req *authorizationdomain.AuthorizationRequest) {
 	t.Helper()
-	if err := f.Store.Save(f.Tenants.In(f.Tenants.Owner), req); err != nil {
+	if err := f.Store.Create(f.Tenants.In(f.Tenants.Owner), req); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 }
@@ -85,11 +85,14 @@ func requestRoundTrip(t *testing.T, f RequestFixture) {
 		t.Fatal("保存した要求を読めない")
 	}
 	testing_roundtrip.AssertEqual(t, want, *got)
-	testing_invariants.RequireRejected(t, want,
-		func(r *authorizationdomain.AuthorizationRequest) error {
-			return f.Store.Save(f.Tenants.In(f.Tenants.Owner), r)
-		},
-		func() (*authorizationdomain.AuthorizationRequest, error) { return findRequest(t, f, want.ID), nil })
+	testing_invariants.RequireRejected(t, want, func(r *authorizationdomain.AuthorizationRequest) error {
+		return f.Store.Create(f.Tenants.In(f.Tenants.Owner), r)
+	}, func() (*authorizationdomain.AuthorizationRequest, error) { return findRequest(t, f, want.ID), nil })
+	recreated := want
+	recreated.ExpiresAt = recreated.ExpiresAt.Add(time.Minute)
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(r *authorizationdomain.AuthorizationRequest) error {
+		return f.Store.Create(f.Tenants.In(f.Tenants.Owner), r)
+	}, func() (*authorizationdomain.AuthorizationRequest, error) { return findRequest(t, f, want.ID), nil })
 }
 
 // requestTenant は、別のテナントから引いた要求を、呼び出し側が拒否できることを確かめる。認可エンドポイントは読み出した

@@ -14,8 +14,9 @@ type WsFedRelyingPartyRepository interface {
 	FindByWtrealm(ctx context.Context, tenantID, wtrealm string) (*wsfeddomain.WsFedRelyingParty, error)
 	// ListAll はテナント内の通常の RP と Entra の連携を wtrealm 昇順で返す。
 	ListAll(ctx context.Context, tenantID string) ([]*wsfeddomain.WsFedRelyingParty, error)
-	// Save は通常の RP を upsert する。Entra の連携は保存しない。
-	Save(ctx context.Context, rp *wsfeddomain.WsFedRelyingParty) error
+	// Create は新しい通常の RP を保存する。同じ wtrealm の通常の RP があれば ErrRelyingPartyAlreadyRegistered を
+	// 返し、その RP を変えない。Entra の連携は保存しない。
+	Create(ctx context.Context, rp *wsfeddomain.WsFedRelyingParty) error
 	// Delete は wtrealm に一致する通常の RP を削除する (冪等)。
 	Delete(ctx context.Context, tenantID, wtrealm string) error
 	// Update は、wtrealm に一致する通常の RP を、ほかの書き手を待たせて読み直し、change の結果を当てる。

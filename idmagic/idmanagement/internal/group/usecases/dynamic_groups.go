@@ -73,24 +73,25 @@ func UpdateDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, actorUse
 	if err != nil {
 		return nil, errors.Join(ErrInvalidDynamicGroupRule, err)
 	}
-	existing, err := deps.GroupRepo.FindDynamicRule(ctx, tenantID, groupID)
+	at := idmusecases.NormalizedNow(now)
+	rule, err := deps.GroupRepo.UpdateDynamicRule(ctx, tenantID, groupID, func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+		// 読んだ後に確定した有効化や無効化を戻さないよう、固定した最新の規則からバージョンと有効かどうかを引き継ぐ。
+		if current == nil {
+			current = &groupdomain.DynamicGroupRule{GroupID: groupID, TenantID: tenantID, CreatedAt: at}
+		}
+		current.Expression, current.ReferencedAttributes = expression, compiled.References()
+		current.Version++
+		current.UpdatedAt = at
+		if err := current.Validate(); err != nil {
+			return nil, errors.Join(ErrInvalidDynamicGroupRule, err)
+		}
+		return current, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	version := int64(1)
-	createdAt := idmusecases.NormalizedNow(now)
-	enabled := false
-	if existing != nil {
-		version = existing.Version + 1
-		createdAt = existing.CreatedAt
-		enabled = existing.Enabled
-	}
-	rule := &groupdomain.DynamicGroupRule{GroupID: groupID, TenantID: tenantID, Expression: expression, Enabled: enabled, Version: version, ReferencedAttributes: compiled.References(), CreatedAt: createdAt, UpdatedAt: idmusecases.NormalizedNow(now)}
-	if err := rule.Validate(); err != nil {
-		return nil, errors.Join(ErrInvalidDynamicGroupRule, err)
-	}
-	if err := deps.GroupRepo.SaveDynamicRule(ctx, rule); err != nil {
-		return nil, err
+	if rule == nil {
+		return nil, ErrGroupNotFound
 	}
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicGroupRuleUpdated{At: idmusecases.NormalizedNow(now), TenantID: tenantID, ActorUserID: actorUserID, GroupID: groupID, RuleVersion: rule.Version}); err != nil {
 		return nil, err
@@ -103,21 +104,28 @@ func UpdateDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, actorUse
 
 func SetDynamicGroupRuleEnabled(ctx context.Context, deps DynamicGroupDeps, actorUserID, groupID string, enabled bool, now time.Time) (*groupdomain.DynamicGroupRule, error) {
 	tenantID := tenantports.TenantID(ctx)
-	rule, err := deps.GroupRepo.FindDynamicRule(ctx, tenantID, groupID)
+	var rule *groupdomain.DynamicGroupRule
+	changed, err := deps.GroupRepo.UpdateDynamicRule(ctx, tenantID, groupID, func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+		if current == nil {
+			return nil, ErrInvalidDynamicGroupRule
+		}
+		rule = current
+		if current.Enabled == enabled {
+			return nil, nil //nolint:nilnil // 規則を変えないことを表す。
+		}
+		current.Enabled = enabled
+		current.Version++
+		current.UpdatedAt = idmusecases.NormalizedNow(now)
+		return current, nil
+	})
 	if err != nil {
 		return nil, err
 	}
 	if rule == nil {
 		return nil, ErrInvalidDynamicGroupRule
 	}
-	if rule.Enabled == enabled {
+	if changed == nil {
 		return rule, nil
-	}
-	rule.Enabled = enabled
-	rule.Version++
-	rule.UpdatedAt = idmusecases.NormalizedNow(now)
-	if err := deps.GroupRepo.SaveDynamicRule(ctx, rule); err != nil {
-		return nil, err
 	}
 	var event spec.DomainEvent = &idmdomain.DynamicGroupRuleDisabled{At: idmusecases.NormalizedNow(now), TenantID: tenantID, ActorUserID: actorUserID, GroupID: groupID, RuleVersion: rule.Version}
 	if enabled {

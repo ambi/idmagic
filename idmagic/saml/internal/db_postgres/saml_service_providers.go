@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
+	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
@@ -57,70 +60,121 @@ func (r *SamlServiceProviderRepository) ListAll(ctx context.Context, tenantID st
 	return out, nil
 }
 
-func (r *SamlServiceProviderRepository) Save(ctx context.Context, sp *samldomain.SamlServiceProvider) error {
+func (r *SamlServiceProviderRepository) Create(ctx context.Context, sp *samldomain.SamlServiceProvider) error {
 	if sp == nil {
 		return errors.New("saml service provider is required")
 	}
 	if err := sp.Validate(); err != nil {
 		return err
 	}
+	columns, err := serviceProviderJSONOf(sp)
+	if err != nil {
+		return err
+	}
+	_, err = sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		if err := bindIDPProfile(ctx, New(tx), sp); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, New(tx).CreateSamlServiceProvider(ctx, CreateSamlServiceProviderParams{
+			TenantID: sp.TenantID, EntityID: sp.EntityID, IdpProfileID: sp.IDPProfileID,
+			DisplayName: sp.DisplayName, AcsUrls: columns.acsURLs, SloUrl: sp.SLOURL,
+			Audience: sp.Audience, ClaimPolicy: columns.claimPolicy, SignAssertion: sp.SignAssertion,
+			SignResponse: sp.SignResponse, WantAuthnRequestsSigned: sp.WantAuthnRequestsSigned,
+			AuthnRequestSigningCertificatePem: sp.AuthnRequestSigningCertificatePEM,
+			CreatedAt:                         sp.CreatedAt, UpdatedAt: sp.UpdatedAt,
+		})
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+		return samlports.ErrServiceProviderAlreadyRegistered
+	}
+	return err
+}
+
+func (r *SamlServiceProviderRepository) Update(ctx context.Context, tenantID, entityID string, change func(*samldomain.SamlServiceProvider) error) (*samldomain.SamlServiceProvider, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*samldomain.SamlServiceProvider, error) {
+		q := New(tx)
+		row, err := q.GetSamlServiceProviderForUpdate(ctx, GetSamlServiceProviderForUpdateParams{TenantID: tenantID, EntityID: entityID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		sp, err := samlServiceProviderFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		if err := change(sp); err != nil {
+			return nil, err
+		}
+		if err := sp.Validate(); err != nil {
+			return nil, err
+		}
+		columns, err := serviceProviderJSONOf(sp)
+		if err != nil {
+			return nil, err
+		}
+		if err := bindIDPProfile(ctx, q, sp); err != nil {
+			return nil, err
+		}
+		if err := q.UpdateSamlServiceProvider(ctx, UpdateSamlServiceProviderParams{
+			TenantID: tenantID, EntityID: entityID, IdpProfileID: sp.IDPProfileID,
+			DisplayName: sp.DisplayName, AcsUrls: columns.acsURLs, SloUrl: sp.SLOURL,
+			Audience: sp.Audience, ClaimPolicy: columns.claimPolicy, SignAssertion: sp.SignAssertion,
+			SignResponse: sp.SignResponse, WantAuthnRequestsSigned: sp.WantAuthnRequestsSigned,
+			AuthnRequestSigningCertificatePem: sp.AuthnRequestSigningCertificatePEM, UpdatedAt: sp.UpdatedAt,
+		}); err != nil {
+			return nil, err
+		}
+		return sp, nil
+	})
+}
+
+// serviceProviderJSON は、JSONB の列に書く値である。
+type serviceProviderJSON struct{ acsURLs, claimPolicy []byte }
+
+func serviceProviderJSONOf(sp *samldomain.SamlServiceProvider) (out serviceProviderJSON, err error) {
 	acsURLs := sp.ACSURLs
 	if acsURLs == nil {
 		acsURLs = []string{}
 	}
-	encodedACSURLs, err := json.Marshal(acsURLs)
-	if err != nil {
-		return err
+	if out.acsURLs, err = json.Marshal(acsURLs); err != nil {
+		return out, err
 	}
-	encodedClaimPolicy, err := json.Marshal(sp.ClaimPolicy)
-	if err != nil {
-		return err
-	}
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := New(tx)
+	out.claimPolicy, err = json.Marshal(sp.ClaimPolicy)
+	return out, err
+}
+
+// bindIDPProfile は、SP が使う IdP プロファイルを固定し、束ねられる SP の数に収まることを確かめる。
+func bindIDPProfile(ctx context.Context, q *Queries, sp *samldomain.SamlServiceProvider) error {
 	sp.IDPProfileID = sp.EffectiveIDPProfileID()
 	if sp.IDPProfileID == samldomain.DefaultIDPProfileID {
 		if _, err := q.EnsureDefaultSamlIDPProfile(ctx, EnsureDefaultSamlIDPProfileParams{TenantID: sp.TenantID, Now: sp.UpdatedAt}); err != nil {
 			return err
 		}
 	}
-	profileRow, err := q.GetSamlIDPProfileForUpdate(ctx, GetSamlIDPProfileForUpdateParams{
-		TenantID: sp.TenantID, ProfileID: sp.IDPProfileID,
-	})
+	row, err := q.GetSamlIDPProfileForUpdate(ctx, GetSamlIDPProfileForUpdateParams{TenantID: sp.TenantID, ProfileID: sp.IDPProfileID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return samldomain.ErrInvalidIDPProfile
 	}
 	if err != nil {
 		return err
 	}
-	otherBindings, err := q.CountOtherSamlServiceProvidersByIDPProfile(ctx, CountOtherSamlServiceProvidersByIDPProfileParams{
+	others, err := q.CountOtherSamlServiceProvidersByIDPProfile(ctx, CountOtherSamlServiceProvidersByIDPProfileParams{
 		TenantID: sp.TenantID, IdpProfileID: sp.IDPProfileID, EntityID: sp.EntityID,
 	})
 	if err != nil {
 		return err
 	}
-	profile, err := samlIDPProfileFromRow(profileRow)
+	profile, err := samlIDPProfileFromRow(row)
 	if err != nil {
 		return err
 	}
-	if err := profile.ValidateBindings(int(otherBindings + 1)); err != nil {
-		return err
-	}
-	if err := q.UpsertSamlServiceProvider(ctx, UpsertSamlServiceProviderParams{
-		TenantID: sp.TenantID, EntityID: sp.EntityID, IdpProfileID: sp.IDPProfileID,
-		DisplayName: sp.DisplayName, AcsUrls: encodedACSURLs, SloUrl: sp.SLOURL,
-		Audience: sp.Audience, ClaimPolicy: encodedClaimPolicy, SignAssertion: sp.SignAssertion,
-		SignResponse: sp.SignResponse, WantAuthnRequestsSigned: sp.WantAuthnRequestsSigned,
-		AuthnRequestSigningCertificatePem: sp.AuthnRequestSigningCertificatePEM,
-		CreatedAt:                         sp.CreatedAt, UpdatedAt: sp.UpdatedAt,
-	}); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return profile.ValidateBindings(int(others + 1))
+}
+
+func (r *SamlServiceProviderRepository) DeleteUnowned(ctx context.Context, tenantID, entityID string) (bool, error) {
+	return New(r.Pool).DeleteUnownedSamlServiceProvider(ctx, DeleteUnownedSamlServiceProviderParams{TenantID: tenantID, EntityID: entityID})
 }
 
 func (r *SamlServiceProviderRepository) Delete(ctx context.Context, tenantID, entityID string) error {

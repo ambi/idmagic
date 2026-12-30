@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -328,7 +330,7 @@ func TestGroupImportRejectsEachKindOfInvalidValueWithoutTouchingTheGroup(t *test
 			email := "eng@example.test"
 			group := f.seedGroup(t, "group-1", "engineering", groupdomain.GroupMembershipManual, "catalog:read")
 			group.Email = &email
-			if err := f.groupRepo.Save(f.ctx, group); err != nil {
+			if err := testing_put.Group(f.ctx, f.groupRepo, group); err != nil {
 				t.Fatal(err)
 			}
 			before := f.groupSnapshot(t)

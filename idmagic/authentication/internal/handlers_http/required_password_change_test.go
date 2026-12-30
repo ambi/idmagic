@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
@@ -123,7 +125,7 @@ func TestUpdatePasswordDoesNotHoldAUserWithoutAPassword(t *testing.T) {
 	}
 	user.PasswordHash = ""
 	user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
-	if err := server.users.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), server.users, user); err != nil {
 		t.Fatal(err)
 	}
 	code, err := authentication.GenerateTOTP(tdSecret, time.Now().UTC().Unix())

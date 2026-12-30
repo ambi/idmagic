@@ -77,7 +77,7 @@ func IssueMfaEnrollmentBypass(ctx context.Context, deps MfaEnrollmentDeps, actor
 		return nil, err
 	}
 	bypass := &mfadomain.MfaEnrollmentBypass{ID: id, TenantID: user.TenantID, UserID: userID, IssuedBy: actorID, IssuedAt: now, ExpiresAt: now.Add(ttl)}
-	if err := deps.BypassRepo.Save(ctx, bypass); err != nil {
+	if err := deps.BypassRepo.Create(ctx, bypass); err != nil {
 		return nil, err
 	}
 	emitMfaEnrollmentEvent(deps.Emit, &authdomain.MfaEnrollmentBypassIssued{At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID, BypassID: id, ExpiresAt: bypass.ExpiresAt})

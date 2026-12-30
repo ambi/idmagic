@@ -48,7 +48,7 @@ func newFederationStack(t *testing.T) (*stack.Stack, string) {
 	t.Helper()
 	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
 	now := pgtest.Now()
-	if err := s.SamlSPs.Save(t.Context(), &samldomain.SamlServiceProvider{
+	if err := s.SamlSPs.Create(t.Context(), &samldomain.SamlServiceProvider{
 		TenantID:      tenancydomain.DefaultTenantID,
 		EntityID:      "https://sp.example.com",
 		ACSURLs:       []string{"https://sp.example.com/acs"},

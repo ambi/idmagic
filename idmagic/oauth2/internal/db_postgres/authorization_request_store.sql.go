@@ -10,6 +10,28 @@ import (
 	"time"
 )
 
+const createAuthorizationRequest = `-- name: CreateAuthorizationRequest :exec
+INSERT INTO oauth2_authorization_requests (id, tenant_id, expires_at, payload)
+VALUES ($1, $2, $3, $4)
+`
+
+type CreateAuthorizationRequestParams struct {
+	ID        string
+	TenantID  string
+	ExpiresAt time.Time
+	Payload   []byte
+}
+
+func (q *Queries) CreateAuthorizationRequest(ctx context.Context, arg CreateAuthorizationRequestParams) error {
+	_, err := q.db.Exec(ctx, createAuthorizationRequest,
+		arg.ID,
+		arg.TenantID,
+		arg.ExpiresAt,
+		arg.Payload,
+	)
+	return err
+}
+
 const deleteExpiredAuthorizationRequestsBatch = `-- name: DeleteExpiredAuthorizationRequestsBatch :execrows
 DELETE FROM oauth2_authorization_requests AS o
 WHERE o.id IN (
@@ -65,31 +87,6 @@ func (q *Queries) LockAuthorizationRequest(ctx context.Context, arg LockAuthoriz
 	var payload []byte
 	err := row.Scan(&payload)
 	return payload, err
-}
-
-const saveAuthorizationRequest = `-- name: SaveAuthorizationRequest :exec
-INSERT INTO oauth2_authorization_requests (id, tenant_id, expires_at, payload)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (id) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, expires_at = EXCLUDED.expires_at,
-        payload = EXCLUDED.payload, updated_at = now()
-`
-
-type SaveAuthorizationRequestParams struct {
-	ID        string
-	TenantID  string
-	ExpiresAt time.Time
-	Payload   []byte
-}
-
-func (q *Queries) SaveAuthorizationRequest(ctx context.Context, arg SaveAuthorizationRequestParams) error {
-	_, err := q.db.Exec(ctx, saveAuthorizationRequest,
-		arg.ID,
-		arg.TenantID,
-		arg.ExpiresAt,
-		arg.Payload,
-	)
-	return err
 }
 
 const updateAuthorizationRequestPayload = `-- name: UpdateAuthorizationRequestPayload :exec

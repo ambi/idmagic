@@ -12,6 +12,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createWsFedRelyingParty = `-- name: CreateWsFedRelyingParty :exec
+INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, display_name, reply_urls, audience, token_type, claim_policy, created_at, updated_at, username_token_identifier)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+`
+
+type CreateWsFedRelyingPartyParams struct {
+	TenantID                string
+	Wtrealm                 string
+	DisplayName             string
+	ReplyUrls               []byte
+	Audience                string
+	TokenType               string
+	ClaimPolicy             []byte
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
+}
+
+func (q *Queries) CreateWsFedRelyingParty(ctx context.Context, arg CreateWsFedRelyingPartyParams) error {
+	_, err := q.db.Exec(ctx, createWsFedRelyingParty,
+		arg.TenantID,
+		arg.Wtrealm,
+		arg.DisplayName,
+		arg.ReplyUrls,
+		arg.Audience,
+		arg.TokenType,
+		arg.ClaimPolicy,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.UsernameTokenIdentifier,
+	)
+	return err
+}
+
 const deleteEntraRelyingParty = `-- name: DeleteEntraRelyingParty :exec
 DELETE FROM wsfed_relying_parties WHERE tenant_id = $1 AND entra_profile IS NOT NULL AND application_id = $2
 `
@@ -410,38 +444,35 @@ func (q *Queries) UpdateEntraRelyingParty(ctx context.Context, arg UpdateEntraRe
 	return err
 }
 
-const upsertWsFedRelyingParty = `-- name: UpsertWsFedRelyingParty :exec
-INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, display_name, reply_urls, audience, token_type, claim_policy, created_at, updated_at, username_token_identifier)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-ON CONFLICT (tenant_id, wtrealm, entra_application_key) DO UPDATE SET display_name=EXCLUDED.display_name, reply_urls=EXCLUDED.reply_urls,
- audience=EXCLUDED.audience, token_type=EXCLUDED.token_type, claim_policy=EXCLUDED.claim_policy, updated_at=EXCLUDED.updated_at, username_token_identifier=EXCLUDED.username_token_identifier
+const updateWsFedRelyingParty = `-- name: UpdateWsFedRelyingParty :exec
+UPDATE wsfed_relying_parties SET display_name = $1, reply_urls = $2, audience = $3, token_type = $4,
+ claim_policy = $5, updated_at = $6, username_token_identifier = $7
+WHERE tenant_id = $8 AND wtrealm = $9 AND entra_application_key = ''
 `
 
-type UpsertWsFedRelyingPartyParams struct {
-	TenantID                string
-	Wtrealm                 string
+type UpdateWsFedRelyingPartyParams struct {
 	DisplayName             string
 	ReplyUrls               []byte
 	Audience                string
 	TokenType               string
 	ClaimPolicy             []byte
-	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	UsernameTokenIdentifier []byte
+	TenantID                string
+	Wtrealm                 string
 }
 
-func (q *Queries) UpsertWsFedRelyingParty(ctx context.Context, arg UpsertWsFedRelyingPartyParams) error {
-	_, err := q.db.Exec(ctx, upsertWsFedRelyingParty,
-		arg.TenantID,
-		arg.Wtrealm,
+func (q *Queries) UpdateWsFedRelyingParty(ctx context.Context, arg UpdateWsFedRelyingPartyParams) error {
+	_, err := q.db.Exec(ctx, updateWsFedRelyingParty,
 		arg.DisplayName,
 		arg.ReplyUrls,
 		arg.Audience,
 		arg.TokenType,
 		arg.ClaimPolicy,
-		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.UsernameTokenIdentifier,
+		arg.TenantID,
+		arg.Wtrealm,
 	)
 	return err
 }

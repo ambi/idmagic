@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -42,7 +44,7 @@ func newDPoPTokenExchangeServer(t *testing.T) string {
 			t.Fatalf("server=%v err=%v", server, err)
 		}
 		server.DPoPRequired = new(true)
-		if err := deps.OAuth2.McpResourceServerRepo.Save(t.Context(), server); err != nil {
+		if err := testing_oauth2.PutMcpResourceServer(t.Context(), deps.OAuth2.McpResourceServerRepo, server); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -62,7 +64,7 @@ func TestResourceDPoPPolicyAtTokenEndpoint(t *testing.T) {
 					t.Fatalf("server=%v err=%v", server, err)
 				}
 				server.DPoPRequired = required
-				if err := deps.OAuth2.McpResourceServerRepo.Save(t.Context(), server); err != nil {
+				if err := testing_oauth2.PutMcpResourceServer(t.Context(), deps.OAuth2.McpResourceServerRepo, server); err != nil {
 					t.Fatal(err)
 				}
 			})

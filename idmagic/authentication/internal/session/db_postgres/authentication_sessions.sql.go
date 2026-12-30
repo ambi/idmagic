@@ -30,6 +30,53 @@ func (q *Queries) CountActiveAuthenticationSessions(ctx context.Context, arg Cou
 	return count, err
 }
 
+const createAuthenticationSession = `-- name: CreateAuthenticationSession :exec
+INSERT INTO authentication_sessions (
+    id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
+    pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
+    sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, updated_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now()
+)
+`
+
+type CreateAuthenticationSessionParams struct {
+	ID                    string
+	TenantID              string
+	UserID                string
+	AuthTime              int64
+	Amr                   []string
+	Acr                   string
+	AuthenticationPending bool
+	PendingPurpose        string
+	EnrollmentDeadline    pgtype.Timestamptz
+	EnrollmentBypassID    pgtype.UUID
+	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
+	ExpiresAt             time.Time
+}
+
+func (q *Queries) CreateAuthenticationSession(ctx context.Context, arg CreateAuthenticationSessionParams) error {
+	_, err := q.db.Exec(ctx, createAuthenticationSession,
+		arg.ID,
+		arg.TenantID,
+		arg.UserID,
+		arg.AuthTime,
+		arg.Amr,
+		arg.Acr,
+		arg.AuthenticationPending,
+		arg.PendingPurpose,
+		arg.EnrollmentDeadline,
+		arg.EnrollmentBypassID,
+		arg.StepUpAt,
+		arg.SignInRiskLevel,
+		arg.SignInRiskSignals,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const deleteAllAuthenticationSessionsForUser = `-- name: DeleteAllAuthenticationSessionsForUser :exec
 DELETE FROM authentication_sessions WHERE tenant_id = $1 AND user_id = $2
 `
@@ -105,6 +152,66 @@ type FindActiveAuthenticationSessionRow struct {
 func (q *Queries) FindActiveAuthenticationSession(ctx context.Context, arg FindActiveAuthenticationSessionParams) (*FindActiveAuthenticationSessionRow, error) {
 	row := q.db.QueryRow(ctx, findActiveAuthenticationSession, arg.ID, arg.TenantID, arg.ExpiresAt)
 	var i FindActiveAuthenticationSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.UserID,
+		&i.AuthTime,
+		&i.Amr,
+		&i.Acr,
+		&i.AuthenticationPending,
+		&i.PendingPurpose,
+		&i.EnrollmentDeadline,
+		&i.EnrollmentBypassID,
+		&i.StepUpAt,
+		&i.SignInRiskLevel,
+		&i.SignInRiskSignals,
+		&i.ExpiresAt,
+		&i.LastSeenAt,
+		&i.RevokedAt,
+		&i.RevokeReason,
+	)
+	return &i, err
+}
+
+const findActiveAuthenticationSessionForUpdate = `-- name: FindActiveAuthenticationSessionForUpdate :one
+SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
+       pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
+FROM authentication_sessions
+WHERE id = $1 AND tenant_id = $2 AND revoked_at IS NULL AND expires_at > $3
+FOR UPDATE
+`
+
+type FindActiveAuthenticationSessionForUpdateParams struct {
+	ID        string
+	TenantID  string
+	ExpiresAt time.Time
+}
+
+type FindActiveAuthenticationSessionForUpdateRow struct {
+	ID                    string
+	TenantID              string
+	UserID                string
+	AuthTime              int64
+	Amr                   []string
+	Acr                   string
+	AuthenticationPending bool
+	PendingPurpose        string
+	EnrollmentDeadline    pgtype.Timestamptz
+	EnrollmentBypassID    pgtype.UUID
+	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
+	ExpiresAt             time.Time
+	LastSeenAt            time.Time
+	RevokedAt             pgtype.Timestamptz
+	RevokeReason          pgtype.Text
+}
+
+func (q *Queries) FindActiveAuthenticationSessionForUpdate(ctx context.Context, arg FindActiveAuthenticationSessionForUpdateParams) (*FindActiveAuthenticationSessionForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, findActiveAuthenticationSessionForUpdate, arg.ID, arg.TenantID, arg.ExpiresAt)
+	var i FindActiveAuthenticationSessionForUpdateRow
 	err := row.Scan(
 		&i.ID,
 		&i.TenantID,
@@ -325,31 +432,21 @@ func (q *Queries) TouchAuthenticationSession(ctx context.Context, arg TouchAuthe
 	return err
 }
 
-const upsertAuthenticationSession = `-- name: UpsertAuthenticationSession :exec
-INSERT INTO authentication_sessions (
-    id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
-    pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
-    sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, updated_at
-) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now()
-)
-ON CONFLICT (id) DO UPDATE SET
-    amr = EXCLUDED.amr,
-    acr = EXCLUDED.acr,
-    authentication_pending = EXCLUDED.authentication_pending,
-    pending_purpose = EXCLUDED.pending_purpose,
-    enrollment_deadline = EXCLUDED.enrollment_deadline,
-    enrollment_bypass_id = EXCLUDED.enrollment_bypass_id,
-    step_up_at = EXCLUDED.step_up_at,
-    expires_at = EXCLUDED.expires_at,
+const updateAuthenticationSession = `-- name: UpdateAuthenticationSession :exec
+UPDATE authentication_sessions SET
+    amr = $1,
+    acr = $2,
+    authentication_pending = $3,
+    pending_purpose = $4,
+    enrollment_deadline = $5,
+    enrollment_bypass_id = $6,
+    step_up_at = $7,
+    expires_at = $8,
     updated_at = now()
+WHERE id = $9 AND tenant_id = $10
 `
 
-type UpsertAuthenticationSessionParams struct {
-	ID                    string
-	TenantID              string
-	UserID                string
-	AuthTime              int64
+type UpdateAuthenticationSessionParams struct {
 	Amr                   []string
 	Acr                   string
 	AuthenticationPending bool
@@ -357,18 +454,15 @@ type UpsertAuthenticationSessionParams struct {
 	EnrollmentDeadline    pgtype.Timestamptz
 	EnrollmentBypassID    pgtype.UUID
 	StepUpAt              int64
-	SignInRiskLevel       pgtype.Text
-	SignInRiskSignals     []string
 	ExpiresAt             time.Time
+	ID                    string
+	TenantID              string
 }
 
-// サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。
-func (q *Queries) UpsertAuthenticationSession(ctx context.Context, arg UpsertAuthenticationSessionParams) error {
-	_, err := q.db.Exec(ctx, upsertAuthenticationSession,
-		arg.ID,
-		arg.TenantID,
-		arg.UserID,
-		arg.AuthTime,
+// サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。失効は
+// RevokeAuthenticationSession だけが書く。
+func (q *Queries) UpdateAuthenticationSession(ctx context.Context, arg UpdateAuthenticationSessionParams) error {
+	_, err := q.db.Exec(ctx, updateAuthenticationSession,
 		arg.Amr,
 		arg.Acr,
 		arg.AuthenticationPending,
@@ -376,9 +470,9 @@ func (q *Queries) UpsertAuthenticationSession(ctx context.Context, arg UpsertAut
 		arg.EnrollmentDeadline,
 		arg.EnrollmentBypassID,
 		arg.StepUpAt,
-		arg.SignInRiskLevel,
-		arg.SignInRiskSignals,
 		arg.ExpiresAt,
+		arg.ID,
+		arg.TenantID,
 	)
 	return err
 }

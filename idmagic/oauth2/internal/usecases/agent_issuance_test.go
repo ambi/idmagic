@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
@@ -28,14 +30,14 @@ func TestResolveIssuableAgent_OwnerOffboarding(t *testing.T) {
 		module := idmanagement.NewPostgresModule(pgstore.DB(t)) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 		agentRepo, userRepo := module.AgentRepo, module.UserRepo
 		pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client") //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
-		if err := userRepo.Save(ctx, &userdomain.User{
+		if err := testing_put.User(ctx, userRepo, &userdomain.User{
 			ID: pgstore.ID("owner_1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner_1",
 			Lifecycle: userdomain.UserLifecycle{Status: ownerStatus, StatusChangedAt: &now},
 			CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed owner: %v", err)
 		}
-		if err := agentRepo.Save(ctx, &agentdomain.Agent{
+		if err := testing_put.Agent(ctx, agentRepo, &agentdomain.Agent{
 			ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
 			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
 			CreatedAt: now, UpdatedAt: now,
@@ -92,7 +94,7 @@ func TestResolveIssuableAgent_OwnerOffboarding(t *testing.T) {
 	t.Run("DisabledAgentRejects", func(t *testing.T) {
 		deps := seed(t, idmdomain.UserStatusActive)
 		disabled := now
-		if err := deps.AgentRepo.Save(ctx, &agentdomain.Agent{
+		if err := testing_put.Agent(ctx, deps.AgentRepo, &agentdomain.Agent{
 			ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
 			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusDisabled,
 			CreatedAt: now, UpdatedAt: now, DisabledAt: &disabled,

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditdomain "github.com/ambi/idmagic/idmagic/audit/domain"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -29,7 +31,7 @@ func TestAuditExportLifecycleAndQuotaWiring(t *testing.T) {
 	}
 	deps.OAuth2.EventSink = sink
 	tenantID := tenancydomain.DefaultTenantID
-	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: tenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	emit := deps.NewEmitFunc(logging.New(io.Discard, slog.LevelInfo, "audit-test", "test"))

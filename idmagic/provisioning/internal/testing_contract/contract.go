@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
@@ -70,17 +72,47 @@ func Run(t *testing.T, newFixture NewFixture) {
 		func(c *provisioningdomain.ProvisioningConnection) error {
 			return f.Connections.Register(ctx, c, "secret-1")
 		}, load)
-	testing_invariants.RequireRejected(t, *connection,
-		func(c *provisioningdomain.ProvisioningConnection) error { return f.Connections.Update(ctx, c, nil) }, load)
+	replace := func(c *provisioningdomain.ProvisioningConnection) error {
+		return testing_connections.Put(ctx, f.Connections, c)
+	}
+	testing_invariants.RequireRejected(t, *connection, func(c *provisioningdomain.ProvisioningConnection) error {
+		_, err := f.Connections.Update(ctx, f.TenantA, f.Application, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+			*current = *c
+			return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
+		})
+		return err
+	}, load)
 	connection.BaseURL += "/updated"
-	if err := f.Connections.Update(ctx, connection, nil); err != nil {
+	if err := replace(connection); err != nil {
 		t.Fatalf("Update without secret: %v", err)
+	}
+	errChange := errors.New("change failed")
+	if _, err := f.Connections.Update(ctx, f.TenantA, f.Application, func(c *provisioningdomain.ProvisioningConnection) (*string, error) {
+		c.BaseURL += "/rejected"
+		return nil, errChange
+	}); !errors.Is(err, errChange) {
+		t.Fatalf("change が失敗した Update = %v", err)
+	}
+	if got, err := load(); err != nil || got.BaseURL != connection.BaseURL {
+		t.Fatalf("change が失敗した後の接続 = (%+v, %v)", got, err)
+	}
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Connections.Update(ctx, f.TenantA, f.Application, func(*provisioningdomain.ProvisioningConnection) (*string, error) { during(); return nil, nil })
+		return err
+	})
+	if missing, err := f.Connections.Update(ctx, f.TenantB, f.Application, func(*provisioningdomain.ProvisioningConnection) (*string, error) {
+		t.Error("ない接続で change を呼んだ")
+		return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
+	}); err != nil || missing != nil {
+		t.Fatalf("別のテナントの Update = (%+v, %v)", missing, err)
 	}
 	if secret, err := f.Connections.CredentialSecret(ctx, f.TenantA, f.Application); err != nil || secret != "secret-1" {
 		t.Fatalf("CredentialSecret after metadata update = (%q, %v)", secret, err)
 	}
 	rotated := "secret-2"
-	if err := f.Connections.Update(ctx, connection, &rotated); err != nil {
+	if _, err := f.Connections.Update(ctx, f.TenantA, f.Application, func(*provisioningdomain.ProvisioningConnection) (*string, error) {
+		return &rotated, nil
+	}); err != nil {
 		t.Fatalf("Update with secret: %v", err)
 	}
 	if secret, err := f.Connections.CredentialSecret(ctx, f.TenantA, f.Application); err != nil || secret != rotated {

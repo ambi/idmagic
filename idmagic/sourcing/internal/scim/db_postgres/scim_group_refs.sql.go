@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const createScimGroupRef = `-- name: CreateScimGroupRef :exec
+INSERT INTO scim_group_refs (tenant_id, scim_id, group_id)
+VALUES ($1, $2, $3)
+`
+
+type CreateScimGroupRefParams struct {
+	TenantID string
+	ScimID   string
+	GroupID  string
+}
+
+func (q *Queries) CreateScimGroupRef(ctx context.Context, arg CreateScimGroupRefParams) error {
+	_, err := q.db.Exec(ctx, createScimGroupRef, arg.TenantID, arg.ScimID, arg.GroupID)
+	return err
+}
+
 const deleteScimGroupRef = `-- name: DeleteScimGroupRef :exec
 DELETE FROM scim_group_refs WHERE tenant_id = $1 AND scim_id = $2
 `
@@ -103,23 +119,4 @@ func (q *Queries) ListScimGroupRefsByGroupIDs(ctx context.Context, arg ListScimG
 		return nil, err
 	}
 	return items, nil
-}
-
-const saveScimGroupRef = `-- name: SaveScimGroupRef :exec
-INSERT INTO scim_group_refs (tenant_id, scim_id, group_id)
-VALUES ($1, $2, $3)
-ON CONFLICT (tenant_id, scim_id) DO UPDATE SET
-    group_id=EXCLUDED.group_id,
-    updated_at=now()
-`
-
-type SaveScimGroupRefParams struct {
-	TenantID string
-	ScimID   string
-	GroupID  string
-}
-
-func (q *Queries) SaveScimGroupRef(ctx context.Context, arg SaveScimGroupRefParams) error {
-	_, err := q.db.Exec(ctx, saveScimGroupRef, arg.TenantID, arg.ScimID, arg.GroupID)
-	return err
 }

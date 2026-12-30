@@ -5,6 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
@@ -49,18 +51,6 @@ type clientSeedingApps struct {
 	clients oauthports.OAuth2ClientRepository
 }
 
-// Save は、まだない行を Create で置く。Save だけでは連携方式が結び付かない。
-func (r *clientSeedingApps) Save(ctx context.Context, app *appdomain.Application) error {
-	existing, err := r.FindByID(ctx, app.TenantID, app.ID)
-	if err != nil {
-		return err
-	}
-	if existing == nil {
-		return r.Create(ctx, app)
-	}
-	return r.ApplicationRepository.Save(ctx, app)
-}
-
 func (r *clientSeedingApps) Create(ctx context.Context, app *appdomain.Application) error {
 	if app.Protocol != nil && app.Protocol.Type == appdomain.ApplicationProtocolOIDC {
 		client, err := r.clients.FindByID(ctx, app.TenantID, app.Protocol.ClientID)
@@ -69,7 +59,7 @@ func (r *clientSeedingApps) Create(ctx context.Context, app *appdomain.Applicati
 		}
 		if client == nil {
 			now := pgtest.Now()
-			if err := r.clients.Save(ctx, &oauthdomain.OAuth2Client{
+			if err := testing_oauth2.PutClient(ctx, r.clients, &oauthdomain.OAuth2Client{
 				TenantID: app.TenantID, ClientID: app.Protocol.ClientID, ClientType: spec.ClientConfidential,
 				GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 				IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,

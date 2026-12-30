@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -272,13 +274,13 @@ func dynamicDepartmentGroup(t *testing.T) (*pgstore.GroupRepository, *pgstore.Te
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	groups := pgstore.NewGroupRepository(t)
-	if err := groups.Save(ctx, &groupdomain.Group{
+	if err := groups.Create(ctx, &groupdomain.Group{
 		ID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Name: "dyn-eng",
 		MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: userRulesNow, UpdatedAt: userRulesNow,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(ctx, groups, &groupdomain.DynamicGroupRule{
 		GroupID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Expression: `user.department == "Engineering"`,
 		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: userRulesNow, UpdatedAt: userRulesNow,
 	}); err != nil {
@@ -528,7 +530,7 @@ func TestStoppingUserRevokesTrustedDevices(t *testing.T) {
 
 func (f *userRulesFixture) seedTrustedDevice(t *testing.T, userID, deviceID string) {
 	t.Helper()
-	if err := f.devices.Save(testing_tenant.Default(context.Background()), &trusteddevicedomain.TrustedDevice{
+	if err := f.devices.Create(testing_tenant.Default(context.Background()), &trusteddevicedomain.TrustedDevice{
 		ID: deviceID, TenantID: tenancydomain.DefaultTenantID, UserID: userID, Selector: "selector-" + deviceID,
 		VerifierHash: "hash", CreatedAt: userRulesNow.Add(-time.Hour), LastUsedAt: userRulesNow.Add(-time.Hour),
 		ExpiresAt: userRulesNow.Add(24 * time.Hour),
@@ -647,7 +649,7 @@ func TestDeleteUserAnonymizesAnActiveUserAndReleasesItsQuota(t *testing.T) {
 		user.Attributes = map[string]userdomain.AttributeValue{"nickname": {Type: idmdomain.AttributeTypeString, String: &nickname}}
 		user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
 	})
-	if err := f.sessions.Save(ctx, &sessiondomain.LoginSession{
+	if err := f.sessions.Create(ctx, &sessiondomain.LoginSession{
 		AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 		ID: pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: alice.ID,
 		AuthTime: userRulesNow.Unix(), ExpiresAt: time.Now().Add(24 * time.Hour),
@@ -751,7 +753,7 @@ func TestDeleteUserResumesAPurgeThatFailedAfterAnonymizing(t *testing.T) {
 		f.seedUsersUsage(t, 2)
 		sessions := &failingSessionStore{SessionStore: f.sessions, failFor: pgstore.ID("alice")}
 		f.deps.SessionStore = sessions
-		if err := f.sessions.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
+		if err := f.sessions.Create(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
 			AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 			ID: pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"),
 			AuthTime: userRulesNow.Unix(), ExpiresAt: time.Now().Add(24 * time.Hour),
@@ -995,7 +997,7 @@ func TestStoppingAStoppedUserAgainReportsAPropagationFailure(t *testing.T) {
 }
 
 func (f *userRulesFixture) seedAgent(id, ownerUserID string, status idmdomain.AgentStatus) {
-	if err := f.agents.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
+	if err := f.agents.Create(testing_tenant.Default(context.Background()), &agentdomain.Agent{
 		ID: pgstore.ID(id), TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ownerUserID, Status: status,
 		CreatedAt: userRulesNow.Add(-time.Hour), UpdatedAt: userRulesNow.Add(-time.Hour),

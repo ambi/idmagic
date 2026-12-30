@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -51,7 +55,7 @@ func TestDataExportRecordsSucceededAuditEvent(t *testing.T) {
 		ID: tenantID, Realm: "export-audit-test-" + tenantID, DisplayName: "Export Audit Test Tenant",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := tenancypostgres.NewPostgresModule(db).TenantRepo.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, tenancypostgres.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	idmModule := idmanagement.NewPostgresModule(db).WithPostgresImports(db, idmanagement.PostgresImportDeps{
@@ -61,7 +65,7 @@ func TestDataExportRecordsSucceededAuditEvent(t *testing.T) {
 	})
 	userID, _ := spec.NewUUIDv4()
 	tenantCtx := tenantports.WithTenant(ctx, tenant, "", "")
-	if err := idmModule.UserRepo.Save(tenantCtx, &userdomain.User{
+	if err := testing_put.User(tenantCtx, idmModule.UserRepo, &userdomain.User{
 		ID: userID, TenantID: tenant.ID, PreferredUsername: "export-audit-" + userID, PasswordHash: "x",
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

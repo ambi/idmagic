@@ -82,7 +82,7 @@ func RequestPasswordReset(ctx context.Context, deps RequestPasswordResetDeps, in
 	if err != nil {
 		return err
 	}
-	if err := deps.TokenStore.Save(ctx, issued.Envelope); err != nil {
+	if err := deps.TokenStore.Create(ctx, issued.Envelope); err != nil {
 		return err
 	}
 

@@ -283,10 +283,10 @@ func (s *purposeBlindEmailStore) Find(
 
 func (s *purposeBlindEmailStore) ConsumeAndApply(
 	ctx context.Context, commit userports.EmailChangeCommit,
-) error {
+) (*userdomain.User, error) {
 	if commit.Digest == s.extra.Digest {
 		s.consumed = true
-		return nil
+		return nil, nil //nolint:nilnil // トークンを消費しなかったことを表す。
 	}
 	return s.EmailChangeTokenStore.ConsumeAndApply(ctx, commit)
 }

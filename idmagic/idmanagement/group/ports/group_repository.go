@@ -25,10 +25,11 @@ type GroupRepository interface {
 	ListPageBeforeFiltered(ctx context.Context, tenantID, query, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error)
 	CountFiltered(ctx context.Context, tenantID, query string) (int64, error)
 	FindByID(ctx context.Context, tenantID, id string) (*groupdomain.Group, error)
-	Save(ctx context.Context, group *groupdomain.Group) error
-	// Update は最新の集約を排他して変更する。nil の結果は集約の削除を表す。
+	// Create は、同じ ID の Group があれば失敗し、その Group を変えない。
+	Create(ctx context.Context, group *groupdomain.Group) error
+	// Update は最新の集約を排他して変更する。集約がなければ change に nil を渡し、作成はしない。nil の結果は集約の削除を表す。
 	Update(ctx context.Context, tenantID, id string, change GroupChange) (*groupdomain.Group, error)
-	// SetRoleDelegation だけが既存の承認を変更する。Save は承認を保ち、上流管理の印を解除しない。
+	// SetRoleDelegation だけが既存の承認を変更する。Update は承認を保ち、上流管理の印を解除しない。
 	SetRoleDelegation(ctx context.Context, tenantID, groupID string, delegation *groupdomain.GroupRoleDelegation, now time.Time) error
 	Delete(ctx context.Context, tenantID, id string) error
 
@@ -60,8 +61,13 @@ type GroupRepository interface {
 
 	FindDynamicRule(ctx context.Context, tenantID, groupID string) (*groupdomain.DynamicGroupRule, error)
 	ListDynamicRules(ctx context.Context, tenantID string) ([]*groupdomain.DynamicGroupRule, error)
-	SaveDynamicRule(ctx context.Context, rule *groupdomain.DynamicGroupRule) error
+	// UpdateDynamicRule は、Group を固定して読み直した規則に change を当てて書く。規則がなければ change に nil を渡す。
+	// change が nil を返せば何も書かず、nil を返す。Group がなければ change を呼ばず、nil を返す。
+	UpdateDynamicRule(ctx context.Context, tenantID, groupID string, change DynamicRuleChange) (*groupdomain.DynamicGroupRule, error)
 }
+
+// DynamicRuleChange は、固定した規則を変えて返す。外部への作用を行わない。
+type DynamicRuleChange func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error)
 
 // GroupChange は外部への作用を行わず、排他した集約を検査して変更する。
 type GroupChange func(*groupdomain.Group, []*groupdomain.GroupMember, *groupdomain.DynamicGroupRule) (*groupdomain.Group, error)

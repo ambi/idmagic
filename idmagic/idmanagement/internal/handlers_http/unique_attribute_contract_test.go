@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -15,7 +17,7 @@ import (
 func withUniqueBadge(t *testing.T, f *idmRefusalFixture) {
 	t.Helper()
 	ctx := context.Background()
-	if err := f.schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(ctx, f.schemas, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{
 			Key: "badge", Type: idmdomain.AttributeTypeString, Unique: true, EditableByUser: true,
@@ -30,7 +32,7 @@ func withUniqueBadge(t *testing.T, f *idmRefusalFixture) {
 	}
 	badge := "B-1"
 	bob.Attributes = map[string]userdomain.AttributeValue{"badge": {Type: idmdomain.AttributeTypeString, String: &badge}}
-	if err := f.users.Save(ctx, bob); err != nil {
+	if err := testing_put.User(ctx, f.users, bob); err != nil {
 		t.Fatal(err)
 	}
 }

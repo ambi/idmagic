@@ -76,7 +76,7 @@ func TestCheckSessionIframe_validSession_respondsUnchanged(t *testing.T) {
 		ExpiresAt: clock.Now().Add(time.Hour),
 	}
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, sess.UserID)
-	if err := store.Save(testing_tenant.Default(context.Background()), sess); err != nil {
+	if err := store.Create(testing_tenant.Default(context.Background()), sess); err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/session/check", http.NoBody)

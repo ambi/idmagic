@@ -54,10 +54,10 @@ type countingCodeStore struct {
 	lastSavedScopes []string
 }
 
-func (s *countingCodeStore) Save(ctx context.Context, code *authorizationdomain.AuthorizationCodeRecord) error {
+func (s *countingCodeStore) Create(ctx context.Context, code *authorizationdomain.AuthorizationCodeRecord) error {
 	s.saved++
 	s.lastSavedScopes = code.Scopes
-	return s.AuthorizationCodeStore.Save(ctx, code)
+	return s.AuthorizationCodeStore.Create(ctx, code)
 }
 
 type countingPARStore struct {
@@ -65,9 +65,9 @@ type countingPARStore struct {
 	saved int
 }
 
-func (s *countingPARStore) Save(ctx context.Context, rec *authorizationdomain.PARRecord) error {
+func (s *countingPARStore) Create(ctx context.Context, rec *authorizationdomain.PARRecord) error {
 	s.saved++
-	return s.PARStore.Save(ctx, rec)
+	return s.PARStore.Create(ctx, rec)
 }
 
 type countingDeviceCodeStore struct {
@@ -75,9 +75,9 @@ type countingDeviceCodeStore struct {
 	saved int
 }
 
-func (s *countingDeviceCodeStore) Save(ctx context.Context, rec *devicedomain.DeviceAuthorization) error {
+func (s *countingDeviceCodeStore) Create(ctx context.Context, rec *devicedomain.DeviceAuthorization) error {
 	s.saved++
-	return s.DeviceCodeStore.Save(ctx, rec)
+	return s.DeviceCodeStore.Create(ctx, rec)
 }
 
 type countingApprovalStore struct {
@@ -85,9 +85,9 @@ type countingApprovalStore struct {
 	saved int
 }
 
-func (s *countingApprovalStore) Save(ctx context.Context, rec *approvaldomain.ApprovalRequest) error {
+func (s *countingApprovalStore) Create(ctx context.Context, rec *approvaldomain.ApprovalRequest) error {
 	s.saved++
-	return s.ApprovalRequestStore.Save(ctx, rec)
+	return s.ApprovalRequestStore.Create(ctx, rec)
 }
 
 type endpointFixture struct {

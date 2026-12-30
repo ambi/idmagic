@@ -16,7 +16,17 @@ var (
 )
 
 type ConnectionRepository interface {
-	Save(context.Context, *federationdomain.IdentityProviderConnection) error
+	// Create は新しい接続を保存する。同じ ID の行があれば失敗し、その行を変えない。
+	Create(context.Context, *federationdomain.IdentityProviderConnection) error
+	// Update は接続の行を固定して読み直し、change をその最新の値に当てて保存し、保存した接続を返す。
+	// 接続がなければ change を呼ばずに nil を返す。change がエラーを返すと保存しない。
+	// change は行を固定している間に呼ばれるので、外部の作用を起こさない。
+	//
+	// secret が空なら、保存済みのクライアントシークレットを変えない。change に渡す接続と返す接続は
+	// SecretReference を持たず、設定の有無を ClientSecretConfigured で示す。
+	Update(
+		ctx context.Context, tenantID, id, secret string, change func(*federationdomain.IdentityProviderConnection) error,
+	) (*federationdomain.IdentityProviderConnection, error)
 	Find(context.Context, string, string) (*federationdomain.IdentityProviderConnection, error)
 	List(context.Context, string) ([]*federationdomain.IdentityProviderConnection, error)
 	Delete(context.Context, string, string) error
@@ -33,7 +43,7 @@ type IdentityRepository interface {
 }
 
 type AttemptStore interface {
-	Save(context.Context, *federationdomain.FederatedLoginAttempt) error
+	Create(context.Context, *federationdomain.FederatedLoginAttempt) error
 	Consume(context.Context, string, string, time.Time) (*federationdomain.FederatedLoginAttempt, error)
 }
 

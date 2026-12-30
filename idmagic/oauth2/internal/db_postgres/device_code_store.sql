@@ -1,10 +1,12 @@
--- name: SaveDeviceCode :exec
--- Save / Update 共通の upsert。device_code_hash を PK、(tenant_id,user_code) を UNIQUE 鍵に持つ。
+-- name: CreateDeviceCode :exec
+-- device_code_hash を PK、(tenant_id,user_code) を UNIQUE 鍵に持つ。
 INSERT INTO oauth2_device_codes (device_code_hash, tenant_id, user_code, user_id, state, expires_at, payload)
-VALUES (@device_code_hash, @tenant_id, @user_code, @user_id, @state, @expires_at, @payload)
-ON CONFLICT (device_code_hash) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, user_code = EXCLUDED.user_code, user_id = EXCLUDED.user_id,
-        state = EXCLUDED.state, expires_at = EXCLUDED.expires_at, payload = EXCLUDED.payload, updated_at = now();
+VALUES (@device_code_hash, @tenant_id, @user_code, @user_id, @state, @expires_at, @payload);
+
+-- name: UpdateDeviceCode :exec
+UPDATE oauth2_device_codes
+SET user_id = @user_id, state = @state, expires_at = @expires_at, payload = @payload, updated_at = now()
+WHERE device_code_hash = @device_code_hash AND tenant_id = @tenant_id;
 
 -- name: FindDeviceCodeByHash :one
 -- 期限フィルタなし (parity)。state を read で payload に overlay する。

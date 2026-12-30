@@ -1,4 +1,4 @@
--- name: SaveMfaEnrollmentBypass :exec
+-- name: CreateMfaEnrollmentBypass :exec
 INSERT INTO mfa_enrollment_bypasses (id, tenant_id, user_id, issued_by, issued_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6);
 

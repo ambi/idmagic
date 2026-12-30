@@ -109,7 +109,48 @@ func (q *Queries) CountSsfStreamDeliveryFailure(ctx context.Context, arg CountSs
 	return exhausted, err
 }
 
-const deleteSsfStream = `-- name: DeleteSsfStream :exec
+const createSsfStream = `-- name: CreateSsfStream :exec
+INSERT INTO ssf_streams (id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,
+ status_changed_by,status_reason,client_id,events_requested,description)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+`
+
+type CreateSsfStreamParams struct {
+	ID              string
+	TenantID        string
+	Direction       string
+	EventTypes      []byte
+	Status          string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	AuditEventTypes []string
+	StatusChangedBy pgtype.Text
+	StatusReason    string
+	ClientID        pgtype.Text
+	EventsRequested []string
+	Description     string
+}
+
+func (q *Queries) CreateSsfStream(ctx context.Context, arg CreateSsfStreamParams) error {
+	_, err := q.db.Exec(ctx, createSsfStream,
+		arg.ID,
+		arg.TenantID,
+		arg.Direction,
+		arg.EventTypes,
+		arg.Status,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.AuditEventTypes,
+		arg.StatusChangedBy,
+		arg.StatusReason,
+		arg.ClientID,
+		arg.EventsRequested,
+		arg.Description,
+	)
+	return err
+}
+
+const deleteSsfStream = `-- name: DeleteSsfStream :execrows
 DELETE FROM ssf_streams WHERE tenant_id=$1 AND id=$2
 `
 
@@ -118,9 +159,12 @@ type DeleteSsfStreamParams struct {
 	ID       string
 }
 
-func (q *Queries) DeleteSsfStream(ctx context.Context, arg DeleteSsfStreamParams) error {
-	_, err := q.db.Exec(ctx, deleteSsfStream, arg.TenantID, arg.ID)
-	return err
+func (q *Queries) DeleteSsfStream(ctx context.Context, arg DeleteSsfStreamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSsfStream, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteSsfStreamUnlessHeld = `-- name: DeleteSsfStreamUnlessHeld :execrows
@@ -219,6 +263,22 @@ func (q *Queries) ListSsfStreamsByTenant(ctx context.Context, tenantID string) (
 	return items, nil
 }
 
+const lockSsfStream = `-- name: LockSsfStream :one
+SELECT id FROM ssf_streams WHERE tenant_id=$1 AND id=$2 FOR UPDATE
+`
+
+type LockSsfStreamParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) LockSsfStream(ctx context.Context, arg LockSsfStreamParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockSsfStream, arg.TenantID, arg.ID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const pauseFailingSsfStream = `-- name: PauseFailingSsfStream :execrows
 UPDATE ssf_streams SET
   status='paused',status_changed_by='system',status_reason=$1::text,updated_at=$2::timestamptz
@@ -274,46 +334,31 @@ func (q *Queries) ReserveSsfStreamVerification(ctx context.Context, arg ReserveS
 	return result.RowsAffected(), nil
 }
 
-const saveSsfStream = `-- name: SaveSsfStream :exec
-INSERT INTO ssf_streams (id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,
- status_changed_by,status_reason,client_id,events_requested,description)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-ON CONFLICT (id) DO UPDATE SET
- event_types=EXCLUDED.event_types,updated_at=EXCLUDED.updated_at,audit_event_types=EXCLUDED.audit_event_types,
- events_requested=EXCLUDED.events_requested,description=EXCLUDED.description
+const updateSsfStreamSettings = `-- name: UpdateSsfStreamSettings :exec
+UPDATE ssf_streams SET event_types = $1,updated_at = $2,audit_event_types = $3,
+ events_requested = $4,description = $5
+WHERE tenant_id = $6 AND id = $7
 `
 
-type SaveSsfStreamParams struct {
-	ID              string
-	TenantID        string
-	Direction       string
+type UpdateSsfStreamSettingsParams struct {
 	EventTypes      []byte
-	Status          string
-	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	AuditEventTypes []string
-	StatusChangedBy pgtype.Text
-	StatusReason    string
-	ClientID        pgtype.Text
 	EventsRequested []string
 	Description     string
+	TenantID        string
+	ID              string
 }
 
-func (q *Queries) SaveSsfStream(ctx context.Context, arg SaveSsfStreamParams) error {
-	_, err := q.db.Exec(ctx, saveSsfStream,
-		arg.ID,
-		arg.TenantID,
-		arg.Direction,
+func (q *Queries) UpdateSsfStreamSettings(ctx context.Context, arg UpdateSsfStreamSettingsParams) error {
+	_, err := q.db.Exec(ctx, updateSsfStreamSettings,
 		arg.EventTypes,
-		arg.Status,
-		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.AuditEventTypes,
-		arg.StatusChangedBy,
-		arg.StatusReason,
-		arg.ClientID,
 		arg.EventsRequested,
 		arg.Description,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

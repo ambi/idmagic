@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -46,7 +48,7 @@ func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := pgtest.Now()
 	for name, roles := range map[string][]string{"admin": {"admin"}, "alice": nil, "bob": nil} {
-		if err := users.Save(t.Context(), &userdomain.User{
+		if err := testing_put.User(t.Context(), users, &userdomain.User{
 			ID: pgstore.ID(name), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: name,
 			PasswordHash: "unused", Roles: roles, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
@@ -71,7 +73,7 @@ func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
 
 func (f adminSessionsFixture) seedSession(t *testing.T, sid, userID string, authTime time.Time) {
 	t.Helper()
-	if err := f.sessionStore.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
+	if err := f.sessionStore.Create(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
 		ID: pgstore.ID(sid), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID(userID), AuthTime: authTime.Unix(),
 		AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", ExpiresAt: authTime.Add(time.Hour),
 	}); err != nil {

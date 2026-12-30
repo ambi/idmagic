@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -43,7 +45,7 @@ func RunAttributeSchema(t *testing.T, newFixture func(*testing.T) SchemaFixture)
 		CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second),
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *schema)
-	if err := f.Schemas.Save(ctx, schema); err != nil {
+	if err := testing_put.GroupAttributeSchema(ctx, f.Schemas, schema); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Schemas.FindByTenant(ctx, f.TenantA)
@@ -52,7 +54,9 @@ func RunAttributeSchema(t *testing.T, newFixture func(*testing.T) SchemaFixture)
 	}
 	testing_roundtrip.AssertEqual(t, *schema, *got)
 	testing_invariants.RequireRejected(t, *schema,
-		func(s *groupdomain.TenantGroupAttributeSchema) error { return f.Schemas.Save(ctx, s) },
+		func(s *groupdomain.TenantGroupAttributeSchema) error {
+			return testing_put.GroupAttributeSchema(ctx, f.Schemas, s)
+		},
 		func() (*groupdomain.TenantGroupAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
 	testing_invariants.RequireRejected(t, *schema,
 		func(s *groupdomain.TenantGroupAttributeSchema) error {
@@ -62,6 +66,13 @@ func RunAttributeSchema(t *testing.T, newFixture func(*testing.T) SchemaFixture)
 			return err
 		},
 		func() (*groupdomain.TenantGroupAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Schemas.Update(ctx, f.TenantA, func(current *groupdomain.TenantGroupAttributeSchema) (*groupdomain.TenantGroupAttributeSchema, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	if leaked, err := f.Schemas.FindByTenant(ctx, f.TenantB); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの FindByTenant = (%+v, %v)", leaked, err)
 	}

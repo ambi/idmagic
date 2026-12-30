@@ -288,7 +288,7 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 		return nil, err
 	}
 	defer reservation.Release(ctx)
-	if err := deps.GroupRepo.Save(ctx, group); err != nil {
+	if err := deps.GroupRepo.Create(ctx, group); err != nil {
 		return nil, err
 	}
 	reservation.Keep()

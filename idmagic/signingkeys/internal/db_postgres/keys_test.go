@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
@@ -61,7 +63,7 @@ func TestKeyStoreRotateAndLookup(t *testing.T) {
 	// signing_keys.tenant_id は tenants(id) を参照するため対象 tenant を用意する。
 	now := pgtest.Now()
 	defaultTenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := tenancypostgres.NewPostgresModule(db).TenantRepo.Save(context.Background(), defaultTenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancypostgres.NewPostgresModule(db).TenantRepo, defaultTenant); err != nil {
 		t.Fatalf("seed default tenant: %v", err)
 	}
 	ctx := tenantports.WithTenant(context.Background(), defaultTenant, "", "")

@@ -22,6 +22,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -162,7 +170,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	hasher := testing_passwords.NewHasher()
 
 	secretHash := oauthdomain.HashClientSecret(demoClientSecret)
-	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
 		RedirectURIs: []string{demoRedirectURI},
 		GrantTypes: []spec.GrantType{
@@ -184,7 +192,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	}
 	email := "alice@example.com"
 	now := time.Now().UTC()
-	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), userRepo, &userdomain.User{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_alice"), PreferredUsername: demoUsername, PasswordHash: hash,
 		Email: &email, EmailVerified: true, MfaEnrolled: totpSecret != "",
 		CreatedAt: now, UpdatedAt: now,
@@ -193,7 +201,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		t.Fatalf("seed password history: %v", err)
 	}
 	if totpSecret != "" {
-		if err := mfaFactorRepo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+		if err := mfaFactorRepo.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 			UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &totpSecret, CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed mfa factor: %v", err)
@@ -212,23 +220,21 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 				bypassExpiresAt = now.Add(-time.Second)
 			}
 			seedUserRow(t, rows.ID("admin"), "admin")
-			if err := mfaEnrollmentBypassRepo.Save(testing_tenant.Default(context.Background()), &mfadomain.MfaEnrollmentBypass{
+			if err := mfaEnrollmentBypassRepo.Create(testing_tenant.Default(context.Background()), &mfadomain.MfaEnrollmentBypass{
 				ID: rows.ID("bypass-alice"), TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("user_alice"), IssuedBy: rows.ID("admin"),
 				IssuedAt: now.Add(-time.Minute), ExpiresAt: bypassExpiresAt,
 			}); err != nil {
 				t.Fatalf("seed enrollment bypass: %v", err)
 			}
 		}
-		if err := applicationRepo.Save(context.Background(), &appdomain.Application{
+		testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{
 			TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-demo"), Name: "Demo App",
 			Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 			Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: demoClientID},
 			CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatalf("seed application: %v", err)
-		}
+		})
 		linkOIDCApplication(t, rows.ID("app-demo"), demoClientID)
-		if err := assignmentRepo.Save(context.Background(), &appdomain.ApplicationAssignment{
+		if err := assignmentRepo.Replace(context.Background(), &appdomain.ApplicationAssignment{
 			TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-demo"),
 			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user_alice"),
 			Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
@@ -245,13 +251,13 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 			defaultRules = opts.defaultRules
 		}
 		defaultRules = append(defaultRules, opts.extraDefaultRules...)
-		if err := defaultSignInPolicyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+		if err := testing_signinpolicy.PutDefault(context.Background(), defaultSignInPolicyRepo, &policydomain.TenantDefaultSignInPolicy{
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now, Rules: defaultRules,
 		}); err != nil {
 			t.Fatalf("seed sign-in policy: %v", err)
 		}
 		if opts.appRules != nil {
-			if err := signInPolicyRepo.Save(context.Background(), &policydomain.AppSignInPolicy{
+			if err := testing_signinpolicy.PutApplication(context.Background(), signInPolicyRepo, &policydomain.AppSignInPolicy{
 				TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-demo"), Rules: opts.appRules,
 				CreatedAt: now, UpdatedAt: now,
 			}); err != nil {
@@ -360,7 +366,7 @@ func seedTrustedDeviceTenant(t *testing.T, maxAgeSeconds int) tenantports.Tenant
 	if maxAgeSeconds > 0 {
 		tenant.TrustedDeviceMaxAgeSeconds = &maxAgeSeconds
 	}
-	if err := repo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), repo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return repo

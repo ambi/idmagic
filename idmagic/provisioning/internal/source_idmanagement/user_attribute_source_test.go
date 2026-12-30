@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -28,7 +30,7 @@ func TestUserAttributeSource_ResolveAttributes_MapsCoreFields(t *testing.T) {
 		Name: &name, GivenName: &given, FamilyName: &family, Email: &email,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now(),
 	}
-	if err := userRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, userRepo, user); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
@@ -55,7 +57,7 @@ func TestUserAttributeSource_ResolveAttributes_NotFoundOrOtherTenant(t *testing.
 	userRepo := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	ctx := context.Background()
 	user := &userdomain.User{ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now()}
-	_ = userRepo.Save(ctx, user)
+	_ = testing_put.User(ctx, userRepo, user)
 
 	source := &identitysource.UserAttributeSource{UserRepo: userRepo}
 	_, exists, err := source.ResolveAttributes(ctx, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("missing"))
@@ -72,7 +74,7 @@ func TestUserAttributeSource_ResolveAttributes_DisabledUserIsInactive(t *testing
 	userRepo := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	ctx := context.Background()
 	user := &userdomain.User{ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now()}
-	_ = userRepo.Save(ctx, user)
+	_ = testing_put.User(ctx, userRepo, user)
 
 	source := &identitysource.UserAttributeSource{UserRepo: userRepo}
 	attrs, exists, err := source.ResolveAttributes(ctx, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
@@ -97,7 +99,7 @@ func TestUserAttributeSource_ResolveAttributes_DeletedUserStillResolvesAsInactiv
 		ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "deleted:user-1", PasswordHash: "hash",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDeleted}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now(),
 	}
-	if err := userRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, userRepo, user); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 

@@ -15,13 +15,6 @@ import (
 // 削除が「既定へのリセット」になる。クエリは sqlc 生成。
 type NotificationTemplateRepository struct{ Pool sharedpg.DB }
 
-func (r *NotificationTemplateRepository) Save(ctx context.Context, override *notificationports.TemplateOverride) error {
-	_, err := r.Update(ctx, override.TenantID, override.Key, override.Locale, func(_ *notificationports.TemplateOverride) (*notificationports.TemplateOverride, error) {
-		return override, nil
-	})
-	return err
-}
-
 func (r *NotificationTemplateRepository) Update(ctx context.Context, tenantID string, key notificationports.TemplateKey, locale string, change func(*notificationports.TemplateOverride) (*notificationports.TemplateOverride, error)) (*notificationports.TemplateOverride, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*notificationports.TemplateOverride, error) {
 		if _, err := New(tx).LockTenantForUpdate(ctx, tenantID); err != nil {

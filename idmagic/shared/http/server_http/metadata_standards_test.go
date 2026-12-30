@@ -40,6 +40,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -103,7 +109,7 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 
 	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	secretHash := oauthdomain.HashClientSecret(mdClientSecret)
-	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: mdClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{mdRedirectURI},
@@ -119,17 +125,17 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 	}))
 
 	resourceServers := oauth2.NewPostgresModule(rows.Isolated(t)).McpResourceServerRepo
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("mcp-tools"),
 		Resource: mdResourceA, Name: "Tools", Scopes: mdScopesA,
 		State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
 	}))
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("mcp-reports"),
 		Resource: mdResourceB, Name: "Reports", Scopes: mdScopesB,
 		State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
 	}))
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("mcp-retired"),
 		Resource: mdDisabledResource, Name: "Retired", Scopes: []string{"retired:read"},
 		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now,
@@ -142,14 +148,14 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 	}
 	email := "alice@example.test"
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: mdUserID, PreferredUsername: mdUsername, PasswordHash: passwordHash,
 		Email: &email, EmailVerified: true,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	}))
 
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {

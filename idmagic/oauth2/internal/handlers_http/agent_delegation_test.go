@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -82,7 +86,7 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 		agent.Kind = idmdomain.AgentKindAutonomous
 		agent.OwnerUserID = pgstore.ID("owner-1")
 		agent.CreatedAt, agent.UpdatedAt = now, now
-		if err := agents.Save(ctx, agent); err != nil {
+		if err := testing_put.Agent(ctx, agents, agent); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -209,7 +213,7 @@ func TestExchangeRequiresTheUsersDelegationGrant(t *testing.T) {
 func TestExchangeRejectsAnExpiredDelegationGrant(t *testing.T) {
 	f := newDelegationFixture(t)
 	now := clock.Now()
-	if err := f.consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutAgentDelegation(context.Background(), f.consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("alice"), AgentID: delegationAgentID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(-time.Hour),
 	}); err != nil {
@@ -267,7 +271,7 @@ func TestRegrantDoesNotReviveEarlierTokens(t *testing.T) {
 
 	// 撤回と再付与を、発行より後の秒に起きたことにする。
 	now := clock.Now()
-	if err := f.consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutAgentDelegation(context.Background(), f.consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("alice"), AgentID: delegationAgentID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(2 * time.Second), ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -394,7 +398,7 @@ func TestAdminReadsTenantDelegationsOnly(t *testing.T) {
 	}
 	pgstore.SeedUsers(t, pgstore.ID("acme"), pgstore.ID("carol"))
 	pgstore.SeedAgents(t, pgstore.ID("acme"), pgstore.ID("carol"), pgstore.ID("agent-acme"))
-	if err := f.consents.SaveAgentDelegation(ctx, pgstore.ID("acme"), &oauthdomain.Consent{
+	if err := testing_oauth2.PutAgentDelegation(ctx, f.consents, pgstore.ID("acme"), &oauthdomain.Consent{
 		UserID: pgstore.ID("carol"), AgentID: pgstore.ID("agent-acme"), Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {

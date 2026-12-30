@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/actiontoken"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -16,7 +17,7 @@ type EmailChangeTokenStore struct{ Pool sharedpg.DB }
 
 var _ userports.EmailChangeTokenStore = (*EmailChangeTokenStore)(nil)
 
-func (s *EmailChangeTokenStore) Save(ctx context.Context, envelope actiontoken.Envelope) error {
+func (s *EmailChangeTokenStore) Create(ctx context.Context, envelope actiontoken.Envelope) error {
 	if envelope.Purpose != actiontoken.PurposeEmailChange {
 		return actiontoken.ErrPurposeMismatch
 	}
@@ -75,10 +76,10 @@ func (s *EmailChangeTokenStore) Find(
 func (s *EmailChangeTokenStore) ConsumeAndApply(
 	ctx context.Context,
 	commit userports.EmailChangeCommit,
-) error {
+) (*userdomain.User, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	// 未使用の行に限って使用済みにする。並行する二つの確定要求のうち、行を掴めた
@@ -87,12 +88,19 @@ func (s *EmailChangeTokenStore) ConsumeAndApply(
 		UsedAt: commit.Now, TokenHash: string(commit.Digest),
 	}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return actiontoken.ErrAlreadyConsumed
+			return nil, actiontoken.ErrAlreadyConsumed
 		}
-		return err
+		return nil, err
 	}
-	if err := internalSaveUser(ctx, tx, commit.User); err != nil {
-		return err
+	updated, err := updateUserInTx(ctx, tx, commit.UserID, commit.Change)
+	if err != nil {
+		return nil, err
 	}
-	return tx.Commit(ctx)
+	if updated == nil {
+		return nil, actiontoken.ErrAlreadyConsumed
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return updated, nil
 }

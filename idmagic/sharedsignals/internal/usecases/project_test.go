@@ -50,13 +50,13 @@ var projectTestTenantID = rows.ID("tenant-a")
 func seedTransmitStream(t *testing.T, streamRepo ssports.SsfStreamRepository, configRepo ssports.SsfTransmitterConfigRepository, id string, status ssdomain.SsfStreamStatus, eventTypes []ssdomain.CaepEventType) {
 	t.Helper()
 	ctx := context.Background()
-	if err := streamRepo.Save(ctx, &ssdomain.SsfStream{
+	if err := streamRepo.Create(ctx, &ssdomain.SsfStream{
 		ID: id, TenantID: projectTestTenantID, Direction: ssdomain.SsfStreamDirectionTransmit,
 		EventTypes: eventTypes, Status: status, CreatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatalf("seed stream %s: %v", id, err)
 	}
-	if err := configRepo.Save(ctx, projectTestTenantID, &ssdomain.SsfTransmitterConfig{
+	if err := configRepo.Create(ctx, projectTestTenantID, &ssdomain.SsfTransmitterConfig{
 		StreamID: id, DeliveryEndpoint: "https://receiver.example/" + id, Audience: "https://receiver.example/" + id,
 		MaxDeliveryAttempts: ssdomain.DefaultMaxDeliveryAttempts,
 	}); err != nil {
@@ -101,7 +101,7 @@ func TestProjectAgentAccessRevoked_SkipsDisabledUnsubscribedAndReceiveStreams(t 
 	deps, streamRepo, configRepo, deliveryRepo := newProjectorDeps(t)
 	seedTransmitStream(t, streamRepo, configRepo, rows.ID("disabled_stream"), ssdomain.SsfStreamStatusDisabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
 	seedTransmitStream(t, streamRepo, configRepo, rows.ID("unsubscribed_stream"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeCredentialChange})
-	if err := streamRepo.Save(ctx, &ssdomain.SsfStream{
+	if err := streamRepo.Create(ctx, &ssdomain.SsfStream{
 		ID: rows.ID("receive_stream"), TenantID: rows.ID("tenant-a"), Direction: ssdomain.SsfStreamDirectionReceive,
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: clock.Now(),
 	}); err != nil {
@@ -208,7 +208,7 @@ type failingDeliveries struct {
 	ssports.SecurityEventDeliveryRepository
 }
 
-func (failingDeliveries) Save(context.Context, *ssdomain.SecurityEventDelivery) error {
+func (failingDeliveries) Create(context.Context, *ssdomain.SecurityEventDelivery) error {
 	return errors.New("storage down")
 }
 

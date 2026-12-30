@@ -26,7 +26,7 @@ func TestTenantLifecycleRefusesApiTokens(t *testing.T) {
 		ID: "00000000-0000-4000-8000-000000000322", Realm: "api-token-target", DisplayName: "API token target", Status: tenancydomain.TenantStatusActive,
 		EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.Tenants.Save(context.Background(), target); err != nil {
+	if err := s.Tenants.Create(context.Background(), target); err != nil {
 		t.Fatal(err)
 	}
 	token, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeTenantsWrite)

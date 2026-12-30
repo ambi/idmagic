@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
@@ -103,7 +105,7 @@ func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
 		t.Fatalf("seed user lookup: user=%v err=%v", user, err)
 	}
 	user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
-	if err := server.users.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), server.users, user); err != nil {
 		t.Fatal(err)
 	}
 
@@ -275,7 +277,7 @@ func TestDisabledUserLoginAndExistingSessionAreRejected(t *testing.T) {
 	now := time.Now().UTC()
 	user.Lifecycle.Status = idmdomain.UserStatusDisabled
 	user.Lifecycle.StatusChangedAt = &now
-	if err := server.users.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), server.users, user); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
 	server.requireNotAuthenticated(t, client)

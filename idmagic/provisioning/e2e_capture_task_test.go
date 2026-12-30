@@ -22,6 +22,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/provisioning"
 
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
@@ -343,7 +347,7 @@ func TestE2E_DeleteWithDeleteOnPolicy_SendsRealDELETE(t *testing.T) {
 		t.Fatalf("Find() connection error = %v", err)
 	}
 	conn.DeprovisionPolicy.OnDelete = provisioningdomain.DeprovisionDelete
-	if err := h.connRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, h.connRepo, conn); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
 
@@ -415,7 +419,7 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 	if err := connRepo.Register(ctx, conn, "secret"); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: rows.ID("user-retry"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "carol-e2e",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -546,7 +550,7 @@ func (h *e2eHarness) enablePushGroups() {
 			TargetPath: "displayName", SourceKind: provisioningdomain.SourceKindAttribute,
 			SourceKey: "display_name", ApplyOn: provisioningdomain.ApplyCreateAndUpdate,
 		})
-	if err := h.connRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, h.connRepo, conn); err != nil {
 		h.t.Fatalf("Update() error = %v", err)
 	}
 }
@@ -562,7 +566,7 @@ func (h *e2eHarness) seedGroup() *groupdomain.Group {
 		MembershipType: groupdomain.GroupMembershipManual,
 		CreatedAt:      now, UpdatedAt: now,
 	}
-	if err := h.groupRepo.Save(testing_tenant.Default(context.Background()), group); err != nil {
+	if err := testing_put.Group(testing_tenant.Default(context.Background()), h.groupRepo, group); err != nil {
 		h.t.Fatalf("Save() error = %v", err)
 	}
 	return group
@@ -619,7 +623,7 @@ func TestE2E_GroupMembership_PatchesOnlyProvisionedMembers(t *testing.T) {
 		t.Fatalf("CreateUser() error = %v", err)
 	}
 	h.executePendingTask(provisioned.ID)
-	if err := h.userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, h.userRepo, &userdomain.User{
 		ID: rows.ID("user-never-provisioned"), TenantID: h.tenantID, PreferredUsername: "never-provisioned", CreatedAt: now, UpdatedAt: now,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {
@@ -813,7 +817,7 @@ func (h *e2eHarness) connection() *provisioningdomain.ProvisioningConnection {
 
 func (h *e2eHarness) saveConnection(conn *provisioningdomain.ProvisioningConnection) {
 	h.t.Helper()
-	if err := h.connRepo.Update(testing_tenant.Default(context.Background()), conn, nil); err != nil {
+	if err := testing_connections.Put(testing_tenant.Default(context.Background()), h.connRepo, conn); err != nil {
 		h.t.Fatalf("Update() error = %v", err)
 	}
 }
@@ -1049,7 +1053,7 @@ func (h *e2eHarness) setGroupEmail(groupID, email string) {
 		h.t.Fatalf("FindByID() = (%+v, %v)", group, err)
 	}
 	group.Email = &email
-	if err := h.groupRepo.Save(ctx, group); err != nil {
+	if err := testing_put.Group(ctx, h.groupRepo, group); err != nil {
 		h.t.Fatalf("Save() error = %v", err)
 	}
 }

@@ -29,16 +29,21 @@ func deviceFromPayload(payload []byte, state string) (*oauthdomain.DeviceAuthori
 	return &rec, rec.Validate()
 }
 
-func upsertDeviceCode(ctx context.Context, queries *Queries, rec *oauthdomain.DeviceAuthorization) error {
+// devicePayload は、保存の境界で rec を検証して直列化する。
+func devicePayload(ctx context.Context, rec *oauthdomain.DeviceAuthorization) ([]byte, error) {
 	rec.TenantID = tenantports.TenantID(ctx)
 	if err := rec.Validate(); err != nil {
-		return err
+		return nil, err
 	}
-	payload, err := json.Marshal(rec)
+	return json.Marshal(rec)
+}
+
+func (s *DeviceCodeStore) Create(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error {
+	payload, err := devicePayload(ctx, rec)
 	if err != nil {
 		return err
 	}
-	return queries.SaveDeviceCode(ctx, SaveDeviceCodeParams{
+	return New(s.Pool).CreateDeviceCode(ctx, CreateDeviceCodeParams{
 		DeviceCodeHash: rec.DeviceCodeHash,
 		TenantID:       rec.TenantID,
 		UserCode:       rec.UserCode,
@@ -47,10 +52,6 @@ func upsertDeviceCode(ctx context.Context, queries *Queries, rec *oauthdomain.De
 		ExpiresAt:      rec.ExpiresAt,
 		Payload:        payload,
 	})
-}
-
-func (s *DeviceCodeStore) Save(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error {
-	return upsertDeviceCode(ctx, New(s.Pool), rec)
 }
 
 func (s *DeviceCodeStore) Update(ctx context.Context, deviceCodeHash string, change func(*oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error)) (*oauthdomain.DeviceAuthorization, error) {
@@ -74,7 +75,15 @@ func (s *DeviceCodeStore) Update(ctx context.Context, deviceCodeHash string, cha
 		if err != nil {
 			return nil, err
 		}
-		if err := upsertDeviceCode(ctx, queries, updated); err != nil {
+		payload, err := devicePayload(ctx, updated)
+		if err != nil {
+			return nil, err
+		}
+		if err := queries.UpdateDeviceCode(ctx, UpdateDeviceCodeParams{
+			DeviceCodeHash: deviceCodeHash, TenantID: updated.TenantID,
+			UserID: uuidOrNil(strDeref(updated.UserID)), State: string(updated.State),
+			ExpiresAt: updated.ExpiresAt, Payload: payload,
+		}); err != nil {
 			return nil, err
 		}
 		return updated, nil

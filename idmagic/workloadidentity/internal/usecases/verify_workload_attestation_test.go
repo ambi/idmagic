@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
@@ -118,7 +122,7 @@ func newFixture(t *testing.T) *fixture {
 	// Agent に結び付けるクライアントを先に置く。
 	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	for _, id := range []string{"agent_1-client", "agent_1-second-client"} {
-		if err := clients.Save(t.Context(), &oauthdomain.OAuth2Client{
+		if err := testing_oauth2.PutClient(t.Context(), clients, &oauthdomain.OAuth2Client{
 			TenantID: testTenant, ClientID: id, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 			TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 			CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
@@ -129,7 +133,7 @@ func newFixture(t *testing.T) *fixture {
 	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
 	agentRepo := idm.AgentRepo
 	// Agent の所有者の利用者を先に置く。
-	if err := idm.UserRepo.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + testTenant), TenantID: testTenant, PreferredUsername: "owner", CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
+	if err := testing_put.User(t.Context(), idm.UserRepo, &userdomain.User{ID: rows.ID("owner-" + testTenant), TenantID: testTenant, PreferredUsername: "owner", CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -171,7 +175,7 @@ func (f *fixture) registerBundle(t *testing.T, tenantID string, mutate func(*wor
 	if mutate != nil {
 		mutate(b)
 	}
-	if err := f.deps.TrustBundleRepo.Save(context.Background(), b); err != nil {
+	if err := f.deps.TrustBundleRepo.Create(context.Background(), b); err != nil {
 		t.Fatal(err)
 	}
 	return b
@@ -187,7 +191,7 @@ func (f *fixture) registerBinding(t *testing.T, bundleID, pattern, agentID strin
 		ID: id, TenantID: testTenant, TrustBundleID: bundleID, SubjectPattern: pattern,
 		AgentID: agentID, Status: workloaddomain.AgentWorkloadBindingStatusEnabled, CreatedAt: f.now,
 	}
-	if err := f.deps.BindingRepo.Save(context.Background(), b); err != nil {
+	if err := f.deps.BindingRepo.Create(context.Background(), b); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -206,7 +210,7 @@ func (f *fixture) registerAgent(t *testing.T, id string, active bool) {
 		killedAt := f.now
 		agent.KilledAt = &killedAt
 	}
-	if err := f.deps.AgentRepo.Save(context.Background(), agent); err != nil {
+	if err := testing_put.Agent(context.Background(), f.deps.AgentRepo, agent); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.deps.AgentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{

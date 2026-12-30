@@ -19,7 +19,8 @@ type OAuth2ClientRepository interface {
 	// LookupBindableClient は、Agent の束縛先に保存型を渡さず、既存の照会と同じ条件で
 	// 存在と、Agent に束縛できる認証方式か (OAuth2Client.AgentClientAuthMethodAllowed) を調べる。
 	LookupBindableClient(ctx context.Context, tenantID, clientID string) (exists, agentAuthMethodAllowed bool, err error)
-	Save(ctx context.Context, c *oauthdomain.OAuth2Client) error
+	// Create は新しいクライアントを保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, c *oauthdomain.OAuth2Client) error
 	InsertClientMetadataDocument(ctx context.Context, c *oauthdomain.OAuth2Client) error
 	// Update は最新のクライアントを排他して変更する。nil の結果は削除を表す。
 	Update(ctx context.Context, tenantID, clientID string, change func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error)
@@ -32,7 +33,11 @@ type OAuth2ClientRepository interface {
 	ListPage(ctx context.Context, tenantID, afterClientID string, limit int) ([]*oauthdomain.OAuth2Client, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeClientID string, limit int) ([]*oauthdomain.OAuth2Client, error)
 	ListClientSecretCredentials(ctx context.Context, clientID string) ([]oauthdomain.ClientSecretCredential, error)
-	SaveClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error
+	// CreateClientSecretCredential は新しい資格情報を保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	CreateClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error
 	IssueClientSecretCredential(ctx context.Context, legacy *oauthdomain.ClientSecretCredential, credential oauthdomain.ClientSecretCredential, maxActive int, now time.Time) error
-	UpdateClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error
+	// RevokeClientSecretCredential は、失効していないシークレットを at に失効させる。失効済みか、なければ何もせず false を返す。
+	RevokeClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error)
+	// ExpireClientSecretCredential は、失効していないシークレットの期限を at にする。失効済みか、なければ何もせず false を返す。
+	ExpireClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error)
 }

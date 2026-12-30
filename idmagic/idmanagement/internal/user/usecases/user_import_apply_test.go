@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
@@ -29,12 +31,12 @@ type importRowCommitter struct {
 	failUsername string
 }
 
-func (c *importRowCommitter) CommitUserImportRow(_ context.Context, mutation userports.UserImportRowMutation) error {
+func (c *importRowCommitter) CommitUserImportRow(_ context.Context, mutation userports.UserImportRowMutation) (*userdomain.User, error) {
 	if mutation.After.PreferredUsername == c.failUsername {
-		return errors.New("commit failed")
+		return nil, errors.New("commit failed")
 	}
 	c.mutations = append(c.mutations, mutation)
-	return nil
+	return mutation.After, nil
 }
 
 func applyUserImportForTest(
@@ -159,12 +161,12 @@ func TestApplyUserImportEvaluatesDynamicGroups(t *testing.T) {
 	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
 	groups := pgstore.NewGroupRepository(t)
 	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	if err := groups.Save(ctx, &groupdomain.Group{
+	if err := groups.Create(ctx, &groupdomain.Group{
 		ID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Name: "dyn-eng", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(ctx, groups, &groupdomain.DynamicGroupRule{
 		GroupID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Expression: `user.department == "Engineering"`,
 		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -226,11 +228,11 @@ func importDynamicGroups(t *testing.T, repo *pgstore.UserRepository) groupusecas
 // conflictingRowCommitter は、指定したユーザー名の行の確定を unique の属性の重なりで失敗させる。
 type conflictingRowCommitter struct{ username string }
 
-func (c conflictingRowCommitter) CommitUserImportRow(_ context.Context, mutation userports.UserImportRowMutation) error {
+func (c conflictingRowCommitter) CommitUserImportRow(_ context.Context, mutation userports.UserImportRowMutation) (*userdomain.User, error) {
 	if mutation.After.PreferredUsername == c.username {
-		return &userports.UniqueAttributeConflictError{Key: "department"}
+		return nil, &userports.UniqueAttributeConflictError{Key: "department"}
 	}
-	return nil
+	return mutation.After, nil
 }
 
 //spec:covers REQ-IDMANAGEMENT-004: 適用で unique の属性にほかの User の値を保存する行を、attribute_value_conflict で rejected にし、ほかの行の適用を続けること。

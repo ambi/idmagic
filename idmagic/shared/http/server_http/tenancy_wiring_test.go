@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -38,14 +42,14 @@ type tenancyWiringServer struct {
 func newTenancyWiringServer(t *testing.T, role string, keys signingkeys.Module) *tenancyWiringServer {
 	t.Helper()
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	users := idmanagement.NewPostgresModule(rows.Isolated(t))
-	if err := users.UserRepo.Save(context.Background(), controlPlaneTestUser(rows.ID("ops"), tenancydomain.DefaultTenantID, role)); err != nil {
+	if err := testing_put.User(context.Background(), users.UserRepo, controlPlaneTestUser(rows.ID("ops"), tenancydomain.DefaultTenantID, role)); err != nil {
 		t.Fatal(err)
 	}
 	quotas := tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo

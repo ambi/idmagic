@@ -32,7 +32,7 @@ func TestUserImportRollsBackWhenHistoryOrAuditFails(t *testing.T) {
 				PasswordHash: "encoded", Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 			}
 			committer := NewUserImportCommitter(failImportDB{DB: db, table: table}, tenancy.QuotaRepositoryInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx)
-			err := committer.CommitUserImportRow(ctx, userports.UserImportRowMutation{
+			_, err := committer.CommitUserImportRow(ctx, userports.UserImportRowMutation{
 				After: user, ActorUserID: actor.ID, AuditEventType: "UserCreated", Changed: []string{"password"},
 				ConsumesUserQuota: true, PasswordHistoryHash: "encoded", Now: now,
 			})

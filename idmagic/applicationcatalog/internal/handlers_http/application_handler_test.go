@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -50,11 +52,11 @@ func newApplicationHandler(t *testing.T) *echo.Echo {
 	t.Helper()
 	users := idmModule(t).UserRepo
 	now := clock.Now()
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("regular"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})

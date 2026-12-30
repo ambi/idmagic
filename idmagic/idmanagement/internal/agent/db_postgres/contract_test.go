@@ -38,7 +38,7 @@ func TestAgentObservationContract(t *testing.T) {
 		now := testClock()
 		agents := &AgentRepository{Pool: db}
 		agent := &agentdomain.Agent{ID: newUUID(t), TenantID: tenant.ID, Name: uniqueID("contract-agent"), Kind: idmdomain.AgentKindAutonomous, OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}
-		if err := agents.Save(context.Background(), agent); err != nil {
+		if err := agents.Create(context.Background(), agent); err != nil {
 			t.Fatal(err)
 		}
 		return testing_contract.ObservationFixture{

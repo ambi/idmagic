@@ -52,7 +52,7 @@ func seedProtocolSetting(t *testing.T, db sharedpg.DB, tenantID string, kind app
 		}
 	case appdomain.ApplicationProtocolSAML:
 		repo := saml.NewPostgresModule(db).SPRepo
-		if err := repo.Save(ctx, &samldomain.SamlServiceProvider{
+		if err := repo.Create(ctx, &samldomain.SamlServiceProvider{
 			TenantID: tenantID, EntityID: key, ACSURLs: []string{"https://sp.example/acs"}, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func seedProtocolSetting(t *testing.T, db sharedpg.DB, tenantID string, kind app
 		}
 	case appdomain.ApplicationProtocolWsFed:
 		repo := wsfederation.NewPostgresModule(db).RPRepo
-		if err := repo.Save(ctx, &wsfeddomain.WsFedRelyingParty{
+		if err := repo.Create(ctx, &wsfeddomain.WsFedRelyingParty{
 			TenantID: tenantID, Wtrealm: key, ReplyURLs: []string{"https://rp.example/reply"}, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)

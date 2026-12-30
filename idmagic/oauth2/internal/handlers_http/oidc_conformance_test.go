@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -199,7 +201,7 @@ func TestOIDCIDTokenCarriesTheSameScopeClaimsAsUserInfo(t *testing.T) {
 	}
 	user.Name, user.GivenName, user.FamilyName = new("Carol Q"), new("Carol"), new("Q")
 	user.Email, user.EmailVerified = new("carol@example.com"), false
-	if err := s.Users.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), s.Users, user); err != nil {
 		t.Fatal(err)
 	}
 	browser := s.Browser(t, tenancydomain.DefaultRealm)

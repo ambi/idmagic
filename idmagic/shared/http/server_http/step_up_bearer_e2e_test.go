@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
@@ -32,7 +34,7 @@ func TestBearerStepUpFollowsTheAuthenticationTimeOfTheToken(t *testing.T) {
 			t.Fatalf("認可コードの記録が見つからない: record=%v err=%v", record, err)
 		}
 		record.AuthTime = time.Now().Add(-time.Hour).Unix()
-		if err := f.codes.Save(ctx, record); err != nil {
+		if err := testing_oauth2.ReplaceCode(ctx, f.db, f.codes, record); err != nil {
 			t.Fatal(err)
 		}
 		return f.mustToken(t, f.codeExchangeForm(code))

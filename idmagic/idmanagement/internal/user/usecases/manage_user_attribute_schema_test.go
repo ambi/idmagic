@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -35,10 +37,10 @@ func TestReferencedAttributeWriteAuthorityCannotChange(t *testing.T) {
 	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, pgstore.ID("acme"), defs, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("g"), TenantID: pgstore.ID("acme"), Name: "g", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := groups.Create(ctx, &groupdomain.Group{ID: pgstore.ID("g"), TenantID: pgstore.ID("acme"), Name: "g", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(ctx, groups, &groupdomain.DynamicGroupRule{
 		TenantID: pgstore.ID("acme"), GroupID: pgstore.ID("g"), Expression: `user.approval == "yes"`, Version: 1,
 		ReferencedAttributes: []string{"approval"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

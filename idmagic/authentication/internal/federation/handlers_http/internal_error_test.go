@@ -27,11 +27,20 @@ type failingFederationRepository struct {
 	failure error
 }
 
-func (r *failingFederationRepository) Save(ctx context.Context, connection *federationdomain.IdentityProviderConnection) error {
+func (r *failingFederationRepository) Create(ctx context.Context, connection *federationdomain.IdentityProviderConnection) error {
 	if r.failure != nil {
 		return r.failure
 	}
-	return r.ConnectionRepository.Save(ctx, connection)
+	return r.ConnectionRepository.Create(ctx, connection)
+}
+
+func (r *failingFederationRepository) Update(
+	ctx context.Context, tenantID, id, secret string, change func(*federationdomain.IdentityProviderConnection) error,
+) (*federationdomain.IdentityProviderConnection, error) {
+	if r.failure != nil {
+		return nil, r.failure
+	}
+	return r.ConnectionRepository.Update(ctx, tenantID, id, secret, change)
 }
 
 //spec:covers REQ-SYSTEM-023: 作成と更新の保存障害は500で詳細を公開せず、相関ID付きの原因を残し、保存済みの設定を変えない。

@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
@@ -37,7 +41,7 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 		FapiProfile:             oauthdomain.FapiNone,
 		CreatedAt:               now,
 	})
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -49,7 +53,7 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 		t.Fatal(err)
 	}
 	gen.Record.TenantID = pgstore.DefaultTenant
-	if err := refreshStore.Save(testing_tenant.Default(context.Background()), gen.Record); err != nil {
+	if err := refreshStore.Create(testing_tenant.Default(context.Background()), gen.Record); err != nil {
 		t.Fatal(err)
 	}
 	servers := pgstore.NewMcpResourceServerRepository(t)
@@ -80,7 +84,7 @@ func TestRefreshResourceDPoPPolicy(t *testing.T) {
 				t.Fatalf("server=%v err=%v", server, err)
 			}
 			server.DPoPRequired = &required
-			if err := f.deps.McpResourceServerRepo.Save(ctx, server); err != nil {
+			if err := testing_oauth2.PutMcpResourceServer(ctx, f.deps.McpResourceServerRepo, server); err != nil {
 				t.Fatal(err)
 			}
 			in := RefreshInput{ClientID: "client", RefreshToken: f.token}

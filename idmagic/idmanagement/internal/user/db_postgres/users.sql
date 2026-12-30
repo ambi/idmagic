@@ -129,16 +129,21 @@ WHERE tenant_id=sqlc.arg(tenant_id) AND (lifecycle->>'status' IS DISTINCT FROM '
   AND (sqlc.arg(filter_query)::text = '' OR search_text ILIKE '%' || lower(sqlc.arg(filter_query)::text) || '%' ESCAPE '\')
   AND (sqlc.arg(filter_status)::text = '' OR coalesce(nullif(lifecycle->>'status', ''), 'active') = sqlc.arg(filter_status)::text);
 
--- name: SaveUser :exec
+-- name: CreateUser :exec
 INSERT INTO users (id,tenant_id,preferred_username,password_hash,name,given_name,family_name,email,
  email_verified,mfa_enrolled,created_at,updated_at,roles,lifecycle,attributes,preferred_username_key,email_key)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-ON CONFLICT (id) DO UPDATE SET preferred_username=EXCLUDED.preferred_username,
- preferred_username_key=EXCLUDED.preferred_username_key,email_key=EXCLUDED.email_key,
- password_hash=EXCLUDED.password_hash,name=EXCLUDED.name,given_name=EXCLUDED.given_name,
- family_name=EXCLUDED.family_name,email=EXCLUDED.email,email_verified=EXCLUDED.email_verified,
- mfa_enrolled=EXCLUDED.mfa_enrolled,roles=EXCLUDED.roles,lifecycle=EXCLUDED.lifecycle,
- attributes=EXCLUDED.attributes,updated_at=EXCLUDED.updated_at;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17);
+
+-- name: UpdateUser :exec
+UPDATE users SET preferred_username = @preferred_username,preferred_username_key = @preferred_username_key,email_key = @email_key,
+ password_hash = @password_hash,name = @name,given_name = @given_name,family_name = @family_name,email = @email,email_verified = @email_verified,
+ mfa_enrolled = @mfa_enrolled,roles = @roles,lifecycle = @lifecycle,attributes = @attributes,updated_at = @updated_at
+WHERE id = @id;
+
+-- name: AdvanceUserPurge :execrows
+UPDATE users SET lifecycle=CASE WHEN @next_step::text='' THEN lifecycle-'pending_purge'
+ ELSE jsonb_set(lifecycle,'{pending_purge,step}',to_jsonb(@next_step::text)) END
+WHERE id = @id AND lifecycle->'pending_purge'->>'step'=@step::text;
 
 -- name: LockUniqueAttributeValuesShared :exec
 -- User の保存は共有の固定を取り、unique の属性の集合を変えるスキーマの保存と交差しない。

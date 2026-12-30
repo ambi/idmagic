@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -47,17 +51,17 @@ func newWorkloadIdentityModuleHandler(t *testing.T, module workloadidentity.Modu
 	t.Helper()
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	now := time.Now().UTC()
-	_ = userRepo.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: rows.ID("admin"), PreferredUsername: "admin", TenantID: tenancydomain.DefaultTenantID, PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	// 管理者でない主体でも同じ経路を通せるようにしておく (REQ-WORKLOADIDENTITY-010)。
-	_ = userRepo.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: rows.ID("alice"), PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID, PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	agents := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
-	if err := agents.Save(t.Context(), &agentdomain.Agent{
+	if err := testing_put.Agent(t.Context(), agents, &agentdomain.Agent{
 		ID: rows.ID("agent-1"), TenantID: tenancydomain.DefaultTenantID, Name: "worker",
 		OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
@@ -88,7 +92,7 @@ func newWorkloadIdentityModuleHandler(t *testing.T, module workloadidentity.Modu
 		},
 	}
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
-	if err := tenants.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants.TenantRepo, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

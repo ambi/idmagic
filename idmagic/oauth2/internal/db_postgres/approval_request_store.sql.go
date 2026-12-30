@@ -117,6 +117,40 @@ func (q *Queries) CountPendingResourceServerApprovals(ctx context.Context, arg C
 	return count, err
 }
 
+const createApprovalRequest = `-- name: CreateApprovalRequest :exec
+INSERT INTO oauth2_approval_requests (id, tenant_id, auth_req_id_hash, client_id, user_id, state, interval_seconds, last_polled_at, expires_at, payload)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type CreateApprovalRequestParams struct {
+	ID              string
+	TenantID        string
+	AuthReqIDHash   pgtype.Text
+	ClientID        string
+	UserID          string
+	State           string
+	IntervalSeconds pgtype.Int4
+	LastPolledAt    pgtype.Timestamptz
+	ExpiresAt       time.Time
+	Payload         []byte
+}
+
+func (q *Queries) CreateApprovalRequest(ctx context.Context, arg CreateApprovalRequestParams) error {
+	_, err := q.db.Exec(ctx, createApprovalRequest,
+		arg.ID,
+		arg.TenantID,
+		arg.AuthReqIDHash,
+		arg.ClientID,
+		arg.UserID,
+		arg.State,
+		arg.IntervalSeconds,
+		arg.LastPolledAt,
+		arg.ExpiresAt,
+		arg.Payload,
+	)
+	return err
+}
+
 const decideApprovalRequest = `-- name: DecideApprovalRequest :one
 UPDATE oauth2_approval_requests
 SET state = $1,
@@ -446,38 +480,4 @@ func (q *Queries) RecordApprovalRequestPoll(ctx context.Context, arg RecordAppro
 		&i.TooFast,
 	)
 	return &i, err
-}
-
-const saveApprovalRequest = `-- name: SaveApprovalRequest :exec
-INSERT INTO oauth2_approval_requests (id, tenant_id, auth_req_id_hash, client_id, user_id, state, interval_seconds, last_polled_at, expires_at, payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-`
-
-type SaveApprovalRequestParams struct {
-	ID              string
-	TenantID        string
-	AuthReqIDHash   pgtype.Text
-	ClientID        string
-	UserID          string
-	State           string
-	IntervalSeconds pgtype.Int4
-	LastPolledAt    pgtype.Timestamptz
-	ExpiresAt       time.Time
-	Payload         []byte
-}
-
-func (q *Queries) SaveApprovalRequest(ctx context.Context, arg SaveApprovalRequestParams) error {
-	_, err := q.db.Exec(ctx, saveApprovalRequest,
-		arg.ID,
-		arg.TenantID,
-		arg.AuthReqIDHash,
-		arg.ClientID,
-		arg.UserID,
-		arg.State,
-		arg.IntervalSeconds,
-		arg.LastPolledAt,
-		arg.ExpiresAt,
-		arg.Payload,
-	)
-	return err
 }

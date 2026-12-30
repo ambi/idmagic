@@ -28,6 +28,12 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/apitoken"
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	authentication "github.com/ambi/idmagic/idmagic/authentication"
@@ -357,7 +363,7 @@ func newSweepTarget(t *testing.T, log *lockedBuffer) *sweepTarget {
 	}
 	// クライアント認証の先にある検証まで、フォームの不正な値を届かせる。
 	secretHash := oauthdomain.HashClientSecret(sweepClientSecret)
-	if err := deps.OAuth2.ClientRepo.Save(t.Context(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(t.Context(), deps.OAuth2.ClientRepo, &oauthdomain.OAuth2Client{
 		TenantID: tenant.ID, ClientID: sweepClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
 		RedirectURIs: []string{sweepIssuer + "/callback"}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode},
 		GrantTypes: []spec.GrantType{
@@ -377,16 +383,19 @@ func newSweepTarget(t *testing.T, log *lockedBuffer) *sweepTarget {
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	restore := func(t *testing.T) {
+	target := &sweepTarget{echo: server.echo, log: log, db: db}
+	target.restore = func(t *testing.T) {
 		t.Helper()
-		if err := deps.Tenancy.TenantRepo.Save(t.Context(), tenant); err != nil {
+		// 経路ごとの準備は、呼び出し元の取り消しに関わらず最後まで進める。
+		ctx := context.WithoutCancel(ctx)
+		if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
-		if err := deps.IdManagement.UserRepo.Save(t.Context(), admin); err != nil {
+		if err := testing_put.User(ctx, deps.IdManagement.UserRepo, admin); err != nil {
 			t.Fatal(err)
 		}
 		// Entra の連携は、重ならない属性を sourceAnchor に求める。
-		if err := deps.IdManagement.AttrSchemaRepo.Save(t.Context(), &userdomain.TenantUserAttributeSchema{
+		if err := testing_put.UserAttributeSchema(ctx, deps.IdManagement.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{
 			TenantID: tenant.ID, CreatedAt: now, UpdatedAt: now, Attributes: []userdomain.UserAttributeDef{{
 				Key: "object_guid", Type: idmdomain.AttributeTypeString, Unique: true, Visibility: idmdomain.AttrVisibilityAdminReadable,
 			}},
@@ -394,26 +403,27 @@ func newSweepTarget(t *testing.T, log *lockedBuffer) *sweepTarget {
 			t.Fatal(err)
 		}
 		// 同意は、利用者が認可画面で与えるものなので、管理者の要求では作れない。
-		if err := deps.OAuth2.ConsentRepo.Save(t.Context(), tenant.ID, &oauthdomain.Consent{
+		if err := testing_oauth2.PutConsent(ctx, deps.OAuth2.ConsentRepo, tenant.ID, &oauthdomain.Consent{
 			UserID: admin.ID, ClientID: sweepClientID, State: oauthdomain.ConsentGranted, Scopes: []string{"openid"},
 			GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 		}); err != nil {
 			t.Fatal(err)
 		}
+		// 先に検査した経路がトークンを失効させることがあるので、経路ごとに発行し直す。
+		apiToken, _, err := apitoken.New(deps.ApiTokens.Repo,
+			apitoken.WithTokenIssuer(deps.ApiTokens.TokenIssuer),
+			apitoken.WithTokenIntrospector(deps.ApiTokens.TokenIntrospector),
+		).Issue(ctx, tenant.ID, admin.ID, "sweep", apitokendomain.Scopes{
+			apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite,
+			apitokendomain.ScopeScimGroupsRead, apitokendomain.ScopeScimGroupsWrite,
+			apitokendomain.ScopeAgentObservationsImport,
+		}.Strings(), 1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		target.apiToken = apiToken
 	}
-	restore(t)
-	apiToken, _, err := apitoken.New(deps.ApiTokens.Repo,
-		apitoken.WithTokenIssuer(deps.ApiTokens.TokenIssuer),
-		apitoken.WithTokenIntrospector(deps.ApiTokens.TokenIntrospector),
-	).Issue(ctx, tenant.ID, admin.ID, "sweep", apitokendomain.Scopes{
-		apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite,
-		apitokendomain.ScopeScimGroupsRead, apitokendomain.ScopeScimGroupsWrite,
-		apitokendomain.ScopeAgentObservationsImport,
-	}.Strings(), 1, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	target := &sweepTarget{echo: server.echo, log: log, db: db, restore: restore, apiToken: apiToken}
+	target.restore(t)
 	target.session = func(t *testing.T, path string) http.Header {
 		t.Helper()
 		return target.signIn(ctx, t, deps.Authentication.SessionManager, path)

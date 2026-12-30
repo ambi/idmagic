@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -23,11 +25,11 @@ func TestGroupRoleDelegationHTTPContract(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	g := &groupdomain.Group{ID: pgstore.ID("automatic"), TenantID: tenancydomain.DefaultTenantID, Name: "automatic", MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{"catalog:read"}, CreatedAt: now, UpdatedAt: now}
-	if err := repo.Save(ctx, g); err != nil {
+	if err := repo.Create(ctx, g); err != nil {
 		t.Fatal(err)
 	}
 	expression := `user.preferred_username == "alice"`
-	if err := repo.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: g.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_put.DynamicRule(ctx, repo, &groupdomain.DynamicGroupRule{TenantID: g.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.AddMember(ctx, &groupdomain.GroupMember{GroupID: g.ID, UserID: pgstore.ID("alice"), Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: new(int64(1)), CreatedAt: now}); err != nil {
@@ -80,7 +82,7 @@ func TestGroupRoleDelegationHTTPContract(t *testing.T) {
 	assertRoles(nil)
 	foreign := *g
 	foreign.ID, foreign.TenantID = pgstore.ID("foreign"), pgstore.ID("another-tenant")
-	if err := repo.Save(ctx, &foreign); err != nil {
+	if err := repo.Create(ctx, &foreign); err != nil {
 		t.Fatal(err)
 	}
 	res = adminJSONRequest(t, e, http.MethodPut, "/api/admin/v1/groups/"+pgstore.ID("foreign")+"/role-delegation", csrf, cookie, map[string]any{"roles": g.Roles, "expression": expression})

@@ -118,7 +118,7 @@ func RegisterWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentity
 	if err := bundle.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.TrustBundleRepo.Save(ctx, bundle); err != nil {
+	if err := deps.TrustBundleRepo.Create(ctx, bundle); err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &workloaddomain.WorkloadTrustBundleConfigured{At: now, TenantID: tenantID, TrustBundleID: bundle.ID, Issuer: bundle.Issuer})
@@ -144,8 +144,6 @@ func UpdateWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDe
 	if bundle == nil {
 		return nil, ErrTrustBundleNotFound
 	}
-	updated := *bundle
-	changed := false
 	if in.Name != nil {
 		name := strings.TrimSpace(*in.Name)
 		if name == "" {
@@ -155,53 +153,64 @@ func UpdateWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDe
 			if err := ensureTrustBundleNameAndIssuerAvailable(ctx, deps, tenantID, name, bundle.Issuer, bundle.ID); err != nil {
 				return nil, err
 			}
-			updated.Name = name
-			changed = true
 		}
+		in.Name = &name
 	}
 	// 取得元は一方に限る。指定した取得元に切り替え、もう一方を消す (REQ-WORKLOADIDENTITY-008)。
-	jwksURI := nonEmpty(in.JWKSURI)
-	if jwksURI != nil && in.JWKS != nil {
+	in.JWKSURI = nonEmpty(in.JWKSURI)
+	if in.JWKSURI != nil && in.JWKS != nil {
 		return nil, ErrTrustBundleJWKSSourceConflict
 	}
-	if jwksURI != nil {
-		updated.JWKSURI, updated.JWKS = jwksURI, nil
-		changed = true
+	if in.AcceptedAudiences != nil && len(in.AcceptedAudiences) == 0 {
+		return nil, ErrTrustBundleAudiencesEmpty
+	}
+	if in.MaxSubjectTokenTTLSeconds != nil && *in.MaxSubjectTokenTTLSeconds <= 0 {
+		return nil, ErrTrustBundleInvalidTTL
+	}
+	changed := false
+	updated, err := deps.TrustBundleRepo.Update(ctx, tenantID, id, func(current *workloaddomain.WorkloadTrustBundle) (bool, error) {
+		changed = applyTrustBundleUpdate(current, in, now)
+		return changed, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, ErrTrustBundleNotFound
+	}
+	if changed {
+		emit(deps.Emit, &workloaddomain.WorkloadTrustBundleUpdated{At: now, TenantID: tenantID, TrustBundleID: updated.ID})
+	}
+	return updated, nil
+}
+
+// applyTrustBundleUpdate は検査済みの入力を信頼設定に当て、変える項目があったかを返す。
+func applyTrustBundleUpdate(bundle *workloaddomain.WorkloadTrustBundle, in UpdateWorkloadTrustBundleInput, now time.Time) bool {
+	before, changed := *bundle, false
+	if in.Name != nil && *in.Name != bundle.Name {
+		bundle.Name, changed = *in.Name, true
+	}
+	if in.JWKSURI != nil {
+		bundle.JWKSURI, bundle.JWKS, changed = in.JWKSURI, nil, true
 	}
 	if in.JWKS != nil {
-		updated.JWKSURI, updated.JWKS = nil, in.JWKS
-		changed = true
+		bundle.JWKSURI, bundle.JWKS, changed = nil, in.JWKS, true
 	}
 	if in.AcceptedAudiences != nil {
-		if len(in.AcceptedAudiences) == 0 {
-			return nil, ErrTrustBundleAudiencesEmpty
-		}
-		updated.AcceptedAudiences = in.AcceptedAudiences
-		changed = true
+		bundle.AcceptedAudiences, changed = in.AcceptedAudiences, true
 	}
 	if in.MaxSubjectTokenTTLSeconds != nil {
-		if *in.MaxSubjectTokenTTLSeconds <= 0 {
-			return nil, ErrTrustBundleInvalidTTL
-		}
-		updated.MaxSubjectTokenTTLSeconds = *in.MaxSubjectTokenTTLSeconds
-		changed = true
+		bundle.MaxSubjectTokenTTLSeconds, changed = *in.MaxSubjectTokenTTLSeconds, true
 	}
 	if !changed {
-		return &updated, nil
+		return false
 	}
-	updated.UpdatedAt = &now
+	bundle.UpdatedAt = &now
 	// 最後に取得できた鍵は現在の jwks_uri のものだけを使う (REQ-WORKLOADIDENTITY-018)。
-	if updated.JWKSSourceChanged(*bundle) {
-		updated.JWKSCached, updated.JWKSCachedAt = nil, nil
+	if bundle.JWKSSourceChanged(before) {
+		bundle.JWKSCached, bundle.JWKSCachedAt = nil, nil
 	}
-	if err := updated.Validate(); err != nil {
-		return nil, err
-	}
-	if err := deps.TrustBundleRepo.Save(ctx, &updated); err != nil {
-		return nil, err
-	}
-	emit(deps.Emit, &workloaddomain.WorkloadTrustBundleUpdated{At: now, TenantID: tenantID, TrustBundleID: bundle.ID})
-	return &updated, nil
+	return true
 }
 
 func DisableWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDeps, id string, now time.Time) (*workloaddomain.WorkloadTrustBundle, error) {
@@ -214,31 +223,28 @@ func EnableWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDe
 
 func setTrustBundleStatus(ctx context.Context, deps AdminWorkloadIdentityDeps, id string, status workloaddomain.WorkloadTrustBundleStatus, now time.Time) (*workloaddomain.WorkloadTrustBundle, error) {
 	tenantID := tenantports.TenantID(ctx)
-	bundle, err := deps.TrustBundleRepo.FindByID(ctx, tenantID, id)
+	changed := false
+	updated, err := deps.TrustBundleRepo.Update(ctx, tenantID, id, func(bundle *workloaddomain.WorkloadTrustBundle) (bool, error) {
+		if changed = bundle.Status != status; changed {
+			bundle.Status, bundle.UpdatedAt = status, &now
+		}
+		return changed, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if bundle == nil {
+	if updated == nil {
 		return nil, ErrTrustBundleNotFound
 	}
-	if bundle.Status == status {
-		return bundle, nil
-	}
-	updated := *bundle
-	updated.Status = status
-	updated.UpdatedAt = &now
-	if err := updated.Validate(); err != nil {
-		return nil, err
-	}
-	if err := deps.TrustBundleRepo.Save(ctx, &updated); err != nil {
-		return nil, err
+	if !changed {
+		return updated, nil
 	}
 	if status == workloaddomain.WorkloadTrustBundleStatusDisabled {
-		emit(deps.Emit, &workloaddomain.WorkloadTrustBundleDisabled{At: now, TenantID: tenantID, TrustBundleID: bundle.ID})
+		emit(deps.Emit, &workloaddomain.WorkloadTrustBundleDisabled{At: now, TenantID: tenantID, TrustBundleID: updated.ID})
 	} else {
-		emit(deps.Emit, &workloaddomain.WorkloadTrustBundleEnabled{At: now, TenantID: tenantID, TrustBundleID: bundle.ID})
+		emit(deps.Emit, &workloaddomain.WorkloadTrustBundleEnabled{At: now, TenantID: tenantID, TrustBundleID: updated.ID})
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // DeleteWorkloadTrustBundle は WorkloadTrustBundle を削除し、配下の

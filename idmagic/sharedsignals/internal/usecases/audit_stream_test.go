@@ -42,10 +42,10 @@ func newAuditFixture(t *testing.T, auditTypes []string) *auditFixture {
 		emitted: &[]spec.DomainEvent{}, now: now,
 	}
 	f.stream = &ssdomain.SsfStream{ID: rows.ID("s1"), TenantID: rows.ID("tenant-a"), Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: auditTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}
-	if err := f.streams.Save(ctx, f.stream); err != nil {
+	if err := f.streams.Create(ctx, f.stream); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.configs.Save(ctx, rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
+	if err := f.configs.Create(ctx, rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	f.deps = ssusecases.DeliverDeps{
@@ -285,15 +285,15 @@ func TestDisablingDuringAPushDoesNotResurrectTheDelivery(t *testing.T) {
 
 func (f *auditFixture) ownByClient(t *testing.T, scopes ssusecases.ClientScopes) {
 	t.Helper()
-	if err := f.streams.Delete(t.Context(), rows.ID("tenant-a"), rows.ID("s1")); err != nil {
+	if _, err := f.streams.Delete(t.Context(), rows.ID("tenant-a"), rows.ID("s1")); err != nil {
 		t.Fatal(err)
 	}
 	f.stream.ClientID = rows.ID("client-1")
-	if err := f.streams.Save(t.Context(), f.stream); err != nil {
+	if err := f.streams.Create(t.Context(), f.stream); err != nil {
 		t.Fatal(err)
 	}
 	// ストリームを削除すると送信設定も消えるので、作り直す。
-	if err := f.configs.Save(t.Context(), rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
+	if err := f.configs.Create(t.Context(), rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	f.deps.ClientScopes = scopes

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/labstack/echo/v5"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -38,13 +40,13 @@ func (s *attributeSchemaServer) seedReferencedSchema(t *testing.T) {
 		"attributes": []any{attribute("region", "string"), attribute("shift", "string")},
 	}), http.StatusOK)
 	now := time.Now().UTC()
-	if err := s.module.GroupRepo.Save(context.Background(), &groupdomain.Group{
+	if err := s.module.GroupRepo.Create(context.Background(), &groupdomain.Group{
 		ID: pgstore.ID("engineering"), TenantID: pgstore.ID("acme"), Name: "engineering",
 		MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.module.GroupRepo.SaveDynamicRule(context.Background(), &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(context.Background(), s.module.GroupRepo, &groupdomain.DynamicGroupRule{
 		GroupID: pgstore.ID("engineering"), TenantID: pgstore.ID("acme"), Expression: `user.region == "emea"`, Enabled: true,
 		Version: 1, ReferencedAttributes: []string{"region"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

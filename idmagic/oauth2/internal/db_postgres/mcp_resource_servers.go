@@ -117,7 +117,7 @@ func (r *McpResourceServerRepository) FindByResource(ctx context.Context, tenant
 	return mcpResourceServerFromRow(row)
 }
 
-func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.McpResourceServer) error {
+func (r *McpResourceServerRepository) Create(ctx context.Context, m *oauthdomain.McpResourceServer) error {
 	if err := m.Validate(); err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 	if err != nil {
 		return err
 	}
-	return New(r.Pool).UpsertMcpResourceServer(ctx, UpsertMcpResourceServerParams{
+	return New(r.Pool).CreateMcpResourceServer(ctx, CreateMcpResourceServerParams{
 		ScopeDescriptions:             descriptions,
 		ClientID:                      nullableText(m.ClientID),
 		Downstream:                    downstream,

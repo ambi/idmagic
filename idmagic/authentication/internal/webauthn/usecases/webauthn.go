@@ -93,7 +93,7 @@ func saveCeremonySession(
 	if err != nil {
 		return err
 	}
-	return store.Save(ctx, key, webauthnports.WebAuthnSession{Payload: payload}, time.Now().Add(webAuthnChallengeTTL))
+	return store.Replace(ctx, key, webauthnports.WebAuthnSession{Payload: payload}, time.Now().Add(webAuthnChallengeTTL))
 }
 
 // takeCeremonySession は保存したセッションを一度だけ取り出して SessionData に戻す。

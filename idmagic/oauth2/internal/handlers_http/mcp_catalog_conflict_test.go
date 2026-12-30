@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
@@ -45,7 +47,7 @@ func TestMcpCatalogConcurrentUpdateCannotRestoreRemovedScope(t *testing.T) {
 		current.Name = "concurrent edit"
 		current.Scopes = nil
 		current.UpdatedAt = current.UpdatedAt.Add(time.Second)
-		if err := repo.Save(context.Background(), current); err != nil {
+		if err := testing_oauth2.PutMcpResourceServer(context.Background(), repo.McpResourceServerRepository, current); err != nil {
 			t.Fatal(err)
 		}
 	}

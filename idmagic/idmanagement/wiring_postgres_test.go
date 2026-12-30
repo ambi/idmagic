@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -52,7 +54,7 @@ func TestPostgresGroupImportHandlerWiresTransactionalReconciliation(t *testing.T
 		t.Fatal(err)
 	}
 	tenant := &tenancydomain.Tenant{ID: tenantID, Realm: "csv-" + tenantID, DisplayName: "CSV", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(t.Context(), tenant); err != nil {
+	if err := testing_tenant.Put(t.Context(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
@@ -65,7 +67,7 @@ func TestPostgresGroupImportHandlerWiresTransactionalReconciliation(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := idm.UserRepo.Save(ctx, &userdomain.User{ID: actorID, TenantID: tenant.ID, PreferredUsername: "operator", PasswordHash: "x", Roles: []string{}, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := idm.UserRepo.Create(ctx, &userdomain.User{ID: actorID, TenantID: tenant.ID, PreferredUsername: "operator", PasswordHash: "x", Roles: []string{}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	repo := jobs.NewPostgresModule(db).Repo

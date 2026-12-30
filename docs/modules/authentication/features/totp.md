@@ -26,6 +26,7 @@ TOTP は RFC 6238 の標準のパラメーター（SHA1、30 秒のステップ�
 - 本人が TOTP の登録を始めたとき、Authentication は、160 ビットの seed のシークレットとアカウント名を返し、seed をエンベロープ暗号化で保存する。
 - 本人がそのシークレットに対する正しいコード（SHA1、30 秒のステップ、6 桁、前後 1 ステップの許容）で登録を確認したとき、Authentication は、要素を有効にし、`mfa_enrolled` を `true` にし、`MfaFactorEnrolled` を発行する。
 - 誤ったコードで登録の確認を受けた場合、Authentication は、400 と `invalid_totp` で拒否し、要素を有効にしない。
+- 登録の確認が重なったとき、Authentication は、先に確定した要素を残し、後の確認を 409 と `mfa_already_enrolled` で拒否し、`MfaFactorEnrolled` を一度だけ発行する。
 - **例**：EX-AUTHENTICATION-011-01
 
 ### 利用者による TOTP の照合

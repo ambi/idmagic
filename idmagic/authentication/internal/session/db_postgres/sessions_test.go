@@ -42,7 +42,7 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 		ExpiresAt: now.Add(time.Hour),
 	}
-	if err := repo.Save(ctx, sess); err != nil {
+	if err := repo.Create(ctx, sess); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -67,15 +67,17 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 		}
 	})
 
-	t.Run("Save upserts mutable fields without disturbing last_seen_at", func(t *testing.T) {
+	t.Run("Update changes mutable fields without disturbing last_seen_at", func(t *testing.T) {
 		if err := repo.Touch(ctx, sess.ID, now.Add(10*time.Minute)); err != nil {
 			t.Fatalf("touch: %v", err)
 		}
-		sess.AMR = []string{"pwd", "otp"}
-		sess.AuthenticationPending = false
-		sess.StepUpAt = now.Unix()
-		if err := repo.Save(ctx, sess); err != nil {
-			t.Fatalf("save (update): %v", err)
+		if _, err := repo.Update(ctx, sess.ID, time.Now().UTC(), func(current *sessiondomain.LoginSession) (bool, error) {
+			current.AMR = []string{"pwd", "otp"}
+			current.AuthenticationPending = false
+			current.StepUpAt = now.Unix()
+			return true, nil
+		}); err != nil {
+			t.Fatalf("update: %v", err)
 		}
 		got, err := repo.Find(ctx, sess.ID, time.Now().UTC())
 		if err != nil || got == nil {
@@ -129,10 +131,10 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 			AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 			AuthenticationPending: true, ExpiresAt: now.Add(time.Hour),
 		}
-		if err := repo.Save(ctx, older); err != nil {
+		if err := repo.Create(ctx, older); err != nil {
 			t.Fatalf("save older: %v", err)
 		}
-		if err := repo.Save(ctx, pending); err != nil {
+		if err := repo.Create(ctx, pending); err != nil {
 			t.Fatalf("save pending: %v", err)
 		}
 
@@ -194,7 +196,7 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 			AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 			ExpiresAt: now.Add(time.Hour),
 		}
-		if err := repo.Save(ctx, s); err != nil {
+		if err := repo.Create(ctx, s); err != nil {
 			t.Fatalf("save: %v", err)
 		}
 		if err := repo.DeleteAllForSub(ctx, u.ID); err != nil {
@@ -218,7 +220,7 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 				AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 				ExpiresAt: now.Add(-time.Minute),
 			}
-			if err := repo.Save(ctx, s); err != nil {
+			if err := repo.Create(ctx, s); err != nil {
 				t.Fatalf("save: %v", err)
 			}
 			ids = append(ids, s.ID)

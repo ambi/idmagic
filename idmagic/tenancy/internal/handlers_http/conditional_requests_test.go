@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -63,7 +65,7 @@ func TestBrandingETagIdentifiesConfiguredValuesWithoutTimestamp(t *testing.T) {
 	e, repo, _, _ := newBrandingServer(t, nil, activeTenant("acme", "Acme"))
 	previous := ""
 	for _, name := range []string{"First", "Second"} {
-		if err := repo.Save(t.Context(), &tenancydomain.TenantBranding{TenantID: rows.ID("acme"), ProductName: name, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := testing_tenant.PutBranding(t.Context(), repo, &tenancydomain.TenantBranding{TenantID: rows.ID("acme"), ProductName: name, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()

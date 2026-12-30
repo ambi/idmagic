@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 
@@ -50,7 +52,7 @@ func newAssignedScopePath(t *testing.T) *assignedScopePath {
 	client.ResponseTypes = []spec.ResponseType{spec.ResponseTypeCode}
 	client.RedirectURIs = []string{assignedRedirectURI}
 	client.Scope = "openid offline_access"
-	if err := f.s.Clients.Save(context.Background(), client); err != nil {
+	if err := testing_oauth2.PutClient(context.Background(), f.s.Clients, client); err != nil {
 		t.Fatal(err)
 	}
 	f.bind(t, assignedAgent, f.clientID)
@@ -110,7 +112,7 @@ func (f *assignedScopePath) changeServer(t *testing.T, change func(*oauthdomain.
 		t.Fatalf("server=%v err=%v", server, err)
 	}
 	change(server)
-	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(t.Context(), f.s.McpResourceServers, server); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -278,7 +280,7 @@ func TestOmittedScopeForAServerWithoutScopesReachesTheToken(t *testing.T) {
 		t.Fatalf("client=%v err=%v", client, err)
 	}
 	client.GrantTypes, client.Scope = []spec.GrantType{spec.GrantAuthorizationCode}, "openid"
-	if err := f.s.Clients.Save(t.Context(), client); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), f.s.Clients, client); err != nil {
 		t.Fatal(err)
 	}
 	f.changeServer(t, func(server *oauthdomain.McpResourceServer) { server.Scopes = nil })

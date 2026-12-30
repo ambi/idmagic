@@ -36,8 +36,8 @@ func Run(t *testing.T, newFixture NewFixture) {
 		TokenType: wsfeddomain.TokenTypeSAML11, CreatedAt: f.Now, UpdatedAt: f.Now,
 		UsernameTokenIdentifier: &wsfeddomain.UsernameTokenIdentifier{AttributeKey: "ad_upn", ConnectorID: "directory"},
 	}
-	if err := f.Repository.Save(ctx, rp); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Repository.Create(ctx, rp); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 	got, err := f.Repository.FindByWtrealm(ctx, f.TenantA, rp.Wtrealm)
 	if err != nil || got == nil || got.DisplayName != rp.DisplayName || len(got.ReplyURLs) != 1 {
@@ -46,18 +46,27 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got.UsernameTokenIdentifier == nil || *got.UsernameTokenIdentifier != *rp.UsernameTokenIdentifier {
 		t.Fatalf("identifier round trip: %+v", got.UsernameTokenIdentifier)
 	}
-	testing_invariants.RequireRejected(t, *rp,
-		func(r *wsfeddomain.WsFedRelyingParty) error { return f.Repository.Save(ctx, r) },
-		func() (*wsfeddomain.WsFedRelyingParty, error) {
-			return f.Repository.FindByWtrealm(ctx, f.TenantA, rp.Wtrealm)
-		})
+	create := func(r *wsfeddomain.WsFedRelyingParty) error { return f.Repository.Create(ctx, r) }
+	load := func() (*wsfeddomain.WsFedRelyingParty, error) {
+		return f.Repository.FindByWtrealm(ctx, f.TenantA, rp.Wtrealm)
+	}
+	testing_invariants.RequireRejected(t, *rp, create, load)
+	recreated := *rp
+	recreated.DisplayName = "Recreated"
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(r *wsfeddomain.WsFedRelyingParty) error {
+		err := create(r)
+		if !errors.Is(err, wsfedports.ErrRelyingPartyAlreadyRegistered) {
+			t.Errorf("登録済みの wtrealm の Create = %v, want ErrRelyingPartyAlreadyRegistered", err)
+		}
+		return err
+	}, load)
 	if leaked, err := f.Repository.FindByWtrealm(ctx, f.TenantB, rp.Wtrealm); err != nil || leaked != nil {
 		t.Fatalf("other tenant FindByWtrealm = (%+v, %v)", leaked, err)
 	}
 	second := *rp
 	second.Wtrealm = "urn:example:second"
-	if err := f.Repository.Save(ctx, &second); err != nil {
-		t.Fatalf("Save second: %v", err)
+	if err := f.Repository.Create(ctx, &second); err != nil {
+		t.Fatalf("Create second: %v", err)
 	}
 	list, err := f.Repository.ListAll(ctx, f.TenantA)
 	if err != nil || len(list) != 2 || list[0].Wtrealm != rp.Wtrealm || list[1].Wtrealm != second.Wtrealm {
@@ -224,6 +233,12 @@ func RunEntra(t *testing.T, newFixture func(t *testing.T) EntraFixture) {
 			})
 		},
 		func() (*wsfeddomain.WsFedRelyingParty, error) { return f.Repository.FindEntra(ctx, f.TenantA, appA) })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		return f.Repository.UpdateEntra(ctx, f.TenantA, appA, func(*wsfeddomain.WsFedRelyingParty, []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+			during()
+			return wsfedports.RelyingPartySaved, nil
+		})
+	})
 	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appB); err != nil || got == nil || len(got.EntraProfile.Domains) != 0 || got.UsernameTokenIdentifier != nil {
 		t.Fatalf("application B after updating A = (%+v, %v), want unchanged", got, err)
 	}

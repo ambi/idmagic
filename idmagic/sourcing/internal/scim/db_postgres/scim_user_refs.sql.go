@@ -9,6 +9,30 @@ import (
 	"context"
 )
 
+const createScimUserRef = `-- name: CreateScimUserRef :exec
+INSERT INTO scim_user_refs (tenant_id, scim_id, user_id, source_token_id, source_anchor)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type CreateScimUserRefParams struct {
+	TenantID      string
+	ScimID        string
+	UserID        string
+	SourceTokenID string
+	SourceAnchor  string
+}
+
+func (q *Queries) CreateScimUserRef(ctx context.Context, arg CreateScimUserRefParams) error {
+	_, err := q.db.Exec(ctx, createScimUserRef,
+		arg.TenantID,
+		arg.ScimID,
+		arg.UserID,
+		arg.SourceTokenID,
+		arg.SourceAnchor,
+	)
+	return err
+}
+
 const deleteScimUserRef = `-- name: DeleteScimUserRef :exec
 DELETE FROM scim_user_refs WHERE tenant_id = $1 AND scim_id = $2
 `
@@ -146,33 +170,6 @@ func (q *Queries) ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUse
 		return nil, err
 	}
 	return items, nil
-}
-
-const saveScimUserRef = `-- name: SaveScimUserRef :exec
-INSERT INTO scim_user_refs (tenant_id, scim_id, user_id, source_token_id, source_anchor)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (tenant_id, scim_id) DO UPDATE SET
-    user_id=EXCLUDED.user_id,
-    updated_at=now()
-`
-
-type SaveScimUserRefParams struct {
-	TenantID      string
-	ScimID        string
-	UserID        string
-	SourceTokenID string
-	SourceAnchor  string
-}
-
-func (q *Queries) SaveScimUserRef(ctx context.Context, arg SaveScimUserRefParams) error {
-	_, err := q.db.Exec(ctx, saveScimUserRef,
-		arg.TenantID,
-		arg.ScimID,
-		arg.UserID,
-		arg.SourceTokenID,
-		arg.SourceAnchor,
-	)
-	return err
 }
 
 const setScimUserDelegation = `-- name: SetScimUserDelegation :execrows

@@ -1,11 +1,6 @@
--- name: SaveAuthorizationCode :exec
+-- name: CreateAuthorizationCode :exec
 INSERT INTO oauth2_authorization_codes (code, tenant_id, state, redeemed_at, issued_family_id, issued_access_jti, expires_at, payload)
-VALUES (@code, @tenant_id, @state, @redeemed_at, @issued_family_id, @issued_access_jti, @expires_at, @payload)
-ON CONFLICT (code) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, state = EXCLUDED.state, redeemed_at = EXCLUDED.redeemed_at,
-        issued_family_id = EXCLUDED.issued_family_id, issued_access_jti = EXCLUDED.issued_access_jti,
-        expires_at = EXCLUDED.expires_at,
-        payload = EXCLUDED.payload, updated_at = now();
+VALUES (@code, @tenant_id, @state, @redeemed_at, @issued_family_id, @issued_access_jti, @expires_at, @payload);
 
 -- name: FindAuthorizationCode :one
 -- 期限フィルタなし (parity)。state / redeemed_at / issued_family_id / issued_access_jti は read で payload に overlay。

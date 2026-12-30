@@ -29,10 +29,14 @@ type UserRevocationEpochRepository interface {
 type SsfStreamRepository interface {
 	ListAll(ctx context.Context, tenantID string) ([]*ssdomain.SsfStream, error)
 	FindByID(ctx context.Context, tenantID, id string) (*ssdomain.SsfStream, error)
-	// Save は登録と設定の変更を書く。既存のストリームでは、状態とその記録、連続の失敗、検証の時刻を変えない。
+	// Create は登録と設定の変更を書く。既存のストリームでは、状態とその記録、連続の失敗、検証の時刻を変えない。
 	// 同じクライアントのストリームがすでにあれば ErrClientStreamExists を返す。
-	Save(ctx context.Context, stream *ssdomain.SsfStream) error
-	Delete(ctx context.Context, tenantID, id string) error
+	Create(ctx context.Context, stream *ssdomain.SsfStream) error
+	// Update は行を固定して読み直したストリームに change を当て、購読する種類、監査の種類、要求された種類、
+	// 説明、更新の時刻だけを書く。ストリームがなければ change を呼ばず nil を返す。
+	Update(ctx context.Context, tenantID, id string, change func(*ssdomain.SsfStream) error) (*ssdomain.SsfStream, error)
+	// Delete は設定と配送も連鎖して消し、この呼び出しがストリームを削除したかを返す。
+	Delete(ctx context.Context, tenantID, id string) (bool, error)
 	// DeleteUnlessHeld は、管理者が止めたストリームを残して削除し、削除したかを返す。
 	DeleteUnlessHeld(ctx context.Context, tenantID, id string) (bool, error)
 	// ChangeStatus は状態と、それに伴う配送の行を不可分に変える。disabled への変更は未送信の配送を
@@ -50,15 +54,17 @@ type SsfStreamRepository interface {
 // SsfTransmitterConfigRepository は SsfTransmitterConfig を永続化する (stream_id に 1 対 1)。
 type SsfTransmitterConfigRepository interface {
 	FindByStream(ctx context.Context, tenantID, streamID string) (*ssdomain.SsfTransmitterConfig, error)
-	Save(ctx context.Context, tenantID string, config *ssdomain.SsfTransmitterConfig) error
-	Delete(ctx context.Context, tenantID, streamID string) error
+	// Create は、ストリームに設定がすでにあれば失敗し、その設定を変えない。
+	Create(ctx context.Context, tenantID string, config *ssdomain.SsfTransmitterConfig) error
+	// Update は行を固定して読み直した設定に change を当てて書く。設定がなければ change を呼ばず nil を返す。
+	Update(ctx context.Context, tenantID, streamID string, change func(*ssdomain.SsfTransmitterConfig) error) (*ssdomain.SsfTransmitterConfig, error)
 }
 
 // SsfReceiverConfigRepository は SsfReceiverConfig を永続化する (stream_id に 1 対 1)。
 type SsfReceiverConfigRepository interface {
 	FindByStream(ctx context.Context, tenantID, streamID string) (*ssdomain.SsfReceiverConfig, error)
-	Save(ctx context.Context, tenantID string, config *ssdomain.SsfReceiverConfig) error
-	Delete(ctx context.Context, tenantID, streamID string) error
+	// Create は、ストリームに設定がすでにあれば失敗し、その設定を変えない。
+	Create(ctx context.Context, tenantID string, config *ssdomain.SsfReceiverConfig) error
 }
 
 // SecurityEventDeliveryRepository は outbound SET 配送 (outbox) を永続化する。
@@ -67,9 +73,11 @@ type SecurityEventDeliveryRepository interface {
 	// ClaimDue は、停止中のストリームでは Stream Updated Event だけを選ぶ。next_attempt_at <= now の pending/failed 配送を、ストリームごとに perStream 件、
 	// 全体で limit 件まで取得し、next_attempt_at を leaseUntil へ進める。並行した呼び出しは同じ行を返さない。
 	ClaimDue(ctx context.Context, now, leaseUntil time.Time, perStream, limit int) ([]*ssdomain.SecurityEventDelivery, error)
-	Save(ctx context.Context, delivery *ssdomain.SecurityEventDelivery) error
-	// SaveAttempt は試行の結果を既存の行に書く。送信の間に捨てられた配送は作り直さない。
-	SaveAttempt(ctx context.Context, delivery *ssdomain.SecurityEventDelivery) error
+	// Create は、同じ ID の配送があれば失敗し、その配送を変えない。
+	Create(ctx context.Context, delivery *ssdomain.SecurityEventDelivery) error
+	// SaveAttempt は、試行の結果を pending か failed の配送に書き、書いたかを返す。送信の間に捨てられた配送は
+	// 作り直さず、別の試行が終わらせた配送は変えない。
+	SaveAttempt(ctx context.Context, delivery *ssdomain.SecurityEventDelivery) (bool, error)
 	// DiscardUndelivered は、ストリームの pending と failed の配送をすべて消す。
 	DiscardUndelivered(ctx context.Context, tenantID, streamID string) error
 	// PurgeCreatedBefore は before より前に作られた配送を、状態を問わず消す。
@@ -83,5 +91,6 @@ type SecurityEventDeliveryRepository interface {
 type ReceivedSecurityEventRepository interface {
 	// ExistsByJTI は同一 stream 内に同じ set_jti の受理記録が既にあるかを返す (replay 検知)。
 	ExistsByJTI(ctx context.Context, tenantID, streamID, setJTI string) (bool, error)
-	Save(ctx context.Context, event *ssdomain.ReceivedSecurityEvent) error
+	// Record は受理記録を書き、この呼び出しが書いたかを返す。同じストリームに同じ set_jti の記録があれば変えない。
+	Record(ctx context.Context, event *ssdomain.ReceivedSecurityEvent) (bool, error)
 }

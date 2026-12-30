@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
@@ -212,7 +214,7 @@ func newPasswordResetHandler(
 	}
 	email := "alice@example.com"
 	now := pgtest.Now()
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: aliceID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

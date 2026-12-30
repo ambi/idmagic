@@ -174,7 +174,7 @@ func (f *authRefusalFixture) seedConnection(t *testing.T, id, displayName string
 func (f *authRefusalFixture) seedConnectionForTenant(t *testing.T, tenantID, id, displayName string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := f.federation.Connections.Save(context.Background(), &federationdomain.IdentityProviderConnection{
+	if err := f.federation.Connections.Create(context.Background(), &federationdomain.IdentityProviderConnection{
 		ID: id, TenantID: tenantID, DisplayName: displayName,
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionDisabled,
 		Issuer: "https://upstream.example", ClientID: "upstream-client",

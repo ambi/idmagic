@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/notification/email_memory"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/notification/template"
@@ -27,7 +29,7 @@ func newNotificationTemplateDeps(t *testing.T) (tenancyusecases.NotificationTemp
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
 	db := rows.DB(t)
 	tenants := &dbpg.TenantRepository{Pool: db}
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		ID: notificationTenantID, Realm: "acme", DisplayName: "Acme Inc.",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -367,14 +369,14 @@ func TestTenantNotificationSourceResolvesTenantSettings(t *testing.T) {
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
 	tenants := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	locale := "ja"
-	if err := tenants.Save(ctx, &tenancydomain.Tenant{
+	if err := testing_tenant.Put(ctx, tenants, &tenancydomain.Tenant{
 		ID: notificationTenantID, Realm: "acme", DisplayName: "Acme Inc.", DefaultLocale: &locale,
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	branding := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
-	if err := branding.Save(ctx, &tenancydomain.TenantBranding{
+	if err := testing_tenant.PutBranding(ctx, branding, &tenancydomain.TenantBranding{
 		TenantID: notificationTenantID, ProductName: "Acme ID", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

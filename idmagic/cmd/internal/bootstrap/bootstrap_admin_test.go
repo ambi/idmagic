@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
@@ -76,14 +78,14 @@ func TestProductionBootstrapCreatesAdminWithoutOverwriting(t *testing.T) {
 	}
 	minLength := len(password) + 1
 	tenant.PasswordPolicyOverride = &tenancydomain.PasswordPolicyOverride{MinLength: &minLength}
-	if err := deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Seed(ctx, deps, req, dir); err == nil || readSeedStoreState(t, deps).users != 0 {
 		t.Fatal("テナントのパスワード方針が適用されなかった")
 	}
 	tenant.PasswordPolicyOverride = nil
-	if err := deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

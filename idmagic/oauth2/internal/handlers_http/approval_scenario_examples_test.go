@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -69,7 +71,7 @@ func newApprovalScenarioFixture(t *testing.T) *approvalScenarioFixture {
 		Kind: idmdomain.AgentKindSupervised, OwnerUserID: pgstore.ID("alice-id"),
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := deps.IdManagement.AgentRepo.Save(ctx, agent); err != nil {
+	if err := testing_put.Agent(ctx, deps.IdManagement.AgentRepo, agent); err != nil {
 		t.Fatal(err)
 	}
 
@@ -129,7 +131,7 @@ func seedApprovalRequest(
 		AuthReqIDHash:   approvaldomain.HashAuthReqID(seed.authReqID),
 		IntervalSeconds: 5, RequestedAt: seed.requestedAt, ExpiresAt: seed.expiresAt,
 	}
-	if err := store.Save(ctx, record); err != nil {
+	if err := store.Create(ctx, record); err != nil {
 		t.Fatal(err)
 	}
 	return id

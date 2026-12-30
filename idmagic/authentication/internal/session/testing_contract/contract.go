@@ -41,7 +41,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix(), AMR: []string{"pwd"},
 		ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour),
 	}
-	if err := f.Store.Save(ctx, session); err != nil {
+	if err := f.Store.Create(ctx, session); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got, err := f.Store.Find(ctx, session.ID, f.Now); err != nil || got == nil || got.UserID != f.UserID {
@@ -89,7 +89,7 @@ func runRoundTrip(t *testing.T, f Fixture) {
 		SignInRiskLevel: "medium", SignInRiskSignals: []string{"unfamiliar_device", "unfamiliar_network"},
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *full)
-	if err := f.Store.Save(ctx, full); err != nil {
+	if err := f.Store.Create(ctx, full); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Store.FindOwned(ctx, full.ID, f.UserID)
@@ -98,13 +98,28 @@ func runRoundTrip(t *testing.T, f Fixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got,
 		testing_roundtrip.Except("LastSeenAt", "保存は利用の時刻を保存した時刻にし、以後は Touch だけが進める"),
-		testing_roundtrip.Except("RevokedAt", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"),
-		testing_roundtrip.Except("RevokeReason", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"))
-	testing_invariants.RequireRejected(t, *full,
-		func(s *sessiondomain.LoginSession) error { return f.Store.Save(ctx, s) },
-		func() (*sessiondomain.LoginSession, error) { return f.Store.FindOwned(ctx, full.ID, f.UserID) })
-	runSaveKeepsRevocation(t, f)
-	runSaveKeepsSignInRisk(t, f)
+		testing_roundtrip.Except("RevokedAt", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runUpdateKeepsRevocation）"),
+		testing_roundtrip.Except("RevokeReason", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runUpdateKeepsRevocation）"))
+	create := func(s *sessiondomain.LoginSession) error { return f.Store.Create(ctx, s) }
+	load := func() (*sessiondomain.LoginSession, error) { return f.Store.FindOwned(ctx, full.ID, f.UserID) }
+	testing_invariants.RequireRejected(t, *full, create, load)
+	testing_invariants.RequireRejected(t, *full, func(s *sessiondomain.LoginSession) error {
+		_, err := f.Store.Update(ctx, full.ID, f.Now, func(current *sessiondomain.LoginSession) (bool, error) {
+			*current = *s
+			return true, nil
+		})
+		return err
+	}, load)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Store.Update(ctx, full.ID, f.Now, func(*sessiondomain.LoginSession) (bool, error) { during(); return true, nil })
+		return err
+	})
+	other := *full
+	other.AMR, other.AuthenticationPending, other.PendingPurpose = []string{"pwd"}, false, sessiondomain.LoginPendingNone
+	testing_invariants.RequireCreateKeepsExisting(t, &other, create, load)
+	runUpdate(t, f, *full)
+	runUpdateKeepsRevocation(t, f)
+	runUpdateKeepsSignInRisk(t, f)
 	runSavesEveryPendingPurpose(t, f)
 }
 
@@ -120,7 +135,7 @@ func runSavesEveryPendingPurpose(t *testing.T, f Fixture) {
 			ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix(), AMR: []string{"pwd"},
 			ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour), AuthenticationPending: true, PendingPurpose: purpose,
 		}
-		if err := f.Store.Save(ctx, session); err != nil {
+		if err := f.Store.Create(ctx, session); err != nil {
 			t.Fatalf("Save(%s): %v", purpose, err)
 		}
 		got, err := f.Store.Find(ctx, session.ID, f.Now)
@@ -130,11 +145,55 @@ func runSavesEveryPendingPurpose(t *testing.T, f Fixture) {
 	}
 }
 
-// runSaveKeepsSignInRisk は、セッションを書き戻しても一次認証の時点のリスクが変わらないことを確かめる。
-// 第二要素の完了や段階昇格は読み出したセッションを書き戻すが、リスクはセッションの寿命の間変えない。
+// runUpdate は、更新が最新の値に当たり、false を返した変更を保存せず、別のテナントと期限切れのセッションに
+// 作用しないことを確かめる。
+func runUpdate(t *testing.T, f Fixture, saved sessiondomain.LoginSession) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	stepUp := f.Now.Add(time.Second).Unix()
+	record := func(ctx context.Context, now time.Time, save bool) (*sessiondomain.LoginSession, bool) {
+		called := false
+		got, err := f.Store.Update(ctx, saved.ID, now, func(current *sessiondomain.LoginSession) (bool, error) {
+			called = true
+			if current.StepUpAt != saved.StepUpAt {
+				t.Fatalf("step_up_at = %d, want the stored %d", current.StepUpAt, saved.StepUpAt)
+			}
+			current.StepUpAt = stepUp
+			return save, nil
+		})
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		return got, called
+	}
+	for name, tc := range map[string]struct {
+		ctx context.Context //nolint:containedctx // 表の行ごとに要求のテナントを変える。
+		now time.Time
+	}{
+		"別のテナント": {f.Other(context.Background()), f.Now},
+		"期限切れ":   {ctx, saved.ExpiresAt},
+	} {
+		if got, called := record(tc.ctx, tc.now, true); got != nil || called {
+			t.Fatalf("%s: Update = (%+v, called=%v), want (nil, false)", name, got, called)
+		}
+	}
+	if _, called := record(ctx, f.Now, false); !called {
+		t.Fatal("Update が変更を呼ばない")
+	}
+	// 上の三回が保存していれば、次の呼び出しの照合が失敗する。
+	if got, _ := record(ctx, f.Now, true); got == nil || got.StepUpAt != stepUp {
+		t.Fatalf("Update = %+v, want step_up_at %d", got, stepUp)
+	}
+	got, err := f.Store.Find(ctx, saved.ID, f.Now)
+	if err != nil || got == nil || got.StepUpAt != stepUp || got.PendingPurpose != saved.PendingPurpose {
+		t.Fatalf("Find = (%+v, %v)", got, err)
+	}
+}
+
+// runUpdateKeepsSignInRisk は、セッションを更新しても一次認証の時点のリスクが変わらないことを確かめる。
 //
-//spec:covers REQ-AUTHENTICATION-046: 一次認証の時点で記録したリスクは、セッションの書き戻しで変わらないこと。
-func runSaveKeepsSignInRisk(t *testing.T, f Fixture) {
+//spec:covers REQ-AUTHENTICATION-046: 一次認証の時点で記録したリスクは、セッションの更新で変わらないこと。
+func runUpdateKeepsSignInRisk(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := f.Context(context.Background())
 	session := &sessiondomain.LoginSession{
@@ -142,14 +201,15 @@ func runSaveKeepsSignInRisk(t *testing.T, f Fixture) {
 		ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour),
 		SignInRiskLevel: "high", SignInRiskSignals: []string{"ip_failure_burst"},
 	}
-	if err := f.Store.Save(ctx, session); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Store.Create(ctx, session); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
-	rewritten := *session
-	rewritten.AMR = []string{"pwd", "otp"}
-	rewritten.SignInRiskLevel, rewritten.SignInRiskSignals = "none", nil
-	if err := f.Store.Save(ctx, &rewritten); err != nil {
-		t.Fatalf("Save again: %v", err)
+	if _, err := f.Store.Update(ctx, session.ID, f.Now, func(current *sessiondomain.LoginSession) (bool, error) {
+		current.AMR = []string{"pwd", "otp"}
+		current.SignInRiskLevel, current.SignInRiskSignals = "none", nil
+		return true, nil
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
 	}
 	got, err := f.Store.Find(ctx, session.ID, f.Now)
 	if err != nil || got == nil {
@@ -163,31 +223,31 @@ func runSaveKeepsSignInRisk(t *testing.T, f Fixture) {
 	}
 }
 
-// runSaveKeepsRevocation は、失効の後に失効前の値で保存しても、セッションが失効したままであることを確かめる。
-// 段階昇格や第二要素の完了は読み出したセッションを書き戻すので、並行のサインアウトや管理者の失効の後に
-// 書き戻しが届いても、失効を取り消してはならない。
+// runUpdateKeepsRevocation は、失効したセッションに更新が作用しないことを確かめる。
 //
-//spec:covers REQ-AUTHENTICATION-035: 失効したセッションは、失効前の値の書き戻しを受けても認証に使えないこと。
-func runSaveKeepsRevocation(t *testing.T, f Fixture) {
+//spec:covers REQ-AUTHENTICATION-035: 失効したセッションは、その後の更新を受けても認証に使えないこと。
+func runUpdateKeepsRevocation(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := f.Context(context.Background())
 	session := &sessiondomain.LoginSession{
 		ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix(), AMR: []string{"pwd"},
 		ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour),
 	}
-	if err := f.Store.Save(ctx, session); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Store.Create(ctx, session); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
-	stale := *session
 	if revoked, err := f.Store.Revoke(ctx, session.ID, spec.SessionEndLogout, f.Now); err != nil || !revoked {
 		t.Fatalf("Revoke = (%v, %v)", revoked, err)
 	}
-	stale.StepUpAt = f.Now.Unix()
-	if err := f.Store.Save(ctx, &stale); err != nil {
-		t.Fatalf("Save after Revoke: %v", err)
+	got, err := f.Store.Update(ctx, session.ID, f.Now, func(current *sessiondomain.LoginSession) (bool, error) {
+		current.RevokedAt, current.RevokeReason = nil, nil
+		return true, nil
+	})
+	if err != nil || got != nil {
+		t.Fatalf("Update after Revoke = (%+v, %v), want (nil, nil)", got, err)
 	}
 	if got, err := f.Store.Find(ctx, session.ID, f.Now); err != nil || got != nil {
-		t.Fatalf("失効後の書き戻しでセッションが有効に戻った: (%+v, %v)", got, err)
+		t.Fatalf("失効後の更新でセッションが有効に戻った: (%+v, %v)", got, err)
 	}
 	owned, err := f.Store.FindOwned(ctx, session.ID, f.UserID)
 	if err != nil || owned == nil || owned.RevokedAt == nil || owned.RevokeReason == nil || *owned.RevokeReason != spec.SessionEndLogout {
@@ -216,7 +276,7 @@ func runCountActive(t *testing.T, f Fixture) {
 		if pending {
 			session.PendingPurpose = sessiondomain.LoginPendingChallenge
 		}
-		if err := f.Store.Save(ctx, session); err != nil {
+		if err := f.Store.Create(ctx, session); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		return session.ID

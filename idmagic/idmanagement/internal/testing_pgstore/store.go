@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/jackc/pgx/v5"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -43,7 +45,7 @@ func (r *UserRepository) Seed(user *userdomain.User) {
 	if user.TenantID == "" {
 		user.TenantID = DefaultTenant
 	}
-	if err := r.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), r.UserRepository, user); err != nil {
 		r.tb.Fatalf("seed user: %v", err)
 	}
 }
@@ -131,7 +133,7 @@ func (discardAudit) Append(context.Context, auditports.AuditEventRecord, string)
 func DiscardAuditInTx(pgx.Tx) auditports.AuditEventWriter { return discardAudit{} }
 
 const seedClients = `INSERT INTO oauth2_clients (tenant_id, client_id, client_type, redirect_uris, grant_types, token_endpoint_auth_method, scope)
-SELECT $1::uuid, id, 'public', '[]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)`
+SELECT $1::uuid, id, 'public', '["https://client.example/cb"]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)`
 
 // SeedClients は、同意、トークン、Agent の束縛の外部キーの親になるクライアントの行だけを作る。
 func SeedClients(tb testing.TB, tenantID string, clientIDs ...string) {

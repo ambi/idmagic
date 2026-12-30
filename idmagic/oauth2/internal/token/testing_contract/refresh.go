@@ -84,7 +84,7 @@ func newRefresh(t *testing.T, f RefreshFixture, grantee RefreshGrantee, familyID
 
 func saveRefresh(t *testing.T, f RefreshFixture, rec *tokendomain.RefreshTokenRecord) {
 	t.Helper()
-	if err := f.Store.Save(context.Background(), rec); err != nil {
+	if err := f.Store.Create(context.Background(), rec); err != nil {
 		t.Fatalf("Save %s: %v", rec.ID, err)
 	}
 }
@@ -135,9 +135,10 @@ func refreshRoundTrip(t *testing.T, f RefreshFixture) {
 		t.Fatal("全項目を埋めた記録を読めない")
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
-	testing_invariants.RequireRejected(t, *full,
-		func(r *tokendomain.RefreshTokenRecord) error { return f.Store.Save(context.Background(), r) },
-		func() (*tokendomain.RefreshTokenRecord, error) { return findRefresh(t, f, full.Hash), nil })
+	testing_invariants.RequireRejected(t, *full, func(r *tokendomain.RefreshTokenRecord) error { return f.Store.Create(context.Background(), r) }, func() (*tokendomain.RefreshTokenRecord, error) { return findRefresh(t, f, full.Hash), nil })
+	recreated := *full
+	recreated.Revoked, recreated.Rotated = false, false
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(r *tokendomain.RefreshTokenRecord) error { return f.Store.Create(context.Background(), r) }, func() (*tokendomain.RefreshTokenRecord, error) { return findRefresh(t, f, full.Hash), nil })
 }
 
 // refreshTenant は、読み出した記録が発行したテナントを持つことを確かめる。FindByHash はテナントで絞らずに引くので、

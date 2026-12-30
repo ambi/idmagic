@@ -30,9 +30,9 @@ type PasswordResetCommit struct {
 // PasswordResetTokenStore は、パスワード再設定のアクショントークンを保存し、
 // 使用済み化と作用を一つのトランザクションで確定する境界である。
 type PasswordResetTokenStore interface {
-	// Save は発行済みエンベロープを保存する。password_reset 以外の用途は
+	// Create は発行済みエンベロープを保存する。最後に発行した一つだけが有効なので、同じ利用者の前のトークンは消す。password_reset 以外の用途は
 	// actiontoken.ErrPurposeMismatch で拒否する。
-	Save(ctx context.Context, envelope actiontoken.Envelope) error
+	Create(ctx context.Context, envelope actiontoken.Envelope) error
 	// Find は未使用のエンベロープを読む。状態は変えない。用途で絞らないので、
 	// 用途の判定は actiontoken.Verify が行う。
 	Find(ctx context.Context, digest actiontoken.Digest) (*actiontoken.Envelope, error)

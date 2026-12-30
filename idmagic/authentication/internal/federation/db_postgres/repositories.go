@@ -40,27 +40,33 @@ type ConnectionRepository struct {
 	Cipher federationports.SecretCipher
 }
 
-func (r *ConnectionRepository) Save(ctx context.Context, c *federationdomain.IdentityProviderConnection) error {
+// connectionJSON は、JSONB の列に書く値である。
+type connectionJSON struct{ certificates, mapping, domains []byte }
+
+func connectionJSONOf(c *federationdomain.IdentityProviderConnection) (out connectionJSON, err error) {
+	if out.certificates, err = json.Marshal(c.SAMLSigningCertificates); err != nil {
+		return out, err
+	}
+	if out.mapping, err = json.Marshal(c.ClaimMapping); err != nil {
+		return out, err
+	}
+	out.domains, err = json.Marshal(c.AllowedEmailDomains)
+	return out, err
+}
+
+func (r *ConnectionRepository) Create(ctx context.Context, c *federationdomain.IdentityProviderConnection) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	certs, err := json.Marshal(c.SAMLSigningCertificates)
+	columns, err := connectionJSONOf(c)
 	if err != nil {
 		return err
 	}
-	mapping, err := json.Marshal(c.ClaimMapping)
+	secretReference, keyVersion, ciphertext, err := r.resolveSecretColumns(ctx, c.TenantID, c.ID, c.SecretReference)
 	if err != nil {
 		return err
 	}
-	domains, err := json.Marshal(c.AllowedEmailDomains)
-	if err != nil {
-		return err
-	}
-	secretReference, keyVersion, ciphertext, err := r.resolveSecretColumns(ctx, c)
-	if err != nil {
-		return err
-	}
-	return New(r.Pool).SaveIdentityProviderConnection(ctx, SaveIdentityProviderConnectionParams{
+	return New(r.Pool).CreateIdentityProviderConnection(ctx, CreateIdentityProviderConnectionParams{
 		TenantID:                c.TenantID,
 		ID:                      c.ID,
 		DisplayName:             c.DisplayName,
@@ -76,15 +82,82 @@ func (r *ConnectionRepository) Save(ctx context.Context, c *federationdomain.Ide
 		Column13:                c.JWKSURI,
 		Column14:                c.SAMLSSOURL,
 		Column15:                c.SAMLEntityID,
-		SamlSigningCertificates: certs,
-		ClaimMapping:            mapping,
+		SamlSigningCertificates: columns.certificates,
+		ClaimMapping:            columns.mapping,
 		LinkingPolicy:           string(c.LinkingPolicy),
 		JitProvisioning:         c.JITProvisioning,
-		AllowedEmailDomains:     domains,
+		AllowedEmailDomains:     columns.domains,
 		MetadataRefreshedAt:     toTimestamptz(c.MetadataRefreshedAt),
 		CreatedAt:               c.CreatedAt,
 		UpdatedAt:               c.UpdatedAt,
 		Column24:                string(c.TokenEndpointAuthMethod),
+	})
+}
+
+// Update は行を固定して読み直し、change を当てて同じトランザクションで保存する。データ暗号化鍵の取得は別の接続や
+// 外部の鍵管理を使うので、シークレットは固定の前に暗号化し、固定の間は暗号化も復号もしない。
+func (r *ConnectionRepository) Update(
+	ctx context.Context, tenantID, id, secret string, change func(*federationdomain.IdentityProviderConnection) error,
+) (*federationdomain.IdentityProviderConnection, error) {
+	secretReference, keyVersion, ciphertext, err := r.resolveSecretColumns(ctx, tenantID, id, secret)
+	if err != nil {
+		return nil, err
+	}
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*federationdomain.IdentityProviderConnection, error) {
+		q := New(tx)
+		key := LockIdentityProviderConnectionParams{TenantID: tenantID, ID: id}
+		if _, err := q.LockIdentityProviderConnection(ctx, key); errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		row, err := q.FindIdentityProviderConnection(ctx, FindIdentityProviderConnectionParams(key))
+		if err != nil {
+			return nil, err
+		}
+		c, err := connectionFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		if err := change(c); err != nil {
+			return nil, err
+		}
+		if err := c.Validate(); err != nil {
+			return nil, err
+		}
+		columns, err := connectionJSONOf(c)
+		if err != nil {
+			return nil, err
+		}
+		if err := q.UpdateIdentityProviderConnection(ctx, UpdateIdentityProviderConnectionParams{
+			TenantID: tenantID, ID: id,
+			DisplayName:             c.DisplayName,
+			Protocol:                string(c.Protocol),
+			Status:                  string(c.Status),
+			Issuer:                  c.Issuer,
+			ClientID:                c.ClientID,
+			ReplaceSecret:           secret != "",
+			SecretReference:         secretReference,
+			SecretKeyVersion:        keyVersion,
+			SecretCiphertext:        ciphertext,
+			AuthorizationEndpoint:   c.AuthorizationEndpoint,
+			TokenEndpoint:           c.TokenEndpoint,
+			JwksUri:                 c.JWKSURI,
+			SamlSsoUrl:              c.SAMLSSOURL,
+			SamlEntityID:            c.SAMLEntityID,
+			SamlSigningCertificates: columns.certificates,
+			ClaimMapping:            columns.mapping,
+			LinkingPolicy:           string(c.LinkingPolicy),
+			JitProvisioning:         c.JITProvisioning,
+			AllowedEmailDomains:     columns.domains,
+			MetadataRefreshedAt:     toTimestamptz(c.MetadataRefreshedAt),
+			UpdatedAt:               c.UpdatedAt,
+			TokenEndpointAuthMethod: string(c.TokenEndpointAuthMethod),
+		}); err != nil {
+			return nil, err
+		}
+		c.ClientSecretConfigured = c.ClientSecretConfigured || secret != ""
+		return c, nil
 	})
 }
 
@@ -94,17 +167,17 @@ func (r *ConnectionRepository) Save(ctx context.Context, c *federationdomain.Ide
 // to the legacy plaintext column unchanged. Anything else is treated as a real secret value and
 // is always encrypted, never written in plaintext (mirrors MfaFactorRepository.Save).
 func (r *ConnectionRepository) resolveSecretColumns(
-	ctx context.Context, c *federationdomain.IdentityProviderConnection,
+	ctx context.Context, tenantID, id, secret string,
 ) (secretReference string, keyVersion pgtype.Int4, ciphertext []byte, err error) {
 	switch {
-	case c.SecretReference == "":
+	case secret == "":
 		return "", pgtype.Int4{}, nil, nil
-	case r.Cipher == nil || strings.HasPrefix(c.SecretReference, "env:"):
-		return c.SecretReference, pgtype.Int4{}, nil, nil
+	case r.Cipher == nil || strings.HasPrefix(secret, "env:"):
+		return secret, pgtype.Int4{}, nil, nil
 	default:
 		version, ct, err := r.Cipher.Encrypt(
-			ctx, c.TenantID, federationSecretRecordContext, federationSecretTable,
-			connectionRecordID(c.TenantID, c.ID), federationSecretField, c.SecretReference,
+			ctx, tenantID, federationSecretRecordContext, federationSecretTable,
+			connectionRecordID(tenantID, id), federationSecretField, secret,
 		)
 		if err != nil {
 			return "", pgtype.Int4{}, nil, err
@@ -138,6 +211,16 @@ func (r *ConnectionRepository) mapConnection(ctx context.Context, row *FindIdent
 	if err != nil {
 		return nil, err
 	}
+	c, err := connectionFromRow(row)
+	if err != nil {
+		return nil, err
+	}
+	c.SecretReference, c.ClientSecretConfigured = secretReference, false
+	return c, c.Validate()
+}
+
+// connectionFromRow は、シークレットを復号せず、設定の有無だけを ClientSecretConfigured に写す。
+func connectionFromRow(row *FindIdentityProviderConnectionRow) (*federationdomain.IdentityProviderConnection, error) {
 	c := &federationdomain.IdentityProviderConnection{
 		TenantID:                row.TenantID,
 		ID:                      row.ID,
@@ -146,7 +229,7 @@ func (r *ConnectionRepository) mapConnection(ctx context.Context, row *FindIdent
 		Status:                  federationdomain.ConnectionStatus(row.Status),
 		Issuer:                  row.Issuer,
 		ClientID:                row.ClientID,
-		SecretReference:         secretReference,
+		ClientSecretConfigured:  row.SecretReference != "" || len(row.SecretCiphertext) > 0,
 		AuthorizationEndpoint:   row.AuthorizationEndpoint,
 		TokenEndpoint:           row.TokenEndpoint,
 		TokenEndpointAuthMethod: federationdomain.TokenEndpointAuthMethod(row.TokenEndpointAuthMethod),
@@ -344,7 +427,7 @@ func (r *IdentityRepository) Delete(ctx context.Context, tenantID, providerID, u
 
 type AttemptStore struct{ Pool sharedpg.DB }
 
-func (s *AttemptStore) Save(ctx context.Context, a *federationdomain.FederatedLoginAttempt) error {
+func (s *AttemptStore) Create(ctx context.Context, a *federationdomain.FederatedLoginAttempt) error {
 	return New(s.Pool).SaveFederatedLoginAttempt(ctx, SaveFederatedLoginAttemptParams{
 		TenantID:   a.TenantID,
 		State:      a.State,

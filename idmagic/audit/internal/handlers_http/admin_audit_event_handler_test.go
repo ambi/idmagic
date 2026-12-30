@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -92,7 +94,7 @@ func (r *singleTenantRepo) ListPage(ctx context.Context, page tenantports.Tenant
 	return tenantports.PageTenants(all, page), err
 }
 
-func (r *singleTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
+func (r *singleTenantRepo) Create(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
 func (r *singleTenantRepo) Update(context.Context, string, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
 	panic("unexpected mutation in read-only tenant fixture")
 }
@@ -102,7 +104,7 @@ func newAuditAdminServer(t *testing.T, actor *userdomain.User, events []*auditpo
 	t.Helper()
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
+		_ = testing_put.User(context.Background(), userRepo, actor)
 	}
 	auditModule := audit.NewPostgresModule(rows.Isolated(t))
 	auditStore := auditModule.AuditEventRepo
@@ -180,8 +182,8 @@ func TestAdminAuditEventsResolvesUsernameToUserID(t *testing.T) {
 	admin := auditUser("user_admin", acmeID, []string{"admin"})
 	target := auditUser("alice", acmeID, []string{})
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = userRepo.Save(context.Background(), admin)
-	_ = userRepo.Save(context.Background(), target)
+	_ = testing_put.User(context.Background(), userRepo, admin)
+	_ = testing_put.User(context.Background(), userRepo, target)
 	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now),
@@ -214,7 +216,7 @@ func TestAdminAuditEventsUnknownUsernameReturnsEmptyNotError(t *testing.T) {
 	// エラーにするのどちらでもない。
 	admin := auditUser("user_admin", acmeID, []string{"admin"})
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = userRepo.Save(context.Background(), admin)
+	_ = testing_put.User(context.Background(), userRepo, admin)
 	now := clock.Now()
 	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	_ = auditStore.Append(context.Background(), auditEvent(acmeID, "UserAuthenticated", "alice", now))

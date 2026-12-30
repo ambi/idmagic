@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -110,7 +112,7 @@ func newConfigurationEnvironment(t *testing.T, clientSecret string, tenants map[
 		t.Fatalf("assembleForTest: %v", err)
 	}
 	for realm, id := range tenants {
-		if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := testing_tenant.Put(t.Context(), deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -95,7 +95,7 @@ func CreateAgentWorkloadBinding(ctx context.Context, deps AdminAgentWorkloadBind
 	if err := binding.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.BindingRepo.Save(ctx, binding); err != nil {
+	if err := deps.BindingRepo.Create(ctx, binding); err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &workloaddomain.AgentWorkloadBindingCreated{
@@ -114,36 +114,32 @@ func EnableAgentWorkloadBinding(ctx context.Context, deps AdminAgentWorkloadBind
 
 func setBindingStatus(ctx context.Context, deps AdminAgentWorkloadBindingDeps, id string, status workloaddomain.AgentWorkloadBindingStatus, now time.Time) (*workloaddomain.AgentWorkloadBinding, error) {
 	tenantID := tenantports.TenantID(ctx)
-	binding, err := deps.BindingRepo.FindByID(ctx, tenantID, id)
+	changed := false
+	updated, err := deps.BindingRepo.Update(ctx, tenantID, id, func(binding *workloaddomain.AgentWorkloadBinding) (bool, error) {
+		if changed = binding.Status != status; !changed {
+			return false, nil
+		}
+		binding.Status, binding.UpdatedAt, binding.DisabledAt = status, &now, nil
+		if status == workloaddomain.AgentWorkloadBindingStatusDisabled {
+			binding.DisabledAt = &now
+		}
+		return true, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if binding == nil {
+	if updated == nil {
 		return nil, ErrBindingNotFound
 	}
-	if binding.Status == status {
-		return binding, nil
-	}
-	updated := *binding
-	updated.Status = status
-	updated.UpdatedAt = &now
-	if status == workloaddomain.AgentWorkloadBindingStatusDisabled {
-		updated.DisabledAt = &now
-	} else {
-		updated.DisabledAt = nil
-	}
-	if err := updated.Validate(); err != nil {
-		return nil, err
-	}
-	if err := deps.BindingRepo.Save(ctx, &updated); err != nil {
-		return nil, err
+	if !changed {
+		return updated, nil
 	}
 	if status == workloaddomain.AgentWorkloadBindingStatusDisabled {
-		emit(deps.Emit, &workloaddomain.AgentWorkloadBindingDisabled{At: now, TenantID: tenantID, BindingID: binding.ID})
+		emit(deps.Emit, &workloaddomain.AgentWorkloadBindingDisabled{At: now, TenantID: tenantID, BindingID: updated.ID})
 	} else {
-		emit(deps.Emit, &workloaddomain.AgentWorkloadBindingEnabled{At: now, TenantID: tenantID, BindingID: binding.ID})
+		emit(deps.Emit, &workloaddomain.AgentWorkloadBindingEnabled{At: now, TenantID: tenantID, BindingID: updated.ID})
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 func DeleteAgentWorkloadBinding(ctx context.Context, deps AdminAgentWorkloadBindingDeps, id string, now time.Time) error {

@@ -59,57 +59,58 @@ func (r *SamlIdentityProviderProfileRepository) ListIDPProfilesByTenant(ctx cont
 	return out, nil
 }
 
-func (r *SamlIdentityProviderProfileRepository) SaveIDPProfile(ctx context.Context, profile *samldomain.SamlIdentityProviderProfile) error {
+func (r *SamlIdentityProviderProfileRepository) CreateIDPProfile(ctx context.Context, profile *samldomain.SamlIdentityProviderProfile) error {
 	if profile == nil || profile.UpdatedAt.IsZero() {
 		return samldomain.ErrInvalidIDPProfile
 	}
 	if err := profile.Validate(); err != nil {
 		return err
 	}
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := New(tx)
-	now := profile.UpdatedAt
 	createdAt := profile.CreatedAt
 	if createdAt.IsZero() {
-		createdAt = now
+		createdAt = profile.UpdatedAt
 	}
-	if err := q.EnsureSamlIDPProfileRow(ctx, EnsureSamlIDPProfileRowParams{
-		TenantID: profile.TenantID, ProfileID: profile.ProfileID, CreatedAt: createdAt,
-	}); err != nil {
-		return err
-	}
-	existing, err := q.GetSamlIDPProfileForUpdate(ctx, GetSamlIDPProfileForUpdateParams{
-		TenantID: profile.TenantID, ProfileID: profile.ProfileID,
-	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	if err == nil && existing.IsDefault {
-		return samldomain.ErrDefaultIDPProfile
-	}
-	count, err := q.CountSamlServiceProvidersByIDPProfile(ctx, CountSamlServiceProvidersByIDPProfileParams{
-		TenantID: profile.TenantID, IdpProfileID: profile.ProfileID,
-	})
-	if err != nil {
-		return err
-	}
-	if err := profile.ValidateBindings(int(count)); err != nil {
-		return err
-	}
-	if existing != nil {
-		createdAt = existing.CreatedAt
-	}
-	if err := q.UpsertSamlIDPProfile(ctx, UpsertSamlIDPProfileParams{
+	return New(r.Pool).CreateSamlIDPProfile(ctx, CreateSamlIDPProfileParams{
 		TenantID: profile.TenantID, ProfileID: profile.ProfileID, Name: profile.Name,
-		Mode: string(profile.Mode), IsDefault: profile.IsDefault, CreatedAt: createdAt, UpdatedAt: now,
-	}); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+		Mode: string(profile.Mode), IsDefault: profile.IsDefault, CreatedAt: createdAt, UpdatedAt: profile.UpdatedAt,
+	})
+}
+
+func (r *SamlIdentityProviderProfileRepository) UpdateIDPProfile(ctx context.Context, tenantID, profileID string, change func(*samldomain.SamlIdentityProviderProfile)) (*samldomain.SamlIdentityProviderProfile, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*samldomain.SamlIdentityProviderProfile, error) {
+		q := New(tx)
+		row, err := q.GetSamlIDPProfileForUpdate(ctx, GetSamlIDPProfileForUpdateParams{TenantID: tenantID, ProfileID: profileID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if row.IsDefault {
+			return nil, samldomain.ErrDefaultIDPProfile
+		}
+		profile, err := samlIDPProfileFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		change(profile)
+		if err := profile.Validate(); err != nil {
+			return nil, err
+		}
+		count, err := q.CountSamlServiceProvidersByIDPProfile(ctx, CountSamlServiceProvidersByIDPProfileParams{TenantID: tenantID, IdpProfileID: profileID})
+		if err != nil {
+			return nil, err
+		}
+		if err := profile.ValidateBindings(int(count)); err != nil {
+			return nil, err
+		}
+		if err := q.UpdateSamlIDPProfile(ctx, UpdateSamlIDPProfileParams{
+			TenantID: tenantID, ProfileID: profileID, Name: profile.Name, Mode: string(profile.Mode), UpdatedAt: profile.UpdatedAt,
+		}); err != nil {
+			return nil, err
+		}
+		return profile, nil
+	})
 }
 
 func (r *SamlIdentityProviderProfileRepository) DeleteIDPProfile(ctx context.Context, tenantID, profileID string) error {

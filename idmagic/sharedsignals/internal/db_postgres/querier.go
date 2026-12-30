@@ -17,10 +17,12 @@ type Querier interface {
 	ClaimDueSecurityEventDeliveries(ctx context.Context, arg ClaimDueSecurityEventDeliveriesParams) ([]*SecurityEventDelivery, error)
 	ClearSsfStreamDeliveryFailures(ctx context.Context, arg ClearSsfStreamDeliveryFailuresParams) error
 	CountSsfStreamDeliveryFailure(ctx context.Context, arg CountSsfStreamDeliveryFailureParams) (bool, error)
-	DeleteSsfReceiverConfig(ctx context.Context, arg DeleteSsfReceiverConfigParams) error
-	DeleteSsfStream(ctx context.Context, arg DeleteSsfStreamParams) error
+	CreateSecurityEventDelivery(ctx context.Context, arg CreateSecurityEventDeliveryParams) error
+	CreateSsfReceiverConfig(ctx context.Context, arg CreateSsfReceiverConfigParams) error
+	CreateSsfStream(ctx context.Context, arg CreateSsfStreamParams) error
+	CreateSsfTransmitterConfig(ctx context.Context, arg CreateSsfTransmitterConfigParams) error
+	DeleteSsfStream(ctx context.Context, arg DeleteSsfStreamParams) (int64, error)
 	DeleteSsfStreamUnlessHeld(ctx context.Context, arg DeleteSsfStreamUnlessHeldParams) (int64, error)
-	DeleteSsfTransmitterConfig(ctx context.Context, arg DeleteSsfTransmitterConfigParams) error
 	DiscardUndeliveredSecurityEventDeliveries(ctx context.Context, arg DiscardUndeliveredSecurityEventDeliveriesParams) error
 	ExistsReceivedSecurityEventByJTI(ctx context.Context, arg ExistsReceivedSecurityEventByJTIParams) (bool, error)
 	FindAgentRevocationEpoch(ctx context.Context, arg FindAgentRevocationEpochParams) (*AgentRevocationEpoch, error)
@@ -30,16 +32,16 @@ type Querier interface {
 	FindUserRevocationEpoch(ctx context.Context, arg FindUserRevocationEpochParams) (*UserRevocationEpoch, error)
 	ListSecurityEventDeliveriesByStream(ctx context.Context, arg ListSecurityEventDeliveriesByStreamParams) ([]*SecurityEventDelivery, error)
 	ListSsfStreamsByTenant(ctx context.Context, tenantID string) ([]*SsfStream, error)
+	LockSsfStream(ctx context.Context, arg LockSsfStreamParams) (string, error)
+	LockSsfTransmitterConfig(ctx context.Context, arg LockSsfTransmitterConfigParams) (*SsfTransmitterConfig, error)
 	PauseFailingSsfStream(ctx context.Context, arg PauseFailingSsfStreamParams) (int64, error)
 	PurgeSecurityEventDeliveries(ctx context.Context, createdAt time.Time) (int64, error)
+	RecordReceivedSecurityEvent(ctx context.Context, arg RecordReceivedSecurityEventParams) (int64, error)
 	RedeliverDeadLetteredSecurityEventDeliveries(ctx context.Context, arg RedeliverDeadLetteredSecurityEventDeliveriesParams) ([]*SecurityEventDelivery, error)
 	ReserveSsfStreamVerification(ctx context.Context, arg ReserveSsfStreamVerificationParams) (int64, error)
-	SaveReceivedSecurityEvent(ctx context.Context, arg SaveReceivedSecurityEventParams) error
-	SaveSecurityEventDelivery(ctx context.Context, arg SaveSecurityEventDeliveryParams) error
-	SaveSecurityEventDeliveryAttempt(ctx context.Context, arg SaveSecurityEventDeliveryAttemptParams) error
-	SaveSsfReceiverConfig(ctx context.Context, arg SaveSsfReceiverConfigParams) error
-	SaveSsfStream(ctx context.Context, arg SaveSsfStreamParams) error
-	SaveSsfTransmitterConfig(ctx context.Context, arg SaveSsfTransmitterConfigParams) error
+	SaveSecurityEventDeliveryAttempt(ctx context.Context, arg SaveSecurityEventDeliveryAttemptParams) (int64, error)
+	UpdateSsfStreamSettings(ctx context.Context, arg UpdateSsfStreamSettingsParams) error
+	UpdateSsfTransmitterConfig(ctx context.Context, arg UpdateSsfTransmitterConfigParams) error
 }
 
 var _ Querier = (*Queries)(nil)

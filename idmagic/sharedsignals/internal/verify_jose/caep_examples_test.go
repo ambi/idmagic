@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
@@ -92,9 +94,9 @@ type savingReceivedEvents struct {
 	saved *[]ssdomain.ReceivedSecurityEvent
 }
 
-func (s savingReceivedEvents) Save(ctx context.Context, event *ssdomain.ReceivedSecurityEvent) error {
+func (s savingReceivedEvents) Record(ctx context.Context, event *ssdomain.ReceivedSecurityEvent) (bool, error) {
 	*s.saved = append(*s.saved, *event)
-	return s.ReceivedSecurityEventRepository.Save(ctx, event)
+	return s.ReceivedSecurityEventRepository.Record(ctx, event)
 }
 
 // newCAEPReceiver は、例の iss を信頼し eventTypes を購読する受信側のストリームと、例の主体の識別子を持つ User を置く。
@@ -116,13 +118,13 @@ func newCAEPReceiver(t *testing.T, transmitter caepTransmitter, example testing_
 	db := rows.DB(t)
 	stores := sharedsignals.NewPostgresModule(db)
 	streams, configs := stores.StreamRepo, stores.ReceiverConfigRepo
-	if err := streams.Save(ctx, &ssdomain.SsfStream{
+	if err := streams.Create(ctx, &ssdomain.SsfStream{
 		ID: caepStream, TenantID: caepTenant, Direction: ssdomain.SsfStreamDirectionReceive,
 		EventTypes: eventTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := configs.Save(ctx, caepTenant, &ssdomain.SsfReceiverConfig{
+	if err := configs.Create(ctx, caepTenant, &ssdomain.SsfReceiverConfig{
 		StreamID: caepStream, TrustedIssuer: claims.Iss, JWKS: transmitter.jwks, AcceptedAudiences: []string{audience},
 	}); err != nil {
 		t.Fatal(err)
@@ -130,7 +132,7 @@ func newCAEPReceiver(t *testing.T, transmitter caepTransmitter, example testing_
 	users := idmanagement.NewPostgresModule(db).UserRepo
 	now := time.Now().UTC()
 	for _, id := range userIDs {
-		if err := users.Save(ctx, &userdomain.User{ID: rows.ID(id), TenantID: caepTenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := testing_put.User(ctx, users, &userdomain.User{ID: rows.ID(id), TenantID: caepTenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}

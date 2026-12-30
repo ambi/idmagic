@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"testing"
 
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 )
@@ -85,16 +87,10 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 	if err != nil || app == nil {
 		t.Fatalf("application=%v err=%v", app, err)
 	}
-	app.Status = appdomain.ApplicationDisabled
-	if err := f.s.Applications.Save(ctx, app); err != nil {
-		t.Fatal(err)
-	}
+	testapps.SetStatus(t, f.s.Applications, app.TenantID, app.ID, appdomain.ApplicationDisabled)
 	usable(t, false)
 	refreshFails(t)
-	app.Status = appdomain.ApplicationActive
-	if err := f.s.Applications.Save(ctx, app); err != nil {
-		t.Fatal(err)
-	}
+	testapps.SetStatus(t, f.s.Applications, app.TenantID, app.ID, appdomain.ApplicationActive)
 	usable(t, true)
 
 	// 拒否したリフレッシュはトークンを失効させていないので、戻した後に同じトークンでローテーションできる。

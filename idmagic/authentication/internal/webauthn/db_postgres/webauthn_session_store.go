@@ -18,8 +18,8 @@ import (
 // JSONB の列へそのまま持つ。
 type WebAuthnSessionStore struct{ Pool sharedpg.DB }
 
-func (s *WebAuthnSessionStore) Save(ctx context.Context, key string, session webauthnports.WebAuthnSession, expiresAt time.Time) error {
-	return New(s.Pool).SaveWebauthnSession(ctx, SaveWebauthnSessionParams{
+func (s *WebAuthnSessionStore) Replace(ctx context.Context, key string, session webauthnports.WebAuthnSession, expiresAt time.Time) error {
+	return New(s.Pool).ReplaceWebauthnSession(ctx, ReplaceWebauthnSessionParams{
 		TenantID:   tenantports.TenantID(ctx),
 		SessionKey: key,
 		Data:       session.Payload,

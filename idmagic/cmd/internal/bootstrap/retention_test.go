@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -30,7 +34,7 @@ func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: rows.ID("tenant-a"), Realm: "tenant-a", DisplayName: "A", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := testing_tenant.Put(t.Context(), deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: rows.ID("tenant-a"), Realm: "tenant-a", DisplayName: "A", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -68,7 +72,7 @@ func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: rows.ID("tenant-a"), Realm: "tenant-a", DisplayName: "A", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := testing_tenant.Put(t.Context(), deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: rows.ID("tenant-a"), Realm: "tenant-a", DisplayName: "A", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	store := deps.IdManagement.CSVArtifacts
@@ -170,10 +174,10 @@ func TestRetentionSweepPurgesUsersPastTheGracePeriod(t *testing.T) {
 	users := idmanagement.NewPostgresModule(db).UserRepo
 	pending := func(tenantID, id string, since time.Time) {
 		t.Helper()
-		if err := tenants.Save(ctx, &tenancydomain.Tenant{ID: rows.ID(tenantID), Realm: tenantID, DisplayName: tenantID, Status: tenancydomain.TenantStatusActive, CreatedAt: since, UpdatedAt: since}); err != nil {
+		if err := testing_tenant.Put(ctx, tenants, &tenancydomain.Tenant{ID: rows.ID(tenantID), Realm: tenantID, DisplayName: tenantID, Status: tenancydomain.TenantStatusActive, CreatedAt: since, UpdatedAt: since}); err != nil {
 			t.Fatal(err)
 		}
-		if err := users.Save(ctx, &userdomain.User{
+		if err := testing_put.User(ctx, users, &userdomain.User{
 			ID: rows.ID(id), TenantID: rows.ID(tenantID), PreferredUsername: id, PasswordHash: "hash",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusPendingDeletion, StatusChangedAt: &since},
 			CreatedAt: since, UpdatedAt: since,

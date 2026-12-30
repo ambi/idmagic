@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -31,7 +33,7 @@ func newDataKeyAdminServer(t *testing.T, actor *userdomain.User) *echo.Echo {
 	t.Helper()
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
+		_ = testing_put.User(context.Background(), userRepo, actor)
 	}
 	resolver := &fakeAuthnResolver{}
 	if actor != nil {

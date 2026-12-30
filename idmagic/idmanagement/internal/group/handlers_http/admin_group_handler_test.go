@@ -269,7 +269,7 @@ func TestGroupDerivedAdminRolePassesRBAC(t *testing.T) {
 	e, groupRepo := newAdminGroupHandler(t)
 	ctx := httptest.NewRequest(http.MethodGet, "/realms/default/", http.NoBody).Context()
 	group := &groupdomain.Group{ID: pgstore.ID("group_admins"), TenantID: tenancydomain.DefaultTenantID, Name: "admins", Roles: []string{"admin"}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
-	if err := groupRepo.Save(ctx, group); err != nil {
+	if err := groupRepo.Create(ctx, group); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groupRepo.AddMember(ctx, &groupdomain.GroupMember{GroupID: group.ID, UserID: pgstore.ID("alice"), CreatedAt: time.Now().UTC()}); err != nil {

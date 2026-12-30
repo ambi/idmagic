@@ -35,7 +35,7 @@ func bindClientToApplication(t *testing.T, s *stack.Stack, tenantID, clientID, u
 	if err := s.Applications.Create(t.Context(), app); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ApplicationAssignments.Save(t.Context(), &appdomain.ApplicationAssignment{
+	if err := s.ApplicationAssignments.Replace(t.Context(), &appdomain.ApplicationAssignment{
 		TenantID: tenantID, ApplicationID: app.ID,
 		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: userID, Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 	}); err != nil {

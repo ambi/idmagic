@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/sourcing"
 
@@ -80,7 +82,7 @@ func newTestApiTokenService(t *testing.T, options ...apitoken.Option) *apitoken.
 	t.Helper()
 	// トークンが参照する利用者を先に置く。SCIM の一覧に混ざらないように、別のテナントに置く。
 	now := time.Now().UTC()
-	if err := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo, &userdomain.User{
 		ID: rows.ID("admin-test"), TenantID: rows.ID("tenant-b"), PreferredUsername: "admin-test", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -706,10 +708,10 @@ func TestScimGroupSync(t *testing.T) {
 	// 1. テストユーザー作成
 	user1Sub := rows.ID("user_1")
 	user2Sub := rows.ID("user_2")
-	_ = userRepo.Save(ctx, &userdomain.User{ID: user1Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user1", CreatedAt: time.Now(), UpdatedAt: time.Now()})
-	_ = userRepo.Save(ctx, &userdomain.User{ID: user2Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user2", CreatedAt: time.Now(), UpdatedAt: time.Now()})
-	_ = scimRepo.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: rows.ID("scim_u1"), UserID: user1Sub})
-	_ = scimRepo.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: rows.ID("scim_u2"), UserID: user2Sub})
+	_ = testing_put.User(ctx, userRepo, &userdomain.User{ID: user1Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user1", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = testing_put.User(ctx, userRepo, &userdomain.User{ID: user2Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user2", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = scimRepo.CreateUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: rows.ID("scim_u1"), UserID: user1Sub})
+	_ = scimRepo.CreateUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: rows.ID("scim_u2"), UserID: user2Sub})
 
 	// 2. グループ同期 (Create Group)
 	var scimGroupID string
@@ -751,7 +753,7 @@ func TestScimGroupSync(t *testing.T) {
 			t.Fatalf("setup: find group: %v (%v)", group, err)
 		}
 		group.Roles = []string{"engineer"}
-		if err := groupRepo.Save(ctx, group); err != nil {
+		if err := testing_put.Group(ctx, groupRepo, group); err != nil {
 			t.Fatal(err)
 		}
 		if !group.UpstreamManaged {

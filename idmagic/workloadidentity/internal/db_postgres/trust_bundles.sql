@@ -18,20 +18,20 @@ SELECT id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,accepted_audi
 max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached
 FROM workload_trust_bundles WHERE tenant_id=$1 AND profile='spiffe' AND trust_domain=$2;
 
--- 更新では、最後に取得できた鍵 (jwks_cached と jwks_cached_at) を読んだ値で上書きせず、
--- jwks_uri が変わるときだけ消す。並行した取得の記録を古い値へ戻さない。
--- name: SaveWorkloadTrustBundle :exec
+-- name: LockWorkloadTrustBundle :one
+SELECT id FROM workload_trust_bundles WHERE tenant_id=$1 AND id=$2 FOR UPDATE;
+
+-- name: CreateWorkloadTrustBundle :exec
 INSERT INTO workload_trust_bundles (id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,
  accepted_audiences,max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,jwks_uri=EXCLUDED.jwks_uri,jwks=EXCLUDED.jwks,
- accepted_audiences=EXCLUDED.accepted_audiences,
- max_subject_token_ttl_seconds=EXCLUDED.max_subject_token_ttl_seconds,status=EXCLUDED.status,
- updated_at=EXCLUDED.updated_at,
- jwks_cached_at=CASE WHEN workload_trust_bundles.jwks_uri IS DISTINCT FROM EXCLUDED.jwks_uri
-  THEN NULL ELSE workload_trust_bundles.jwks_cached_at END,
- jwks_cached=CASE WHEN workload_trust_bundles.jwks_uri IS DISTINCT FROM EXCLUDED.jwks_uri
-  THEN NULL ELSE workload_trust_bundles.jwks_cached END;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15);
+
+-- name: UpdateWorkloadTrustBundle :exec
+-- profile、trust_domain、issuer は登録の後に変えない。
+UPDATE workload_trust_bundles SET name = @name,jwks_uri = @jwks_uri,jwks = @jwks,
+ accepted_audiences = @accepted_audiences,max_subject_token_ttl_seconds = @max_subject_token_ttl_seconds,
+ status = @status,updated_at = @updated_at,jwks_cached_at = @jwks_cached_at,jwks_cached = @jwks_cached
+WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: DeleteWorkloadTrustBundle :exec
 DELETE FROM workload_trust_bundles WHERE tenant_id=$1 AND id=$2;

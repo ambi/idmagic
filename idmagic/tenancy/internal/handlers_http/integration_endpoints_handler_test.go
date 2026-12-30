@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -35,14 +39,14 @@ func integrationEndpointServer(t *testing.T, endpointStyle tenancydomain.TenantE
 	db := rows.DB(t)
 	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
 	now := time.Now().UTC()
-	if err := tenantRepo.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenantRepo, &tenancydomain.Tenant{
 		ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive,
 		EndpointStyle: endpointStyle, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	userRepo := idmanagement.NewPostgresModule(db).UserRepo
-	if err := userRepo.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), userRepo, &userdomain.User{
 		ID: adminID, TenantID: tenantID, PreferredUsername: "admin", Roles: []string{"admin"},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

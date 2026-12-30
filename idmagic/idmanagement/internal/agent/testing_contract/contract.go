@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -26,7 +28,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 	t.Helper()
 	f := newFixture(t)
 	ctx := context.Background()
-	if err := f.Repository.Save(ctx, f.Agent); err != nil {
+	if err := f.Repository.Create(ctx, f.Agent); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID)
@@ -34,7 +36,22 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
 	testing_invariants.RequireRejected(t, *f.Agent,
-		func(a *agentdomain.Agent) error { return f.Repository.Save(ctx, a) },
+		func(a *agentdomain.Agent) error {
+			_, err := f.Repository.Update(ctx, f.TenantID, f.Agent.ID, func(current *agentdomain.Agent) (bool, error) {
+				*current = *a
+				return true, nil
+			})
+			return err
+		},
+		func() (*agentdomain.Agent, error) { return f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID) })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Repository.Update(ctx, f.TenantID, f.Agent.ID, func(*agentdomain.Agent) (bool, error) { during(); return true, nil })
+		return err
+	})
+	other := *f.Agent
+	other.Name = "other-agent"
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(a *agentdomain.Agent) error { return f.Repository.Create(ctx, a) },
 		func() (*agentdomain.Agent, error) { return f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID) })
 	// 確認の要求は本文の Agent の ID をそのまま渡す。urn 形式は PostgreSQL の uuid 型が
 	// 受け付けないので、照会の失敗ではなく存在しない Agent として返す。
@@ -76,20 +93,20 @@ func Run(t *testing.T, newFixture NewFixture) {
 	updated := *f.Agent
 	updated.Name = "updated-agent"
 	updated.UpdatedAt = updated.UpdatedAt.Add(time.Minute)
-	if err := f.Repository.Save(ctx, &updated); err != nil {
+	if err := testing_put.Agent(ctx, f.Repository, &updated); err != nil {
 		t.Fatalf("Save update: %v", err)
 	}
 
 	// 所有者を Group へ移すと、User の所有者は残らない。
 	grouped := updated
 	grouped.OwnerUserID, grouped.OwnerGroupID = "", "00000000-0000-4000-8000-0000000000aa"
-	if err := f.Repository.Save(ctx, &grouped); err != nil {
+	if err := testing_put.Agent(ctx, f.Repository, &grouped); err != nil {
 		t.Fatalf("Save group owner: %v", err)
 	}
 	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID); err != nil || got == nil || got.OwnerUserID != "" || got.OwnerGroupID != grouped.OwnerGroupID {
 		t.Fatalf("group owned agent = (%+v, %v)", got, err)
 	}
-	if err := f.Repository.Save(ctx, &updated); err != nil {
+	if err := testing_put.Agent(ctx, f.Repository, &updated); err != nil {
 		t.Fatalf("Save user owner: %v", err)
 	}
 
@@ -147,7 +164,7 @@ func agentListContract(t *testing.T, f Fixture) {
 		}
 		row := *f.Agent
 		row.ID, row.Name = id, name
-		if err := f.Repository.Save(ctx, &row); err != nil {
+		if err := f.Repository.Create(ctx, &row); err != nil {
 			t.Fatal(err)
 		}
 		rows = append(rows, row)

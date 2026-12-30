@@ -160,7 +160,7 @@ func TestConfirmingARiskySignInCompromisedEndsAccessAndForgetsTheDevice(t *testi
 	server := newRiskServer(t, riskServerOptions{})
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
-	if err := server.module.TrustedDeviceRepo.Save(ctx, &trusteddevicedomain.TrustedDevice{
+	if err := server.module.TrustedDeviceRepo.Create(ctx, &trusteddevicedomain.TrustedDevice{
 		ID: pgstore.ID("device-1"), TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, Selector: "selector", VerifierHash: "hash",
 		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {

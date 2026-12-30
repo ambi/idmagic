@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -38,9 +40,9 @@ func (r *recordingReceivedEventRepository) ExistsByJTI(ctx context.Context, tena
 	return r.delegate.ExistsByJTI(ctx, tenantID, streamID, setJTI)
 }
 
-func (r *recordingReceivedEventRepository) Save(ctx context.Context, event *ssdomain.ReceivedSecurityEvent) error {
+func (r *recordingReceivedEventRepository) Record(ctx context.Context, event *ssdomain.ReceivedSecurityEvent) (bool, error) {
 	r.Saved = append(r.Saved, *event)
-	return r.delegate.Save(ctx, event)
+	return r.delegate.Record(ctx, event)
 }
 
 func newSharedSignalsHandler(t *testing.T) *echo.Echo {
@@ -54,12 +56,12 @@ func newSharedSignalsHandlerWithReceivedEvents(t *testing.T) (*echo.Echo, *recor
 	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
 	userRepo := idm.UserRepo
 	now := time.Now().UTC()
-	_ = userRepo.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	// 管理者でない主体でも同じ経路を通せるようにしておく (REQ-SHAREDSIGNALS-011)。
-	_ = userRepo.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: rows.ID("alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})

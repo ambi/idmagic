@@ -47,6 +47,35 @@ func (q *Queries) CountSamlServiceProvidersByIDPProfile(ctx context.Context, arg
 	return count, err
 }
 
+const createSamlIDPProfile = `-- name: CreateSamlIDPProfile :exec
+INSERT INTO saml_identity_provider_profiles
+    (tenant_id, profile_id, name, mode, is_default, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateSamlIDPProfileParams struct {
+	TenantID  string
+	ProfileID string
+	Name      string
+	Mode      string
+	IsDefault bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) CreateSamlIDPProfile(ctx context.Context, arg CreateSamlIDPProfileParams) error {
+	_, err := q.db.Exec(ctx, createSamlIDPProfile,
+		arg.TenantID,
+		arg.ProfileID,
+		arg.Name,
+		arg.Mode,
+		arg.IsDefault,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const deleteSamlIDPProfile = `-- name: DeleteSamlIDPProfile :exec
 DELETE FROM saml_identity_provider_profiles
 WHERE tenant_id = $1 AND profile_id = $2
@@ -88,26 +117,6 @@ func (q *Queries) EnsureDefaultSamlIDPProfile(ctx context.Context, arg EnsureDef
 		&i.UpdatedAt,
 	)
 	return &i, err
-}
-
-const ensureSamlIDPProfileRow = `-- name: EnsureSamlIDPProfileRow :exec
-INSERT INTO saml_identity_provider_profiles
-    (tenant_id, profile_id, name, mode, is_default, created_at)
-VALUES ($1, $2, '', 'shared', $2::text = 'default', $3)
-ON CONFLICT (tenant_id, profile_id) DO NOTHING
-`
-
-type EnsureSamlIDPProfileRowParams struct {
-	TenantID  string
-	ProfileID string
-	CreatedAt time.Time
-}
-
-// 行がなければ後続の行ロックは何も固定しないので、先に行を作り、同時の作成の確定を待つ。
-// 値は同じトランザクションの保存が置き換える。
-func (q *Queries) EnsureSamlIDPProfileRow(ctx context.Context, arg EnsureSamlIDPProfileRowParams) error {
-	_, err := q.db.Exec(ctx, ensureSamlIDPProfileRow, arg.TenantID, arg.ProfileID, arg.CreatedAt)
-	return err
 }
 
 const getSamlIDPProfile = `-- name: GetSamlIDPProfile :one
@@ -198,35 +207,26 @@ func (q *Queries) ListSamlIDPProfilesByTenant(ctx context.Context, tenantID stri
 	return items, nil
 }
 
-const upsertSamlIDPProfile = `-- name: UpsertSamlIDPProfile :exec
-INSERT INTO saml_identity_provider_profiles
-    (tenant_id, profile_id, name, mode, is_default, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (tenant_id, profile_id) DO UPDATE SET
-    name = EXCLUDED.name,
-    mode = EXCLUDED.mode,
-    updated_at = EXCLUDED.updated_at
+const updateSamlIDPProfile = `-- name: UpdateSamlIDPProfile :exec
+UPDATE saml_identity_provider_profiles SET name = $1, mode = $2, updated_at = $3
+WHERE tenant_id = $4 AND profile_id = $5
 `
 
-type UpsertSamlIDPProfileParams struct {
-	TenantID  string
-	ProfileID string
+type UpdateSamlIDPProfileParams struct {
 	Name      string
 	Mode      string
-	IsDefault bool
-	CreatedAt time.Time
 	UpdatedAt time.Time
+	TenantID  string
+	ProfileID string
 }
 
-func (q *Queries) UpsertSamlIDPProfile(ctx context.Context, arg UpsertSamlIDPProfileParams) error {
-	_, err := q.db.Exec(ctx, upsertSamlIDPProfile,
-		arg.TenantID,
-		arg.ProfileID,
+func (q *Queries) UpdateSamlIDPProfile(ctx context.Context, arg UpdateSamlIDPProfileParams) error {
+	_, err := q.db.Exec(ctx, updateSamlIDPProfile,
 		arg.Name,
 		arg.Mode,
-		arg.IsDefault,
-		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.TenantID,
+		arg.ProfileID,
 	)
 	return err
 }

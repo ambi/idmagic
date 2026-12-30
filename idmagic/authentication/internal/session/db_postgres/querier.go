@@ -11,6 +11,7 @@ import (
 type Querier interface {
 	// active_sessions の再集計。authentication_sessions_active_tenant_idx を使う。
 	CountActiveAuthenticationSessions(ctx context.Context, arg CountActiveAuthenticationSessionsParams) (int64, error)
+	CreateAuthenticationSession(ctx context.Context, arg CreateAuthenticationSessionParams) error
 	// anonymize cascade から呼ばれる物理削除 (tombstone ではなく erasure)。
 	DeleteAllAuthenticationSessionsForUser(ctx context.Context, arg DeleteAllAuthenticationSessionsForUserParams) error
 	// housekeeping cleanup。primary key を選んで小 batch で削除する。
@@ -23,6 +24,7 @@ type Querier interface {
 	// 認証解決用の fail-closed lookup。tenant_id / revoked_at / expires_at を DB 層で検証し、
 	// 別 tenant または失効・期限切れの行を返さない。
 	FindActiveAuthenticationSession(ctx context.Context, arg FindActiveAuthenticationSessionParams) (*FindActiveAuthenticationSessionRow, error)
+	FindActiveAuthenticationSessionForUpdate(ctx context.Context, arg FindActiveAuthenticationSessionForUpdateParams) (*FindActiveAuthenticationSessionForUpdateRow, error)
 	// revoked/expired を含む所有者確認用 lookup。self-service revoke の idempotency 判定に使う。
 	FindOwnedAuthenticationSession(ctx context.Context, arg FindOwnedAuthenticationSessionParams) (*FindOwnedAuthenticationSessionRow, error)
 	// TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
@@ -38,8 +40,9 @@ type Querier interface {
 	RevokeAuthenticationSession(ctx context.Context, arg RevokeAuthenticationSessionParams) (int64, error)
 	// LoginSessionTouchInterval 未満の再 touch は更新しない粗粒度な条件更新。
 	TouchAuthenticationSession(ctx context.Context, arg TouchAuthenticationSessionParams) error
-	// サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。
-	UpsertAuthenticationSession(ctx context.Context, arg UpsertAuthenticationSessionParams) error
+	// サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。失効は
+	// RevokeAuthenticationSession だけが書く。
+	UpdateAuthenticationSession(ctx context.Context, arg UpdateAuthenticationSessionParams) error
 	UpsertThrottleCounter(ctx context.Context, arg UpsertThrottleCounterParams) error
 }
 

@@ -50,16 +50,6 @@ func brandingFromRow(row *TenantBranding, err error) (*tenancydomain.TenantBrand
 	return branding, branding.Validate()
 }
 
-func (r *TenantBrandingRepository) Save(ctx context.Context, branding *tenancydomain.TenantBranding) error {
-	if err := branding.Validate(); err != nil {
-		return err
-	}
-	_, err := r.Update(ctx, branding.TenantID, func(_ *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
-		return branding, nil
-	})
-	return err
-}
-
 func (r *TenantBrandingRepository) Update(ctx context.Context, tenantID string, change tenantports.BrandingChange) (*tenancydomain.TenantBranding, error) {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -131,8 +121,8 @@ func textOrNil(s string) pgtype.Text {
 // application_icons と同型だが専用テーブルに分離する。
 type TenantBrandingAssetStore struct{ Pool sharedpg.DB }
 
-func (s *TenantBrandingAssetStore) Save(ctx context.Context, asset *tenancydomain.TenantBrandingAsset) error {
-	return New(s.Pool).UpsertTenantBrandingAsset(ctx, UpsertTenantBrandingAssetParams{
+func (s *TenantBrandingAssetStore) Create(ctx context.Context, asset *tenancydomain.TenantBrandingAsset) error {
+	return New(s.Pool).CreateTenantBrandingAsset(ctx, CreateTenantBrandingAssetParams{
 		TenantID: asset.TenantID, Kind: string(asset.Kind), ID: asset.ID,
 		ContentType: asset.ContentType, SizeBytes: int32(asset.SizeBytes), //nolint:gosec // G115: asset size is bounded by upload limits, well under int32 max
 		Data: asset.Data, CreatedAt: asset.CreatedAt, UpdatedAt: asset.UpdatedAt,

@@ -1,11 +1,6 @@
--- name: UpsertTenantBrandingAsset :exec
+-- name: CreateTenantBrandingAsset :exec
 INSERT INTO tenant_branding_assets (tenant_id, kind, id, content_type, size_bytes, data, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (id) DO UPDATE SET
-    content_type = EXCLUDED.content_type,
-    size_bytes = EXCLUDED.size_bytes,
-    data = EXCLUDED.data,
-    updated_at = EXCLUDED.updated_at;
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: GetTenantBrandingAsset :one
 SELECT tenant_id, kind, id, content_type, size_bytes, data, created_at, updated_at

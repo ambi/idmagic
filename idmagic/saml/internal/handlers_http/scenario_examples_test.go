@@ -338,7 +338,7 @@ func TestSamlProfileEndpointsRefuseAnUnknownOrForeignProfileID(t *testing.T) {
 	e, _ := newProfileBoundServerWithRepository(t)
 
 	const foreignProfileID = "foreign-profile"
-	if err := samlStores(t).ProfileRepo.SaveIDPProfile(context.Background(), &samldomain.SamlIdentityProviderProfile{
+	if err := samlStores(t).ProfileRepo.CreateIDPProfile(context.Background(), &samldomain.SamlIdentityProviderProfile{
 		TenantID: rows.ID("another-tenant"), ProfileID: foreignProfileID,
 		Name: "Foreign", Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
 	}); err != nil {

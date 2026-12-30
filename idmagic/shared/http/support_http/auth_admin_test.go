@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -54,7 +56,7 @@ func seedAdminUser(t *testing.T, users userports.UserRepository, sub string, act
 		Roles: roles, Lifecycle: userdomain.UserLifecycle{Status: status, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := users.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), users, user); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -79,7 +81,7 @@ func groupRepoWithAdminGroup(t *testing.T, sub string) groupports.GroupRepositor
 		ID: rows.ID("group-admins"), TenantID: tenancydomain.DefaultTenantID, Name: "Admins",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := repo.Save(context.Background(), group); err != nil {
+	if err := repo.Create(context.Background(), group); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.AddMember(context.Background(), &groupdomain.GroupMember{

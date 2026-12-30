@@ -63,13 +63,15 @@ WHERE agents.tenant_id=$1 AND id IN (
   SELECT agent_id FROM agent_credential_bindings WHERE tenant_id=$1 AND client_id=$2
 ) LIMIT 1;
 
--- name: SaveAgent :exec
+-- name: CreateAgent :exec
 INSERT INTO agents (id,tenant_id,name,description,kind,owner_user_id,status,
  created_at,updated_at,disabled_at,killed_at,name_key,owner_group_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,name_key=EXCLUDED.name_key,description=EXCLUDED.description,
- kind=EXCLUDED.kind,owner_user_id=EXCLUDED.owner_user_id,owner_group_id=EXCLUDED.owner_group_id,status=EXCLUDED.status,
- updated_at=EXCLUDED.updated_at,disabled_at=EXCLUDED.disabled_at,killed_at=EXCLUDED.killed_at;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13);
+
+-- name: UpdateAgent :exec
+UPDATE agents SET name = @name,name_key = @name_key,description = @description,kind = @kind,owner_user_id = @owner_user_id,
+ owner_group_id = @owner_group_id,status = @status,updated_at = @updated_at,disabled_at = @disabled_at,killed_at = @killed_at
+WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: DeleteAgent :exec
 DELETE FROM agents WHERE tenant_id=$1 AND id=$2;

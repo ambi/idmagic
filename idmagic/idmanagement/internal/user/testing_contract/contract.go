@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -80,7 +82,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		stored := user(t, f.TenantA, "alice", f.Now)
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		bySub, err := f.Users.FindBySub(ctx, stored.ID)
@@ -91,7 +93,22 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 			t.Fatalf("round trip lost fields: %+v", bySub)
 		}
 		testing_invariants.RequireRejected(t, *stored,
-			func(u *userdomain.User) error { return f.Users.Save(ctx, u) },
+			func(u *userdomain.User) error {
+				_, err := f.Users.Update(ctx, stored.ID, func(current *userdomain.User) (bool, error) {
+					*current = *u
+					return true, nil
+				})
+				return err
+			},
+			func() (*userdomain.User, error) { return f.Users.FindBySub(ctx, stored.ID) })
+		testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+			_, err := f.Users.Update(ctx, stored.ID, func(*userdomain.User) (bool, error) { during(); return true, nil })
+			return err
+		})
+		other := *stored
+		other.Lifecycle.Status, other.PasswordHash = idmdomain.UserStatusDisabled, "other-hash"
+		testing_invariants.RequireCreateKeepsExisting(t, &other,
+			func(u *userdomain.User) error { return f.Users.Create(ctx, u) },
 			func() (*userdomain.User, error) { return f.Users.FindBySub(ctx, stored.ID) })
 		byUsername, err := f.Users.FindByUsername(ctx, f.TenantA, "alice")
 		if err != nil || byUsername == nil || byUsername.ID != stored.ID {
@@ -116,7 +133,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 			user(t, f.TenantA, "bob", f.Now),
 			user(t, f.TenantB, "other", f.Now),
 		} {
-			if err := f.Users.Save(ctx, candidate); err != nil {
+			if err := f.Users.Create(ctx, candidate); err != nil {
 				t.Fatalf("Save(%s): %v", candidate.PreferredUsername, err)
 			}
 		}
@@ -130,7 +147,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		}
 		deleted := user(t, f.TenantA, "deleted", f.Now)
 		deleted.Lifecycle.Status = idmdomain.UserStatusDeleted
-		if err := f.Users.Save(ctx, deleted); err != nil {
+		if err := f.Users.Create(ctx, deleted); err != nil {
 			t.Fatalf("Save deleted user: %v", err)
 		}
 		if got, err := f.Users.FindBySub(ctx, deleted.ID); err != nil || got != nil {
@@ -154,7 +171,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 			t.Helper()
 			stored := user(t, tenantID, username, f.Now)
 			stored.Lifecycle = lifecycle
-			if err := f.Users.Save(ctx, stored); err != nil {
+			if err := f.Users.Create(ctx, stored); err != nil {
 				t.Fatalf("Save(%s): %v", username, err)
 			}
 			return stored
@@ -210,12 +227,12 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		} {
 			stored := user(t, f.TenantA, username, f.Now)
 			stored.Lifecycle = lifecycle
-			if err := f.Users.Save(ctx, stored); err != nil {
+			if err := f.Users.Create(ctx, stored); err != nil {
 				t.Fatalf("Save(%s): %v", username, err)
 			}
 		}
 		other := user(t, f.TenantB, "other", f.Now)
-		if err := f.Users.Save(ctx, other); err != nil {
+		if err := f.Users.Create(ctx, other); err != nil {
 			t.Fatalf("Save(other): %v", err)
 		}
 
@@ -231,10 +248,10 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 	t.Run("same tenant rejects duplicate username", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := context.Background()
-		if err := f.Users.Save(ctx, user(t, f.TenantA, "duplicate", f.Now)); err != nil {
+		if err := f.Users.Create(ctx, user(t, f.TenantA, "duplicate", f.Now)); err != nil {
 			t.Fatalf("first Save: %v", err)
 		}
-		if err := f.Users.Save(ctx, user(t, f.TenantA, "duplicate", f.Now)); err == nil {
+		if err := f.Users.Create(ctx, user(t, f.TenantA, "duplicate", f.Now)); err == nil {
 			t.Fatal("second Save accepted a duplicate preferred_username")
 		}
 	})
@@ -247,7 +264,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		stored := user(t, f.TenantA, "Straße", f.Now)
 		mixedEmail := "Straße@Example.com"
 		stored.Email = &mixedEmail
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("first Save: %v", err)
 		}
 		if got, err := f.Users.FindByUsername(ctx, f.TenantA, " STRASSE "); err != nil || got == nil || got.ID != stored.ID || got.PreferredUsername != "Straße" {
@@ -259,12 +276,12 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		if got, err := f.Users.FindByEmail(ctx, f.TenantA, "  "); err != nil || got != nil {
 			t.Fatalf("FindByEmail(blank) = (%+v, %v), want (nil, nil)", got, err)
 		}
-		if err := f.Users.Save(ctx, user(t, f.TenantA, "strasse", f.Now)); err == nil {
+		if err := f.Users.Create(ctx, user(t, f.TenantA, "strasse", f.Now)); err == nil {
 			t.Fatal("Save accepted a username that differs only by case folding")
 		}
 		renamed := *stored
 		renamed.PreferredUsername = "STRASSE"
-		if err := f.Users.Save(ctx, &renamed); err != nil {
+		if err := testing_put.User(ctx, f.Users, &renamed); err != nil {
 			t.Fatalf("Save of the same user under a new spelling: %v", err)
 		}
 		if got, err := f.Users.FindByUsername(ctx, f.TenantA, "straße"); err != nil || got == nil || got.PreferredUsername != "STRASSE" {
@@ -272,23 +289,45 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		}
 	})
 
-	// ユーザー名の一意性は削除済みの User を数えない。Tombstone を保存し直しても、
+	// ユーザー名の一意性は削除済みの User を数えない。Tombstone の完全削除を進めても、
 	// 同じユーザー名を再利用している有効な User を押しのけない。
-	t.Run("deleted user saves again while an active user reuses its username", func(t *testing.T) {
+	t.Run("purge advances once while an active user reuses the username", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := context.Background()
 		tombstone := user(t, f.TenantA, "reused", f.Now)
 		tombstone.Lifecycle.Status = idmdomain.UserStatusDeleted
-		if err := f.Users.Save(ctx, tombstone); err != nil {
-			t.Fatalf("Save tombstone: %v", err)
+		tombstone.Lifecycle.PendingPurge = &userdomain.PendingPurge{Step: userdomain.PurgeStepReleaseUsage, ActorUserID: f.ActorUserID, Reason: "offboarding"}
+		if err := f.Users.Create(ctx, tombstone); err != nil {
+			t.Fatalf("Create tombstone: %v", err)
 		}
 		reuser := user(t, f.TenantA, "reused", f.Now)
-		if err := f.Users.Save(ctx, reuser); err != nil {
+		if err := f.Users.Create(ctx, reuser); err != nil {
 			t.Fatalf("Save active user reusing the username: %v", err)
 		}
-		tombstone.UpdatedAt = f.Now.Add(time.Minute)
-		if err := f.Users.Save(ctx, tombstone); err != nil {
-			t.Fatalf("Save tombstone again: %v", err)
+		// 同じ手順を進められるのは一度だけで、操作者と理由を残したまま次の手順へ移り、終えると消える。
+		for _, step := range []struct {
+			from, to userdomain.PurgeStep
+			want     bool
+		}{
+			{userdomain.PurgeStepAnnounce, "", false},
+			{userdomain.PurgeStepReleaseUsage, userdomain.PurgeStepAnnounce, true},
+			{userdomain.PurgeStepReleaseUsage, userdomain.PurgeStepAnnounce, false},
+			{userdomain.PurgeStepAnnounce, "", true},
+			{userdomain.PurgeStepAnnounce, "", false},
+		} {
+			if advanced, err := f.Users.AdvancePurge(ctx, tombstone.ID, step.from, step.to); err != nil || advanced != step.want {
+				t.Fatalf("AdvancePurge(%q, %q) = (%v, %v), want %v", step.from, step.to, advanced, err, step.want)
+			}
+			got, err := f.Users.FindBySubIncludingDeleted(ctx, tombstone.ID)
+			if err != nil || got == nil || !got.IsDeleted() {
+				t.Fatalf("tombstone = (%+v, %v)", got, err)
+			}
+			if pending := got.Lifecycle.PendingPurge; pending != nil && (pending.ActorUserID != f.ActorUserID || pending.Reason != "offboarding") {
+				t.Fatalf("pending = %+v, want the first request kept", pending)
+			}
+			if step.want && step.to == "" && got.Lifecycle.PendingPurge != nil {
+				t.Fatalf("pending = %+v after the last step, want none", got.Lifecycle.PendingPurge)
+			}
 		}
 		if got, err := f.Users.FindByUsername(ctx, f.TenantA, "reused"); err != nil || got == nil || got.ID != reuser.ID {
 			t.Fatalf("FindByUsername = (%+v, %v), want the active user %s", got, err, reuser.ID)
@@ -301,7 +340,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		stored := aliasProbeUser(t, f.TenantA, f.Now)
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		mutateUser(stored)
@@ -340,7 +379,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		stored := user(t, f.TenantA, "resaved", f.Now)
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("first Save: %v", err)
 		}
 		later := f.Now.Add(time.Hour)
@@ -348,7 +387,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		resaved.TenantID = f.TenantB
 		resaved.CreatedAt = later
 		resaved.UpdatedAt = later
-		if err := f.Users.Save(ctx, &resaved); err != nil {
+		if err := testing_put.User(ctx, f.Users, &resaved); err != nil {
 			t.Fatalf("second Save: %v", err)
 		}
 		got, err := f.Users.FindBySub(ctx, stored.ID)
@@ -367,7 +406,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		ctx := context.Background()
 		unset := user(t, f.TenantA, "unset", f.Now)
 		unset.Lifecycle.Status = ""
-		if err := f.Users.Save(ctx, unset); err != nil {
+		if err := f.Users.Create(ctx, unset); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		active := idmdomain.UserStatusActive
@@ -388,7 +427,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		ctx := context.Background()
 		precise := f.Now.Add(789 * time.Nanosecond)
 		stored := user(t, f.TenantA, "precise", precise)
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		got, err := f.Users.FindBySub(ctx, stored.ID)
@@ -406,12 +445,12 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		stored := user(t, f.TenantA, "racer", f.Now)
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		disabled := *stored
 		disabled.Lifecycle.Status = idmdomain.UserStatusDisabled
-		if err := f.Users.Save(ctx, &disabled); err != nil {
+		if err := testing_put.User(ctx, f.Users, &disabled); err != nil {
 			t.Fatalf("Save disabled: %v", err)
 		}
 		loginAt := f.Now.Add(time.Minute)
@@ -435,7 +474,7 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		stored := user(t, f.TenantA, "unchanged", f.Now)
-		if err := f.Users.Save(ctx, stored); err != nil {
+		if err := f.Users.Create(ctx, stored); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		if _, err := f.Users.Update(ctx, stored.ID, func(u *userdomain.User) (bool, error) {
@@ -526,11 +565,10 @@ func envelope(t *testing.T, subject, email string, now time.Time) actiontoken.En
 }
 
 func emailCommit(source *userdomain.User, digest actiontoken.Digest, email string, now time.Time) userports.EmailChangeCommit {
-	updated := *source
-	updated.Email = new(email)
-	updated.EmailVerified = true
-	updated.UpdatedAt = now.Add(time.Minute)
-	return userports.EmailChangeCommit{Digest: digest, Now: now.Add(time.Minute), User: &updated}
+	return userports.EmailChangeCommit{Digest: digest, Now: now.Add(time.Minute), UserID: source.ID, Change: func(current *userdomain.User) (bool, error) {
+		current.Email, current.EmailVerified, current.UpdatedAt = new(email), true, now.Add(time.Minute)
+		return true, nil
+	}}
 }
 
 func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
@@ -541,15 +579,15 @@ func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
 		ctx := context.Background()
 		foreign := envelope(t, f.EmailUser.ID, "foreign@example.com", f.Now)
 		foreign.Purpose = actiontoken.PurposePasswordReset
-		if err := f.EmailTokens.Save(ctx, foreign); !errors.Is(err, actiontoken.ErrPurposeMismatch) {
+		if err := f.EmailTokens.Create(ctx, foreign); !errors.Is(err, actiontoken.ErrPurposeMismatch) {
 			t.Fatalf("foreign purpose error = %v, want ErrPurposeMismatch", err)
 		}
 		first := envelope(t, f.EmailUser.ID, "first@example.com", f.Now)
 		second := envelope(t, f.EmailUser.ID, "second@example.com", f.Now.Add(time.Minute))
-		if err := f.EmailTokens.Save(ctx, first); err != nil {
+		if err := f.EmailTokens.Create(ctx, first); err != nil {
 			t.Fatalf("Save first: %v", err)
 		}
-		if err := f.EmailTokens.Save(ctx, second); err != nil {
+		if err := f.EmailTokens.Create(ctx, second); err != nil {
 			t.Fatalf("Save second: %v", err)
 		}
 		if found, err := f.EmailTokens.Find(ctx, first.Digest); err != nil || found != nil {
@@ -564,7 +602,7 @@ func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		issued := envelope(t, f.EmailUser.ID, "new@example.com", f.Now)
-		if err := f.EmailTokens.Save(ctx, issued); err != nil {
+		if err := f.EmailTokens.Create(ctx, issued); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		for range 2 {
@@ -576,7 +614,8 @@ func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
 		results := make(chan error, 2)
 		for range 2 {
 			wg.Go(func() {
-				results <- f.EmailTokens.ConsumeAndApply(ctx, emailCommit(f.EmailUser, issued.Digest, "new@example.com", f.Now))
+				_, err := f.EmailTokens.ConsumeAndApply(ctx, emailCommit(f.EmailUser, issued.Digest, "new@example.com", f.Now))
+				results <- err
 			})
 		}
 		wg.Wait()
@@ -606,7 +645,7 @@ func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		issued := envelope(t, f.EmailUser.ID, "new@example.com", f.Now)
-		if err := f.EmailTokens.Save(ctx, issued); err != nil {
+		if err := f.EmailTokens.Create(ctx, issued); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		issued.Payload[userports.PayloadKeyNewEmail] = "saved-side@example.com"
@@ -625,7 +664,7 @@ func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
 		f := newFixture(t)
 		ctx := context.Background()
 		issued := envelope(t, f.EmailUser.ID, "new@example.com", f.Now.Add(789*time.Nanosecond))
-		if err := f.EmailTokens.Save(ctx, issued); err != nil {
+		if err := f.EmailTokens.Create(ctx, issued); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		found, err := f.EmailTokens.Find(ctx, issued.Digest)
@@ -639,7 +678,7 @@ func runEmailChangeTokens(t *testing.T, newFixture NewFixture) {
 
 	t.Run("unknown digest is already consumed", func(t *testing.T) {
 		f := newFixture(t)
-		err := f.EmailTokens.ConsumeAndApply(context.Background(), emailCommit(
+		_, err := f.EmailTokens.ConsumeAndApply(context.Background(), emailCommit(
 			f.EmailUser, actiontoken.Digest(newID(t)), "new@example.com", f.Now,
 		))
 		if !errors.Is(err, actiontoken.ErrAlreadyConsumed) {
@@ -665,7 +704,7 @@ func runTenantAttributeSchema(t *testing.T, newFixture NewFixture) {
 		CreatedAt: f.Now,
 		UpdatedAt: f.Now,
 	}
-	if err := f.Schemas.Save(ctx, want); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, f.Schemas, want); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Schemas.FindByTenant(ctx, f.TenantA)
@@ -673,7 +712,9 @@ func runTenantAttributeSchema(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("FindByTenant = (%+v, %v), want round trip", got, err)
 	}
 	testing_invariants.RequireRejected(t, *want,
-		func(s *userdomain.TenantUserAttributeSchema) error { return f.Schemas.Save(ctx, s) },
+		func(s *userdomain.TenantUserAttributeSchema) error {
+			return testing_put.UserAttributeSchema(ctx, f.Schemas, s)
+		},
 		func() (*userdomain.TenantUserAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
 	testing_invariants.RequireRejected(t, *want,
 		func(s *userdomain.TenantUserAttributeSchema) error {
@@ -683,6 +724,13 @@ func runTenantAttributeSchema(t *testing.T, newFixture NewFixture) {
 			return err
 		},
 		func() (*userdomain.TenantUserAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Schemas.Update(ctx, f.TenantA, func(current *userdomain.TenantUserAttributeSchema) (*userdomain.TenantUserAttributeSchema, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	got.Attributes[0].Key = "mutated"
 	again, err := f.Schemas.FindByTenant(ctx, f.TenantA)
 	if err != nil || again == nil || again.Attributes[0].Key != "region" {
@@ -704,7 +752,7 @@ func runImportRow(t *testing.T, newFixture NewFixture) {
 		After: imported, Changed: []string{"password", "email"}, ActorUserID: f.ActorUserID,
 		AuditEventType: "user.imported", PasswordHistoryHash: "history-hash", Now: f.Now,
 	}
-	if err := f.ImportRows.CommitUserImportRow(context.Background(), mutation); err != nil {
+	if _, err := f.ImportRows.CommitUserImportRow(context.Background(), mutation); err != nil {
 		t.Fatalf("CommitUserImportRow: %v", err)
 	}
 	f.AssertImported(t, mutation)

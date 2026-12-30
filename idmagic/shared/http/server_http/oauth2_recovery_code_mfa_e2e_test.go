@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -47,7 +49,7 @@ func mfaEveryTimePolicy(t *testing.T) policyports.DefaultSignInPolicyRepository 
 	t.Helper()
 	repo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	allow := false
-	if err := repo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), repo, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "mfa-every-time", Name: "MFA every time", Enabled: true,
@@ -85,7 +87,7 @@ func newRecoveryCodeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore,
 	// 「登録を促す」側へ抜けてしまい、復旧コードの充足を観測できない。
 	factors := pgAuthn(t).MfaFactorRepo
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factors.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+	if err := factors.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

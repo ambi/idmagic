@@ -82,7 +82,7 @@ func TestGroupRepositoryRoundTripsEmailAndAttributes(t *testing.T) {
 		},
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := repo.Save(ctx, group); err != nil {
+	if err := repo.Create(ctx, group); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -110,7 +110,7 @@ func TestGroupRepositoryListPage(t *testing.T) {
 			ID: newUUID(t), TenantID: tenant.ID, Name: name, Roles: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		}
-		if err := repo.Save(ctx, g); err != nil {
+		if err := repo.Create(ctx, g); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}
 	}

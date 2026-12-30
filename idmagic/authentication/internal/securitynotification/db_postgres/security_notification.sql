@@ -1,7 +1,7 @@
 -- name: FindNotificationPreference :one
 SELECT * FROM notification_preferences WHERE user_id = $1;
 
--- name: UpsertNotificationPreference :exec
+-- name: ReplaceNotificationPreference :exec
 INSERT INTO notification_preferences (user_id, disabled_categories, updated_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (user_id) DO UPDATE

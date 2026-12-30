@@ -120,7 +120,7 @@ func (m *SessionManager) create(
 	if err := sess.Validate(); err != nil {
 		return nil, err
 	}
-	if err := m.Store.Save(ctx, sess); err != nil {
+	if err := m.Store.Create(ctx, sess); err != nil {
 		return nil, err
 	}
 	return withSessionRisk(&authdomain.AuthenticationContext{
@@ -145,81 +145,59 @@ func withSessionRisk(authn *authdomain.AuthenticationContext, sess *sessiondomai
 	return authn
 }
 
+// change は、sessionID の有効なセッションを固定して読み直し、apply を最新の値に当てて保存する。
+// セッションがないか、apply が false を返して作用させなければ nil を返す。
+func (m *SessionManager) change(
+	ctx context.Context,
+	sessionID string,
+	now time.Time,
+	apply func(*sessiondomain.LoginSession) bool,
+) (*authdomain.AuthenticationContext, error) {
+	applied := false
+	sess, err := m.Store.Update(ctx, sessionID, now, func(sess *sessiondomain.LoginSession) (bool, error) {
+		applied = apply(sess)
+		return applied, nil
+	})
+	if err != nil || sess == nil || !applied {
+		return nil, err
+	}
+	return authenticationContextFromSession(sess), nil
+}
+
+// CompleteFactor は、認証要素を足して待ちを終える。必須のパスワードの変更の待ちは要素では終わらないので、
+// 作用させず nil を返す (REQ-AUTHENTICATION-051)。
 func (m *SessionManager) CompleteFactor(
 	ctx context.Context,
 	sessionID string,
 	additionalAMR []string,
 ) (*authdomain.AuthenticationContext, error) {
-	sess, err := m.Store.Find(ctx, sessionID, m.now())
-	if err != nil || sess == nil {
-		return nil, err
-	}
-	if sess.TenantID != tenantports.TenantID(ctx) {
-		return nil, nil //nolint:nilnil // A session from another tenant is intentionally treated as absent.
-	}
-	merged := slices.Clone(sess.AMR)
-	for _, method := range additionalAMR {
-		if !slices.Contains(merged, method) {
-			merged = append(merged, method)
+	return m.change(ctx, sessionID, m.now(), func(sess *sessiondomain.LoginSession) bool {
+		if sess.AuthenticationPending && sess.PendingPurpose == sessiondomain.LoginPendingPasswordChange {
+			return false
 		}
-	}
-	// 読み込んだ session ではなく候補を組み立てて検証する。store が保持している値そのものを
-	// 返す adapter があるので、先に書き換えてから検証すると、拒否したはずの値が保存済みの
-	// session へ残る。候補を検証してから Save へ渡せば、拒否が何も動かさないことが adapter の
-	// 作りに依存しなくなる。
-	candidate := *sess
-	candidate.AMR = merged
-	candidate.ACR = authdomain.DeriveACR(merged)
-	candidate.AuthenticationPending = false
-	candidate.PendingPurpose = sessiondomain.LoginPendingNone
-	candidate.EnrollmentDeadline = nil
-	candidate.EnrollmentBypassID = ""
-	// 作成時と同じく、併合した amr が語彙の内側であることを保存の前に確かめる
-	// (RFC8176-AMR-VOCABULARY)。認証要素を足すときに配線し忘れる余地を残さないため、
-	// amr を書く 2 か所の両方に置く。
-	if err := candidate.Validate(); err != nil {
-		return nil, err
-	}
-	if err := m.Store.Save(ctx, &candidate); err != nil {
-		return nil, err
-	}
-	return withSessionRisk(&authdomain.AuthenticationContext{
-		UserID:                candidate.UserID,
-		AuthTime:              candidate.AuthTime,
-		AMR:                   slices.Clone(candidate.AMR),
-		ACR:                   candidate.ACR,
-		SessionID:             candidate.ID,
-		AuthenticationPending: candidate.AuthenticationPending,
-		PendingPurpose:        candidate.PendingPurpose,
-		StepUpAt:              candidate.StepUpAt,
-	}, &candidate), nil
+		for _, method := range additionalAMR {
+			if !slices.Contains(sess.AMR, method) {
+				sess.AMR = append(sess.AMR, method)
+			}
+		}
+		sess.ACR = authdomain.DeriveACR(sess.AMR)
+		sess.AuthenticationPending = false
+		sess.PendingPurpose = sessiondomain.LoginPendingNone
+		sess.EnrollmentDeadline = nil
+		sess.EnrollmentBypassID = ""
+		return true
+	})
 }
 
 func (m *SessionManager) RequireFactor(
 	ctx context.Context,
 	sessionID string,
 ) (*authdomain.AuthenticationContext, error) {
-	sess, err := m.Store.Find(ctx, sessionID, m.now())
-	if err != nil || sess == nil {
-		return nil, err
-	}
-	if sess.TenantID != tenantports.TenantID(ctx) {
-		return nil, nil //nolint:nilnil // A session from another tenant is intentionally treated as absent.
-	}
-	sess.AuthenticationPending = true
-	sess.PendingPurpose = sessiondomain.LoginPendingChallenge
-	if err := m.Store.Save(ctx, sess); err != nil {
-		return nil, err
-	}
-	return withSessionRisk(&authdomain.AuthenticationContext{
-		UserID:                sess.UserID,
-		AuthTime:              sess.AuthTime,
-		AMR:                   slices.Clone(sess.AMR),
-		ACR:                   sess.ACR,
-		SessionID:             sess.ID,
-		AuthenticationPending: sess.AuthenticationPending,
-		StepUpAt:              sess.StepUpAt,
-	}, sess), nil
+	return m.change(ctx, sessionID, m.now(), func(sess *sessiondomain.LoginSession) bool {
+		sess.AuthenticationPending = true
+		sess.PendingPurpose = sessiondomain.LoginPendingChallenge
+		return true
+	})
 }
 
 func (m *SessionManager) RequireEnrollment(
@@ -231,57 +209,36 @@ func (m *SessionManager) RequireEnrollment(
 	if deadline.IsZero() || bypassID == "" {
 		return nil, mfadomain.ErrInvalidMfaEnrollmentBypass
 	}
-	sess, err := m.Store.Find(ctx, sessionID, m.now())
-	if err != nil || sess == nil {
-		return nil, err
-	}
-	if sess.TenantID != tenantports.TenantID(ctx) {
-		return nil, nil //nolint:nilnil // A session from another tenant is intentionally treated as absent.
-	}
-	sess.AuthenticationPending = true
-	sess.PendingPurpose = sessiondomain.LoginPendingEnrollment
-	sess.EnrollmentDeadline = &deadline
-	sess.EnrollmentBypassID = bypassID
-	if err := m.Store.Save(ctx, sess); err != nil {
-		return nil, err
-	}
-	return authenticationContextFromSession(sess), nil
+	return m.change(ctx, sessionID, m.now(), func(sess *sessiondomain.LoginSession) bool {
+		sess.AuthenticationPending = true
+		sess.PendingPurpose = sessiondomain.LoginPendingEnrollment
+		sess.EnrollmentDeadline = &deadline
+		sess.EnrollmentBypassID = bypassID
+		return true
+	})
 }
 
 // RequirePasswordChange は session を必須のパスワードの変更の待ちにする (REQ-AUTHENTICATION-051)。
 // 待ちの間はどの入口も未認証として扱う。失効しているか別テナントの session では nil を返す。
 func (m *SessionManager) RequirePasswordChange(ctx context.Context, sessionID string) (*authdomain.AuthenticationContext, error) {
-	sess, err := m.Store.Find(ctx, sessionID, m.now())
-	if err != nil || sess == nil {
-		return nil, err
-	}
-	if sess.TenantID != tenantports.TenantID(ctx) {
-		return nil, nil //nolint:nilnil // A session from another tenant is intentionally treated as absent.
-	}
-	sess.AuthenticationPending = true
-	sess.PendingPurpose = sessiondomain.LoginPendingPasswordChange
-	if err := m.Store.Save(ctx, sess); err != nil {
-		return nil, err
-	}
-	return authenticationContextFromSession(sess), nil
+	return m.change(ctx, sessionID, m.now(), func(sess *sessiondomain.LoginSession) bool {
+		sess.AuthenticationPending = true
+		sess.PendingPurpose = sessiondomain.LoginPendingPasswordChange
+		return true
+	})
 }
 
 // CompletePasswordChange は、必須のパスワードの変更を待つ session を、認証の要素を変えずに完了させる。
 // ほかの待ちの session には作用させず nil を返す。
 func (m *SessionManager) CompletePasswordChange(ctx context.Context, sessionID string) (*authdomain.AuthenticationContext, error) {
-	sess, err := m.Store.Find(ctx, sessionID, m.now())
-	if err != nil || sess == nil {
-		return nil, err
-	}
-	if sess.TenantID != tenantports.TenantID(ctx) || sess.PendingPurpose != sessiondomain.LoginPendingPasswordChange {
-		return nil, nil //nolint:nilnil // Ineligible sessions are intentionally treated as absent.
-	}
-	sess.AuthenticationPending = false
-	sess.PendingPurpose = sessiondomain.LoginPendingNone
-	if err := m.Store.Save(ctx, sess); err != nil {
-		return nil, err
-	}
-	return authenticationContextFromSession(sess), nil
+	return m.change(ctx, sessionID, m.now(), func(sess *sessiondomain.LoginSession) bool {
+		if sess.PendingPurpose != sessiondomain.LoginPendingPasswordChange {
+			return false
+		}
+		sess.AuthenticationPending = false
+		sess.PendingPurpose = sessiondomain.LoginPendingNone
+		return true
+	})
 }
 
 func authenticationContextFromSession(sess *sessiondomain.LoginSession) *authdomain.AuthenticationContext {
@@ -303,26 +260,13 @@ func (m *SessionManager) RecordStepUp(
 	if now.IsZero() {
 		now = clock.Now()
 	}
-	sess, err := m.Store.Find(ctx, sessionID, now)
-	if err != nil || sess == nil {
-		return nil, err
-	}
-	if sess.TenantID != tenantports.TenantID(ctx) || sess.AuthenticationPending {
-		return nil, nil //nolint:nilnil // Ineligible sessions are intentionally treated as absent.
-	}
-	sess.StepUpAt = now.Unix()
-	if err := m.Store.Save(ctx, sess); err != nil {
-		return nil, err
-	}
-	return withSessionRisk(&authdomain.AuthenticationContext{
-		UserID:                sess.UserID,
-		AuthTime:              sess.AuthTime,
-		AMR:                   slices.Clone(sess.AMR),
-		ACR:                   sess.ACR,
-		SessionID:             sess.ID,
-		AuthenticationPending: sess.AuthenticationPending,
-		StepUpAt:              sess.StepUpAt,
-	}, sess), nil
+	return m.change(ctx, sessionID, now, func(sess *sessiondomain.LoginSession) bool {
+		if sess.AuthenticationPending {
+			return false
+		}
+		sess.StepUpAt = now.Unix()
+		return true
+	})
 }
 
 func (m *SessionManager) Resolve(ctx context.Context, headers authdomain.Headers) (*authdomain.AuthenticationContext, error) {

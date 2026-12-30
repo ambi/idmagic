@@ -33,7 +33,7 @@ func saveConsent(t *testing.T, repo *pgstore.ConsentRepository, sub, client stri
 	if state == oauthdomain.ConsentRevoked {
 		consent.RevokedAt = &now
 	}
-	if err := repo.Save(accountConsentCtx(), tenancydomain.DefaultTenantID, consent); err != nil {
+	if err := repo.Grant(accountConsentCtx(), tenancydomain.DefaultTenantID, consent); err != nil {
 		t.Fatal(err)
 	}
 }

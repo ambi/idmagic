@@ -45,8 +45,8 @@ func tokenFromRow(id, tenantID, userID, jti, clientID string, scopeValues []stri
 	return token, nil
 }
 
-func (r *Repository) Save(ctx context.Context, token *apitokendomain.ApiToken) error {
-	return New(r.Pool).SaveApiToken(ctx, SaveApiTokenParams{
+func (r *Repository) Create(ctx context.Context, token *apitokendomain.ApiToken) error {
+	return New(r.Pool).CreateApiToken(ctx, CreateApiTokenParams{
 		ID: token.ID, TenantID: token.TenantID,
 		UserID: token.UserID, Jti: token.JTI, ClientID: token.ClientID, Scopes: token.Scopes.Strings(),
 		Audience: token.Audience, DpopJkt: textOrNil(token.DPoPJKT), Description: textOrNil(token.Description),

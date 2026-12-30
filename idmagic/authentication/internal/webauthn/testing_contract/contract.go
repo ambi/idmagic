@@ -25,7 +25,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 	f := newFixture(t)
 	ctx, other := f.Context(context.Background()), f.Other(context.Background())
 	session := webauthnports.WebAuthnSession{Payload: json.RawMessage(`{"challenge":"challenge","user_id":"dXNlci0x"}`)}
-	if err := f.Store.Save(ctx, "key-1", session, f.Now.Add(time.Minute)); err != nil {
+	if err := f.Store.Replace(ctx, "key-1", session, f.Now.Add(time.Minute)); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got, err := f.Store.Take(ctx, "key-1", f.Now); err != nil || got == nil || !sameJSON(t, got.Payload, session.Payload) {
@@ -34,13 +34,13 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got, err := f.Store.Take(ctx, "key-1", f.Now); err != nil || got != nil {
 		t.Fatalf("second Take = (%+v, %v), want once-only", got, err)
 	}
-	if err := f.Store.Save(ctx, "key-expired", session, f.Now.Add(-time.Minute)); err != nil {
+	if err := f.Store.Replace(ctx, "key-expired", session, f.Now.Add(-time.Minute)); err != nil {
 		t.Fatalf("Save expired: %v", err)
 	}
 	if got, err := f.Store.Take(ctx, "key-expired", f.Now); err != nil || got != nil {
 		t.Fatalf("expired Take = (%+v, %v)", got, err)
 	}
-	if err := f.Store.Save(ctx, "key-isolated", session, f.Now.Add(time.Minute)); err != nil {
+	if err := f.Store.Replace(ctx, "key-isolated", session, f.Now.Add(time.Minute)); err != nil {
 		t.Fatalf("Save isolated: %v", err)
 	}
 	if got, err := f.Store.Take(other, "key-isolated", f.Now); err != nil || got != nil {

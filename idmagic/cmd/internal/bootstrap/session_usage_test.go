@@ -5,6 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -27,11 +31,11 @@ func TestRetentionSweepRecountsActiveSessionUsage(t *testing.T) {
 	tenants := map[string]*tenancydomain.Tenant{}
 	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
 		tenant := &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
-		if err := deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+		if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 		tenants[id] = tenant
-		if err := deps.IdManagement.UserRepo.Save(ctx, &userdomain.User{ID: rows.ID("user-" + id), TenantID: id, PreferredUsername: "user", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := testing_put.User(ctx, deps.IdManagement.UserRepo, &userdomain.User{ID: rows.ID("user-" + id), TenantID: id, PreferredUsername: "user", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		if err := deps.Tenancy.QuotaRepo.CheckAndIncrement(ctx, id, tenancydomain.ResourceGroups, 2); err != nil {
@@ -47,7 +51,7 @@ func TestRetentionSweepRecountsActiveSessionUsage(t *testing.T) {
 			ID: id, TenantID: tenantID, UserID: rows.ID("user-" + tenantID), AuthTime: now.Unix(), AMR: []string{"pwd"},
 			ACR: "urn:idmagic:acr:pwd", ExpiresAt: expiresAt, AuthenticationPending: pending,
 		}
-		if err := deps.Authentication.SessionStore.Save(tenantports.WithTenant(ctx, tenants[tenantID], "", ""), sess); err != nil {
+		if err := deps.Authentication.SessionStore.Create(tenantports.WithTenant(ctx, tenants[tenantID], "", ""), sess); err != nil {
 			t.Fatal(err)
 		}
 		return id

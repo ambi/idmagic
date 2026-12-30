@@ -114,7 +114,7 @@ func ProvisioningTaskHandler(deps JobHandlerDeps) jobsports.Handler {
 			return nil, execErr // non-terminal: Jobs will retry, task stays in_flight
 		}
 		task, err = deadLetter(ctx, deps, job.TenantID, params.TaskID, execErr.Error(), now())
-		if err != nil {
+		if err != nil || task == nil {
 			return nil, err
 		}
 		if err := settleFullResyncOfTask(ctx, deps, job.TenantID, params.TaskID, now()); err != nil {
@@ -131,7 +131,7 @@ func ProvisioningTaskHandler(deps JobHandlerDeps) jobsports.Handler {
 }
 
 // deadLetter settles the task as dead_letter and emits UserProvisioningFailed
-// once that status is saved.
+// once that status is saved. 別のジョブが先に終端へ進めていれば、何も発行せず nil を返す。
 func deadLetter(ctx context.Context, deps JobHandlerDeps, tenantID, taskID, reason string, now time.Time) (*provisioningdomain.ProvisioningTask, error) {
 	task, err := deps.TaskRepo.Find(ctx, tenantID, taskID)
 	if err != nil {
@@ -140,7 +140,8 @@ func deadLetter(ctx context.Context, deps JobHandlerDeps, tenantID, taskID, reas
 	if task == nil {
 		return nil, ErrTaskNotFound
 	}
-	if err := deps.TaskRepo.UpdateStatus(ctx, tenantID, taskID, provisioningdomain.TaskDeadLetter, &reason); err != nil {
+	settled, err := deps.TaskRepo.UpdateStatus(ctx, tenantID, taskID, provisioningdomain.TaskDeadLetter, &reason)
+	if err != nil || !settled {
 		return nil, err
 	}
 	emit(deps.Emit, &provisioningdomain.UserProvisioningFailed{
@@ -162,41 +163,42 @@ func resetConsecutiveFailures(ctx context.Context, deps JobHandlerDeps, tenantID
 	if conn.ConsecutiveFailureCount == 0 {
 		return nil
 	}
-	conn.ConsecutiveFailureCount = 0
-	return deps.ConnectionRepo.Update(ctx, conn, nil)
+	_, err = deps.ConnectionRepo.Update(ctx, tenantID, task.ConnectionID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+		current.ConsecutiveFailureCount = 0
+		return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
+	})
+	return err
 }
 
 // recordConsecutiveFailure counts a terminal failure against the connection and
 // quarantines it at the threshold. ConnectionQuarantined is emitted only on the
 // failure that moves the connection into quarantine, after that is saved.
 func recordConsecutiveFailure(ctx context.Context, deps JobHandlerDeps, tenantID, connectionID, reason string, now time.Time) error {
-	conn, err := deps.ConnectionRepo.Find(ctx, tenantID, connectionID)
-	if err != nil || conn == nil {
+	quarantined := false
+	conn, err := deps.ConnectionRepo.Update(ctx, tenantID, connectionID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+		current.ConsecutiveFailureCount++
+		if current.ConsecutiveFailureCount < current.QuarantineAfterConsecutiveFailure || current.Health == provisioningdomain.HealthQuarantined {
+			return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
+		}
+		quarantined = true
+		return nil, current.Quarantine(reason, now)
+	})
+	if err != nil || conn == nil || !quarantined {
 		return err
 	}
-	conn.ConsecutiveFailureCount++
-	if conn.ConsecutiveFailureCount >= conn.QuarantineAfterConsecutiveFailure && conn.Health != provisioningdomain.HealthQuarantined {
-		return quarantineConnection(ctx, deps.ConnectionRepo, deps.Emit, deps.Notifier, conn, reason, now)
-	}
-	return deps.ConnectionRepo.Update(ctx, conn, nil)
+	announceQuarantine(ctx, deps.Emit, deps.Notifier, conn, reason, now)
+	return nil
 }
 
-// quarantineConnection は接続を隔離して保存し、保存に成功した後で ConnectionQuarantined を発行して notification_email へ知らせる。
+// announceQuarantine は、隔離を保存した後で ConnectionQuarantined を発行して notification_email へ知らせる。
 // 連続失敗と誤削除ガードの両方の経路が使う。Notifier は fail-open なので、送信の失敗は隔離を取り消さない。
-func quarantineConnection(ctx context.Context, repo provisioningports.ProvisioningConnectionRepository, emitFn func(spec.DomainEvent), notifier notificationports.Notifier, conn *provisioningdomain.ProvisioningConnection, reason string, now time.Time) error {
-	if err := conn.Quarantine(reason, now); err != nil {
-		return err
-	}
-	if err := repo.Update(ctx, conn, nil); err != nil {
-		return err
-	}
+func announceQuarantine(ctx context.Context, emitFn func(spec.DomainEvent), notifier notificationports.Notifier, conn *provisioningdomain.ProvisioningConnection, reason string, now time.Time) {
 	emit(emitFn, &provisioningdomain.ConnectionQuarantined{
 		At: now, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID, Reason: reason, ConsecutiveFailures: conn.ConsecutiveFailureCount,
 	})
 	if notification, ok := quarantineNotification(conn); ok && notifier != nil {
 		notifier.Notify(ctx, notification)
 	}
-	return nil
 }
 
 // quarantinedAtLayout は本文に載せる隔離の時刻の書式。受信者のタイムゾーンを知らないので UTC に固定する。

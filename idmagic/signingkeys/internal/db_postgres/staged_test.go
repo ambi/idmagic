@@ -5,6 +5,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -22,7 +24,7 @@ func TestPreparedKeyContract(t *testing.T) {
 		db := testing_rows.DB(t)
 		now := pgtest.Now()
 		tenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-		if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 		ctx := tenantports.WithTenant(context.Background(), tenant, "", "")
@@ -54,7 +56,7 @@ func newContractTenant(t *testing.T, db postgres.DB) context.Context {
 	now := pgtest.Now()
 	id := uuid.NewV4().String()
 	tenant := &tenancydomain.Tenant{ID: id, Realm: "contract-" + id, DisplayName: "Contract", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	return tenantports.WithTenant(context.Background(), tenant, "", "")

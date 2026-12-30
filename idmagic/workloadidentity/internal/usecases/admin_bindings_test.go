@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -23,7 +25,7 @@ func newAdminBindingDeps(t *testing.T) workloadusecases.AdminAgentWorkloadBindin
 	// 各テナントに置く Agent の所有者の利用者を先に置く。
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	for _, tenant := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
-		if err := users.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + tenant), TenantID: tenant, PreferredUsername: "owner-" + tenant, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
+		if err := testing_put.User(t.Context(), users, &userdomain.User{ID: rows.ID("owner-" + tenant), TenantID: tenant, PreferredUsername: "owner-" + tenant, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,7 +47,7 @@ func seedActiveAgent(ctx context.Context, t *testing.T, repo agentports.AgentRep
 		OwnerUserID: rows.ID("owner-" + tenantID), Status: idmdomain.AgentStatusActive,
 		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}
-	if err := repo.Save(ctx, agent); err != nil {
+	if err := repo.Create(ctx, agent); err != nil {
 		t.Fatal(err)
 	}
 	return id

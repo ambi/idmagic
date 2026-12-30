@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -37,7 +39,7 @@ func TestIntrospectToken_UsesIssuanceTimeAgents(t *testing.T) {
 	epochs := sharedsignals.NewPostgresModule(pgstore.DB(t)).RevocationEpochRepo
 	seed := func(id string, status idmdomain.AgentStatus) {
 		t.Helper()
-		if err := agents.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
+		if err := testing_put.Agent(testing_tenant.Default(context.Background()), agents, &agentdomain.Agent{
 			ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 			OwnerUserID: pgstore.ID("user_1"), Status: status, CreatedAt: epoch, UpdatedAt: epoch,
 		}); err != nil {

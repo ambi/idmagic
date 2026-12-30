@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
@@ -34,7 +36,7 @@ func newWebAuthnDeps(t *testing.T, rp *webauthnusecases.RelyingParty) (webauthnu
 	db := pgstore.DB(t)
 	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	now := time.Date(2026, 7, 8, 12, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(testing_tenant.Default(t.Context()), &userdomain.User{
+	if err := testing_put.User(testing_tenant.Default(t.Context()), userRepo, &userdomain.User{
 		ID: aliceID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -56,7 +58,7 @@ func newWebAuthnDeps(t *testing.T, rp *webauthnusecases.RelyingParty) (webauthnu
 func seedCredential(t *testing.T, deps webauthnusecases.WebAuthnDeps, credentialID string) {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	err := deps.CredentialRepo.Save(ctx, &webauthndomain.WebAuthnCredential{
+	err := deps.CredentialRepo.Create(ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: base64.RawURLEncoding.EncodeToString([]byte(credentialID)),
 		UserID:       aliceID,
 		PublicKey:    base64.RawURLEncoding.EncodeToString([]byte("cose-key")),
@@ -89,7 +91,7 @@ func TestRemoveWebAuthnCredentialKeepsMfaWhenTotpRemains(t *testing.T) {
 	deps, userRepo, events := newWebAuthnDeps(t, nil)
 	seedCredential(t, deps, "cred-1")
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := deps.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := deps.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: aliceID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)

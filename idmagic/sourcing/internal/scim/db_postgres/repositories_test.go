@@ -5,6 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -46,7 +50,7 @@ func seedTenant(t *testing.T, db sharedpg.DB) *tenancydomain.Tenant {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant
@@ -64,7 +68,7 @@ func seedUser(t *testing.T, db sharedpg.DB, tenantID string) *userdomain.User {
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := idmanagement.NewPostgresModule(db).UserRepo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), idmanagement.NewPostgresModule(db).UserRepo, user); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 	return user
@@ -81,7 +85,7 @@ func seedGroup(t *testing.T, db sharedpg.DB, tenantID string) *groupdomain.Group
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if err := idmanagement.NewPostgresModule(db).GroupRepo.Save(context.Background(), group); err != nil {
+	if err := testing_put.Group(context.Background(), idmanagement.NewPostgresModule(db).GroupRepo, group); err != nil {
 		t.Fatalf("seed group: %v", err)
 	}
 	return group
@@ -96,7 +100,7 @@ func TestScimRepositoryRefs(t *testing.T) {
 	ctx := context.Background()
 
 	userRef := &scimports.ScimUserRef{TenantID: tenant.ID, ScimID: "scim-user-" + newUUID(t)[:8], UserID: user.ID}
-	if err := repo.SaveUserRef(ctx, userRef); err != nil {
+	if err := repo.CreateUserRef(ctx, userRef); err != nil {
 		t.Fatalf("save user ref: %v", err)
 	}
 	byScim, err := repo.FindUserRefByScimID(ctx, tenant.ID, userRef.ScimID)
@@ -109,7 +113,7 @@ func TestScimRepositoryRefs(t *testing.T) {
 	}
 
 	groupRef := &scimports.ScimGroupRef{TenantID: tenant.ID, ScimID: "scim-group-" + newUUID(t)[:8], GroupID: group.ID}
-	if err := repo.SaveGroupRef(ctx, groupRef); err != nil {
+	if err := repo.CreateGroupRef(ctx, groupRef); err != nil {
 		t.Fatalf("save group ref: %v", err)
 	}
 	gByScim, err := repo.FindGroupRefByScimID(ctx, tenant.ID, groupRef.ScimID)
@@ -141,7 +145,7 @@ func TestScimRepositoryResolvesRefsInBulkWithinTheTenant(t *testing.T) {
 		{TenantID: tenant.ID, ScimID: "scim-" + newUUID(t), UserID: owned.ID},
 		{TenantID: other.ID, ScimID: "scim-" + newUUID(t), UserID: foreign.ID},
 	} {
-		if err := repo.SaveUserRef(ctx, ref); err != nil {
+		if err := repo.CreateUserRef(ctx, ref); err != nil {
 			t.Fatalf("save user ref: %v", err)
 		}
 	}
@@ -149,7 +153,7 @@ func TestScimRepositoryResolvesRefsInBulkWithinTheTenant(t *testing.T) {
 		{TenantID: tenant.ID, ScimID: "scim-" + newUUID(t), GroupID: ownedGroup.ID},
 		{TenantID: other.ID, ScimID: "scim-" + newUUID(t), GroupID: foreignGroup.ID},
 	} {
-		if err := repo.SaveGroupRef(ctx, ref); err != nil {
+		if err := repo.CreateGroupRef(ctx, ref); err != nil {
 			t.Fatalf("save group ref: %v", err)
 		}
 	}

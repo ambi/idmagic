@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -98,12 +100,12 @@ type countingWebAuthnSessionStore struct {
 	keys []string
 }
 
-func (s *countingWebAuthnSessionStore) Save(
+func (s *countingWebAuthnSessionStore) Replace(
 	ctx context.Context, key string, data webauthnports.WebAuthnSession, expiresAt time.Time,
 ) error {
 	s.saved++
 	s.keys = append(s.keys, key)
-	return s.WebAuthnSessionStore.Save(ctx, key, data, expiresAt)
+	return s.WebAuthnSessionStore.Replace(ctx, key, data, expiresAt)
 }
 
 // countingResetTokenStore は発行されたパスワードリセットトークンの本数を数える。
@@ -114,9 +116,9 @@ type countingResetTokenStore struct {
 	saved int
 }
 
-func (s *countingResetTokenStore) Save(ctx context.Context, envelope actiontoken.Envelope) error {
+func (s *countingResetTokenStore) Create(ctx context.Context, envelope actiontoken.Envelope) error {
 	s.saved++
-	return s.PasswordResetTokenStore.Save(ctx, envelope)
+	return s.PasswordResetTokenStore.Create(ctx, envelope)
 }
 
 // authRefusalRateLimiter は特定のポリシーだけを閾値超過として拒否する。
@@ -178,7 +180,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 		{authRefusalForeignAdmin, authRefusalOtherTenant, hash, []string{"admin"}},
 	} {
 		email := seed.id + "@example.test"
-		if err := users.Save(t.Context(), &userdomain.User{
+		if err := testing_put.User(t.Context(), users, &userdomain.User{
 			ID: seed.id, TenantID: seed.tenantID, PreferredUsername: seed.id,
 			Email: &email, EmailVerified: true,
 			PasswordHash: seed.password, Roles: seed.roles, MfaEnrolled: true,
@@ -195,7 +197,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 		{ID: authRefusalOtherTenant, Realm: authRefusalOtherRealm, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive},
 	} {
 		tenant.CreatedAt, tenant.UpdatedAt = now, now
-		if err := tenants.Save(ctx, tenant); err != nil {
+		if err := testing_tenant.Put(ctx, tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -281,7 +283,7 @@ func (f *authRefusalFixture) seedSession(t *testing.T, id, tenantID, userID stri
 	for _, apply := range mutate {
 		apply(session)
 	}
-	if err := f.sessions.Save(testing_tenant.Default(context.Background()), session); err != nil {
+	if err := f.sessions.Create(testing_tenant.Default(context.Background()), session); err != nil {
 		t.Fatal(err)
 	}
 	return session.ID
@@ -394,7 +396,7 @@ func (f *authRefusalFixture) seedTotpFactor(t *testing.T, secret string) {
 	t.Helper()
 	userID := authRefusalAlice
 	value := secret
-	if err := f.factors.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+	if err := f.factors.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 		UserID: userID, Type: spec.MfaFactorTOTP, Secret: &value, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -421,7 +423,7 @@ func (f *authRefusalFixture) seedWebAuthnCredential(t *testing.T) {
 	t.Helper()
 	userID := authRefusalAlice
 	encode := base64.RawURLEncoding.EncodeToString
-	if err := f.credentials.Save(testing_tenant.Default(context.Background()), &webauthndomain.WebAuthnCredential{
+	if err := f.credentials.Create(testing_tenant.Default(context.Background()), &webauthndomain.WebAuthnCredential{
 		CredentialID: encode([]byte("credential-" + userID)), UserID: userID,
 		PublicKey: encode([]byte("public-key")), CreatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -1303,7 +1305,7 @@ func (f *authRefusalFixture) seedTrustedDevice(t *testing.T, userID string) stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.devices.Save(testing_tenant.Default(context.Background()), device); err != nil {
+	if err := f.devices.Create(testing_tenant.Default(context.Background()), device); err != nil {
 		t.Fatal(err)
 	}
 	return device.ID

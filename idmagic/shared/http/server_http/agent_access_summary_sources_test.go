@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -79,14 +83,14 @@ func summarySourceDeps(t *testing.T) Deps {
 	d.Audit.AuditEventRepo = summaryAuditSource{}
 	d.OAuth2.ClientRepo = summaryHidingClient{OAuth2ClientRepository: d.OAuth2.ClientRepo}
 	now := time.Now().UTC()
-	if err := d.IdManagement.UserRepo.Save(t.Context(), &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}); err != nil {
+	if err := testing_put.User(t.Context(), d.IdManagement.UserRepo, &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.IdManagement.AgentRepo.Save(t.Context(), &agentdomain.Agent{ID: rows.ID("agent"), TenantID: tenancydomain.DefaultTenantID, Name: "agent", OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_put.Agent(t.Context(), d.IdManagement.AgentRepo, &agentdomain.Agent{ID: rows.ID("agent"), TenantID: tenancydomain.DefaultTenantID, Name: "agent", OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	// 外部キーがあるので束縛先の行は作り、読み取りからは隠して「欠落した束縛先」にする。
-	mustSave(t, d.OAuth2.ClientRepo.Save(t.Context(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(t.Context(), d.OAuth2.ClientRepo, &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "missing-client", ClientType: spec.ClientConfidential,
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
@@ -151,12 +155,12 @@ func TestAgentAccessSummaryWithLargeTenant(t *testing.T) {
 	for i := range 100 {
 		userID, agentID := rows.ID(fmt.Sprintf("user-%d", i)), rows.ID(fmt.Sprintf("unrelated-agent-%d", i))
 		users, agents = append(users, userID), append(agents, agentID)
-		mustSave(t, d.IdManagement.UserRepo.Save(t.Context(), &userdomain.User{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: fmt.Sprintf("user-%d", i), CreatedAt: now, UpdatedAt: now}))
-		mustSave(t, d.IdManagement.AgentRepo.Save(t.Context(), &agentdomain.Agent{ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: fmt.Sprintf("unrelated-%d", i), OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}))
+		mustSave(t, testing_put.User(t.Context(), d.IdManagement.UserRepo, &userdomain.User{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: fmt.Sprintf("user-%d", i), CreatedAt: now, UpdatedAt: now}))
+		mustSave(t, testing_put.Agent(t.Context(), d.IdManagement.AgentRepo, &agentdomain.Agent{ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: fmt.Sprintf("unrelated-%d", i), OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}))
 	}
 	for _, userID := range users {
 		for _, agentID := range agents {
-			mustSave(t, d.OAuth2.ConsentRepo.SaveAgentDelegation(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: userID, AgentID: agentID, Scopes: []string{"private"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}))
+			mustSave(t, testing_oauth2.PutAgentDelegation(t.Context(), d.OAuth2.ConsentRepo, tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: userID, AgentID: agentID, Scopes: []string{"private"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}))
 		}
 	}
 	started := time.Now()

@@ -8,6 +8,7 @@ import (
 
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
+	workloadports "github.com/ambi/idmagic/idmagic/workloadidentity/internal/ports"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -126,45 +127,100 @@ func (r *WorkloadTrustBundleRepository) FindSPIFFEByTrustDomain(ctx context.Cont
 	return trustBundleFromRow(row)
 }
 
-func (r *WorkloadTrustBundleRepository) Save(ctx context.Context, b *workloaddomain.WorkloadTrustBundle) error {
-	if err := b.Validate(); err != nil {
-		return err
-	}
+// trustBundleJSON は、JSONB の列に書く値である。
+type trustBundleJSON struct{ audiences, jwks, cached []byte }
+
+func trustBundleJSONOf(b *workloaddomain.WorkloadTrustBundle) (out trustBundleJSON, err error) {
 	audiences := b.AcceptedAudiences
 	if audiences == nil {
 		audiences = []string{}
 	}
-	audiencesJSON, err := json.Marshal(audiences)
+	if out.audiences, err = json.Marshal(audiences); err != nil {
+		return out, err
+	}
+	if b.JWKS != nil {
+		if out.jwks, err = json.Marshal(b.JWKS); err != nil {
+			return out, err
+		}
+	}
+	if b.JWKSCached != nil {
+		out.cached, err = json.Marshal(b.JWKSCached)
+	}
+	return out, err
+}
+
+// updatedAtOr は、作成したばかりで更新のない行に、作成の時刻を更新の時刻として記録する。
+func updatedAtOr(updatedAt *time.Time, createdAt time.Time) time.Time {
+	if updatedAt == nil {
+		return createdAt
+	}
+	return *updatedAt
+}
+
+func (r *WorkloadTrustBundleRepository) Create(ctx context.Context, b *workloaddomain.WorkloadTrustBundle) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
+	columns, err := trustBundleJSONOf(b)
 	if err != nil {
 		return err
 	}
-	var jwksJSON []byte
-	if b.JWKS != nil {
-		jwksJSON, err = json.Marshal(b.JWKS)
-		if err != nil {
-			return err
-		}
-	}
-	var cachedJSON []byte
-	if b.JWKSCached != nil {
-		cachedJSON, err = json.Marshal(b.JWKSCached)
-		if err != nil {
-			return err
-		}
-	}
-	// 作成したばかりで更新のない行は、作成の時刻を更新の時刻として記録する。
-	updatedAt := b.CreatedAt
-	if b.UpdatedAt != nil {
-		updatedAt = *b.UpdatedAt
-	}
-	return New(r.Pool).SaveWorkloadTrustBundle(ctx, SaveWorkloadTrustBundleParams{
+	return New(r.Pool).CreateWorkloadTrustBundle(ctx, CreateWorkloadTrustBundleParams{
 		ID: b.ID, TenantID: b.TenantID, Name: b.Name, Profile: string(b.Profile), TrustDomain: b.TrustDomain,
 		Issuer:  pgtype.Text{String: b.Issuer, Valid: b.Issuer != ""},
-		JwksUri: textOrNilPtr(b.JWKSURI), Jwks: jwksJSON, AcceptedAudiences: audiencesJSON,
+		JwksUri: textOrNilPtr(b.JWKSURI), Jwks: columns.jwks, AcceptedAudiences: columns.audiences,
 		MaxSubjectTokenTtlSeconds: int32(b.MaxSubjectTokenTTLSeconds), //nolint:gosec // G115: TTL seconds is admin-configured and validated positive, well under int32 max
 		Status:                    string(b.Status),
-		CreatedAt:                 b.CreatedAt, UpdatedAt: updatedAt, JwksCachedAt: timestamptzOrNilPtr(b.JWKSCachedAt),
-		JwksCached: cachedJSON,
+		CreatedAt:                 b.CreatedAt, UpdatedAt: updatedAtOr(b.UpdatedAt, b.CreatedAt),
+		JwksCachedAt: timestamptzOrNilPtr(b.JWKSCachedAt), JwksCached: columns.cached,
+	})
+}
+
+func (r *WorkloadTrustBundleRepository) Update(ctx context.Context, tenantID, id string, change workloadports.TrustBundleChange) (*workloaddomain.WorkloadTrustBundle, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*workloaddomain.WorkloadTrustBundle, error) {
+		q := New(tx)
+		key := LockWorkloadTrustBundleParams{TenantID: tenantID, ID: id}
+		if _, err := q.LockWorkloadTrustBundle(ctx, key); errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		row, err := q.FindWorkloadTrustBundleByID(ctx, FindWorkloadTrustBundleByIDParams(key))
+		if err != nil {
+			return nil, err
+		}
+		b, err := trustBundleFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		changed, err := change(b)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			return b, nil
+		}
+		if err := b.Validate(); err != nil {
+			return nil, err
+		}
+		columns, err := trustBundleJSONOf(b)
+		if err != nil {
+			return nil, err
+		}
+		if err := q.UpdateWorkloadTrustBundle(ctx, UpdateWorkloadTrustBundleParams{
+			TenantID: tenantID, ID: id, Name: b.Name,
+			JwksUri: textOrNilPtr(b.JWKSURI), Jwks: columns.jwks, AcceptedAudiences: columns.audiences,
+			MaxSubjectTokenTtlSeconds: int32(b.MaxSubjectTokenTTLSeconds), //nolint:gosec // G115: TTL seconds is admin-configured and validated positive, well under int32 max
+			Status:                    string(b.Status),
+			UpdatedAt:                 updatedAtOr(b.UpdatedAt, b.CreatedAt),
+			JwksCachedAt:              timestamptzOrNilPtr(b.JWKSCachedAt), JwksCached: columns.cached,
+		}); err != nil {
+			return nil, err
+		}
+		return b, nil
 	})
 }
 

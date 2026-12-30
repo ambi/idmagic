@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -47,7 +49,7 @@ func TestTaskHandlerWiresGroupAttributesAndMembers(t *testing.T) {
 	db := rows.Isolated(t)
 	apps.Seed(t, db, rows.ID("tenant-a"), rows.ID("application"))
 	users := idmanagement.NewPostgresModule(db).UserRepo
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: rows.ID("user"), TenantID: rows.ID("tenant-a"), PreferredUsername: "member", CreatedAt: now, UpdatedAt: now,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {
@@ -55,7 +57,7 @@ func TestTaskHandlerWiresGroupAttributesAndMembers(t *testing.T) {
 	}
 	m := provisioning.NewPostgresModule(db)
 	groups := idmanagement.NewPostgresModule(db).GroupRepo
-	if err := groups.Save(ctx, &groupdomain.Group{ID: rows.ID("group"), TenantID: rows.ID("tenant-a"), Name: "Staff", CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_put.Group(ctx, groups, &groupdomain.Group{ID: rows.ID("group"), TenantID: rows.ID("tenant-a"), Name: "Staff", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddMember(ctx, &groupdomain.GroupMember{GroupID: rows.ID("group"), UserID: rows.ID("user"), CreatedAt: now}); err != nil {

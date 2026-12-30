@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -60,7 +64,7 @@ func SeedTenant(tb testing.TB, db sharedpg.DB) *tenancydomain.Tenant {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := tenancy.NewPostgresModule(db).TenantRepo.Create(context.Background(), tenant); err != nil {
 		tb.Fatalf("seed tenant: %v", err)
 	}
 	return tenant
@@ -79,7 +83,7 @@ func SeedUser(tb testing.TB, users userports.UserRepository, tenantID string) *u
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := users.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), users, user); err != nil {
 		tb.Fatalf("seed user: %v", err)
 	}
 	return user
@@ -97,7 +101,7 @@ func SeedGroup(tb testing.TB, groups groupports.GroupRepository, tenantID string
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if err := groups.Save(context.Background(), group); err != nil {
+	if err := testing_put.Group(context.Background(), groups, group); err != nil {
 		tb.Fatalf("seed group: %v", err)
 	}
 	return group
@@ -124,7 +128,7 @@ func SeedClient(tb testing.TB, clients oauthports.OAuth2ClientRepository, tenant
 		CreatedAt:                now,
 		UpdatedAt:                now,
 	}
-	if err := clients.Save(context.Background(), client); err != nil {
+	if err := testing_oauth2.PutClient(context.Background(), clients, client); err != nil {
 		tb.Fatalf("seed client: %v", err)
 	}
 	return client

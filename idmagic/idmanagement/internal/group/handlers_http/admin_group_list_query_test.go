@@ -42,7 +42,7 @@ func TestListGroupsFiltersByQueryAcrossTheTenant(t *testing.T) {
 		if email != "" {
 			group.Email = &email
 		}
-		if err := repo.Save(t.Context(), group); err != nil {
+		if err := repo.Create(t.Context(), group); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestListGroupsRejectsACursorIssuedForAnotherQuery(t *testing.T) {
 	e, repo := newAdminGroupHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"Sales East", "Sales North", "Sales West"} {
-		if err := repo.Save(t.Context(), &groupdomain.Group{
+		if err := repo.Create(t.Context(), &groupdomain.Group{
 			ID: pgstore.ID("group-" + strings.ReplaceAll(strings.ToLower(name), " ", "-")), TenantID: tenancydomain.DefaultTenantID,
 			Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {

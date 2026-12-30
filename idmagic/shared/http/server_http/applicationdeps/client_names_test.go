@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -41,14 +43,14 @@ func TestClientNamesPreserveMissingValuesAndErrors(t *testing.T) {
 	if _, err := NewClientNames(faultyClientNames{err: failure}).FindClientName(ctx, tenantID, "client"); !errors.Is(err, failure) {
 		t.Fatalf("name error=%v", err)
 	}
-	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenantID, ClientID: "client", ClientType: spec.ClientPublic, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, RedirectURIs: []string{"https://rp.example/callback"}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}}); err != nil {
+	if err := repo.Create(ctx, &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenantID, ClientID: "client", ClientType: spec.ClientPublic, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, RedirectURIs: []string{"https://rp.example/callback"}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}}); err != nil {
 		t.Fatal(err)
 	}
 	if name, err := NewClientNames(repo).FindClientName(ctx, tenantID, "client"); name != nil || err != nil {
 		t.Fatalf("unset name=%v err=%v", name, err)
 	}
 	name := "Payroll"
-	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenantID, ClientID: "client", ClientType: spec.ClientPublic, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, RedirectURIs: []string{"https://rp.example/callback"}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, ClientName: &name}); err != nil {
+	if err := testing_oauth2.PutClient(ctx, repo, &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenantID, ClientID: "client", ClientType: spec.ClientPublic, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, RedirectURIs: []string{"https://rp.example/callback"}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, ClientName: &name}); err != nil {
 		t.Fatal(err)
 	}
 	gotName, err := NewClientNames(repo).FindClientName(ctx, tenantID, "client")

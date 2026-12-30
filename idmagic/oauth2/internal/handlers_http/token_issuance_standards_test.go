@@ -26,6 +26,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -64,6 +67,7 @@ const (
 var tiUserID = pgstore.ID("user_alice")
 
 type tiFixture struct {
+	db              sharedpg.DB
 	base            string
 	assertionKey    *rsa.PrivateKey
 	tenants         tenantports.TenantRepository
@@ -133,7 +137,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		disabled,
 	)
 	return &tiFixture{
-		base: startOAuth2Server(t, deps).URL + defaultRealmBase, assertionKey: assertionKey, sessions: sessions,
+		db: pgstore.DB(t), base: startOAuth2Server(t, deps).URL + defaultRealmBase, assertionKey: assertionKey, sessions: sessions,
 		tenants: deps.TenantRepo, refreshTokens: deps.OAuth2.RefreshStore, resourceServers: deps.OAuth2.McpResourceServerRepo,
 		codes: deps.OAuth2.CodeStore, events: events, users: deps.UserRepo,
 	}
@@ -261,7 +265,7 @@ func (f *tiFixture) expireCode(t *testing.T, code string) {
 	}
 	rec.IssuedAt = clock.Now().Add(-90 * time.Second).UTC()
 	rec.ExpiresAt = clock.Now().Add(-30 * time.Second).UTC()
-	if err := f.codes.Save(ctx, rec); err != nil {
+	if err := testing_oauth2.ReplaceCode(ctx, f.db, f.codes, rec); err != nil {
 		t.Fatalf("認可コードの期限を書き換えられない: %v", err)
 	}
 }
@@ -776,7 +780,7 @@ func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
 		lowered := 1
 		saveTenant := func(depth *int) {
 			now := clock.Now()
-			if err := fixture.tenants.Save(context.WithoutCancel(t.Context()), &tenancydomain.Tenant{
+			if err := testing_tenant.Put(context.WithoutCancel(t.Context()), fixture.tenants, &tenancydomain.Tenant{
 				ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 				Status: tenancydomain.TenantStatusActive, MaxDelegationDepth: depth, CreatedAt: now, UpdatedAt: now,
 			}); err != nil {

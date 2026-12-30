@@ -28,7 +28,7 @@ func TestPolicyApplicationLookupKeepsTheTenantAndStoreFailure(t *testing.T) {
 		OIDC: unused, SAML: unused, WsFed: unused,
 		PrepareWsFedDeletion: func(context.Context, pgx.Tx, string, string) error { return nil },
 	})
-	if err := module.Repo.Save(t.Context(), &appdomain.Application{
+	if err := module.Repo.Create(t.Context(), &appdomain.Application{
 		TenantID: rows.ID("tenant-a"), ID: rows.ID("app-1"), Name: "Payroll",
 		Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 	}); err != nil {

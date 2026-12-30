@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -99,7 +101,7 @@ func newQuotaControlPlaneServer(t *testing.T) *quotaTestServer {
 			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := tenantRepo.Save(testing_tenant.Default(context.Background()), tenant); err != nil {
+		if err := testing_tenant.Put(testing_tenant.Default(context.Background()), tenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -109,7 +111,7 @@ func newQuotaControlPlaneServer(t *testing.T) *quotaTestServer {
 		ID: quotaOperatorID, PreferredUsername: "ops", TenantID: tenancydomain.DefaultTenantID,
 		Roles: []string{"system_admin"}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := userRepo.Save(t.Context(), actor); err != nil {
+	if err := testing_put.User(t.Context(), userRepo, actor); err != nil {
 		t.Fatal(err)
 	}
 

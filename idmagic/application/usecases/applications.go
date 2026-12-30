@@ -237,22 +237,20 @@ func UploadApplicationIcon(ctx context.Context, deps ApplicationDeps, in UploadA
 		TenantID: tenantID, ApplicationID: app.ID, ID: objectKey,
 		ContentType: contentType, SizeBytes: len(in.Data), Data: slices.Clone(in.Data), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := deps.IconStore.Save(ctx, icon); err != nil {
+	if err := deps.IconStore.Create(ctx, icon); err != nil {
 		return nil, err
 	}
-	updated := *app
-	updated.Protocol = cloneProtocol(app.Protocol)
-	updated.CategoryIDs = slices.Clone(app.CategoryIDs)
-	updated.IconObjectKey = objectKey
-	updated.IconURL = strings.TrimSpace(in.IconURL)
-	updated.UpdatedAt = now
-	if err := deps.Repo.Save(ctx, &updated); err != nil {
+	updated, err := deps.Repo.Update(ctx, tenantID, in.ApplicationID, func(app *appdomain.Application) (*appdomain.Application, error) {
+		app.IconObjectKey, app.IconURL, app.UpdatedAt = objectKey, strings.TrimSpace(in.IconURL), now
+		return app, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &appdomain.ApplicationIconUpdated{
 		At: now, TenantID: tenantID, ActorUserID: in.ActorUserID, ApplicationID: app.ID, Action: "uploaded",
 	})
-	return &updated, nil
+	return updated, nil
 }
 
 func DeleteApplicationIcon(ctx context.Context, deps ApplicationDeps, actorUserID, applicationID string, now time.Time) (*appdomain.Application, error) {
@@ -270,19 +268,17 @@ func DeleteApplicationIcon(ctx context.Context, deps ApplicationDeps, actorUserI
 	if err := deps.IconStore.DeleteByApplication(ctx, tenantID, applicationID); err != nil {
 		return nil, err
 	}
-	updated := *app
-	updated.Protocol = cloneProtocol(app.Protocol)
-	updated.CategoryIDs = slices.Clone(app.CategoryIDs)
-	updated.IconObjectKey = ""
-	updated.IconURL = ""
-	updated.UpdatedAt = adminNow(now)
-	if err := deps.Repo.Save(ctx, &updated); err != nil {
+	updated, err := deps.Repo.Update(ctx, tenantID, applicationID, func(app *appdomain.Application) (*appdomain.Application, error) {
+		app.IconObjectKey, app.IconURL, app.UpdatedAt = "", "", adminNow(now)
+		return app, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &appdomain.ApplicationIconUpdated{
 		At: updated.UpdatedAt, TenantID: tenantID, ActorUserID: actorUserID, ApplicationID: applicationID, Action: "deleted",
 	})
-	return &updated, nil
+	return updated, nil
 }
 
 // DetectApplicationIconContentType は idmagic/shared/mediavalidation の magic byte

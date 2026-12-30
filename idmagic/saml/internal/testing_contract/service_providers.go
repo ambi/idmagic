@@ -2,6 +2,7 @@ package testing_contract
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -53,9 +54,21 @@ func newServiceProvider(f ServiceProviderFixture, tenantID, entityID string) *sa
 
 func saveServiceProvider(t *testing.T, f ServiceProviderFixture, sp *samldomain.SamlServiceProvider) {
 	t.Helper()
-	if err := f.Providers.Save(context.Background(), sp); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Providers.Create(context.Background(), sp); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
+}
+
+// replaceServiceProvider は、保存済みの SP の内容を sp に置き換える。
+func replaceServiceProvider(f ServiceProviderFixture, entityID string, sp *samldomain.SamlServiceProvider) error {
+	updated, err := f.Providers.Update(context.Background(), f.TenantA, entityID, func(current *samldomain.SamlServiceProvider) error {
+		*current = *sp
+		return nil
+	})
+	if err == nil && updated == nil {
+		return errors.New("contract: the service provider does not exist")
+	}
+	return err
 }
 
 func findServiceProvider(t *testing.T, f ServiceProviderFixture, tenantID, entityID string) *samldomain.SamlServiceProvider {
@@ -97,16 +110,32 @@ func serviceProviderRoundTrip(t *testing.T, f ServiceProviderFixture) {
 		t.Fatalf("ListAll = (%+v, %v)", listed, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *listed[0], applicationOwned)
-	testing_invariants.RequireRejected(t, *full,
-		func(sp *samldomain.SamlServiceProvider) error { return f.Providers.Save(context.Background(), sp) },
-		func() (*samldomain.SamlServiceProvider, error) {
-			return findServiceProvider(t, f, f.TenantA, full.EntityID), nil
-		})
+	create := func(sp *samldomain.SamlServiceProvider) error { return f.Providers.Create(context.Background(), sp) }
+	load := func() (*samldomain.SamlServiceProvider, error) {
+		return findServiceProvider(t, f, f.TenantA, full.EntityID), nil
+	}
+	testing_invariants.RequireRejected(t, *full, create, load)
+	testing_invariants.RequireRejected(t, *full, func(sp *samldomain.SamlServiceProvider) error {
+		return replaceServiceProvider(f, full.EntityID, sp)
+	}, load)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Providers.Update(context.Background(), f.TenantA, full.EntityID, func(*samldomain.SamlServiceProvider) error { during(); return nil })
+		return err
+	})
+	recreated := newServiceProvider(f, f.TenantA, full.EntityID)
+	recreated.DisplayName = "Recreated"
+	testing_invariants.RequireCreateKeepsExisting(t, recreated, func(sp *samldomain.SamlServiceProvider) error {
+		err := create(sp)
+		if !errors.Is(err, samlports.ErrServiceProviderAlreadyRegistered) {
+			t.Errorf("登録済みの entityID の Create = %v, want ErrServiceProviderAlreadyRegistered", err)
+		}
+		return err
+	}, load)
 }
 
-// serviceProviderUpdate は、同じ entityID の保存が登録を置き換え、外した項目を空で読み戻すことを確かめる。
+// serviceProviderUpdate は、更新が登録を置き換え、外した項目を空で読み戻すことを確かめる。
 //
-//spec:covers REQ-SAML-005: 同じ entityID の保存は登録を置き換え、外した SLO と署名の要否を空で読み戻すこと。
+//spec:covers REQ-SAML-005: SP の更新は登録を置き換え、外した SLO と署名の要否を空で読み戻すこと。
 func serviceProviderUpdate(t *testing.T, f ServiceProviderFixture) {
 	t.Helper()
 	sp := newServiceProvider(f, f.TenantA, "urn:sp:update")
@@ -116,7 +145,15 @@ func serviceProviderUpdate(t *testing.T, f ServiceProviderFixture) {
 	changed.DisplayName, changed.SLOURL, changed.SignAssertion = "Changed", "", false
 	changed.ACSURLs = []string{"https://sp.example.com/new-acs"}
 	changed.UpdatedAt = f.Now.Add(time.Hour)
-	saveServiceProvider(t, f, &changed)
+	if err := replaceServiceProvider(f, sp.EntityID, &changed); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if missing, err := f.Providers.Update(context.Background(), f.TenantA, "urn:sp:missing", func(*samldomain.SamlServiceProvider) error {
+		t.Error("存在しない SP の Update が change を呼んだ")
+		return nil
+	}); err != nil || missing != nil {
+		t.Fatalf("存在しない SP の Update = (%+v, %v)", missing, err)
+	}
 	got := findServiceProvider(t, f, f.TenantA, sp.EntityID)
 	if got == nil {
 		t.Fatal("更新した SP を読めない")

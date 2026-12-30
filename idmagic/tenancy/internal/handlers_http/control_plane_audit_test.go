@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -80,7 +82,7 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 			Status: tenancydomain.TenantStatusActive, EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := tenantRepo.Save(testing_tenant.Default(context.Background()), tenant); err != nil {
+		if err := testing_tenant.Put(testing_tenant.Default(context.Background()), tenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -90,7 +92,7 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 		ID: rows.ID(auditTestActor), PreferredUsername: auditTestActor, TenantID: tenancydomain.DefaultTenantID,
 		Roles: []string{"system_admin"}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := userRepo.Save(context.Background(), actor); err != nil {
+	if err := testing_put.User(context.Background(), userRepo, actor); err != nil {
 		t.Fatal(err)
 	}
 

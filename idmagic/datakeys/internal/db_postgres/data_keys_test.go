@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	datakeysports "github.com/ambi/idmagic/idmagic/datakeys/internal/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -29,7 +31,7 @@ func seedTenant(t *testing.T, db *DataKeyRepository) *tenancydomain.Tenant {
 		ID: mustUUID(t), Realm: "datakeys-" + mustUUID(t)[:8], DisplayName: "DataKeys Test",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := tenancypostgres.NewPostgresModule(db.Pool).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancypostgres.NewPostgresModule(db.Pool).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant

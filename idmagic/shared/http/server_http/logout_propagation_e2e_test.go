@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -62,7 +64,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	client := &oauthdomain.OAuth2Client{UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: "00000000-0000-4000-8000-000000000001", ClientType: spec.ClientPublic, RedirectURIs: []string{"https://rp.example/callback"}, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, Scope: "openid", IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC()}
 	mutate(client)
-	mustSave(t, clientRepo.Save(context.Background(), client))
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, client))
 	sessionStore := pgAuthn(t).SessionStore
 	seedUserRow(t, rows.ID("alice"), "alice")
 	sessionManager := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
@@ -71,7 +73,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 		t.Fatal(err)
 	}
 	refreshStore := oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore
-	if err := refreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
+	if err := refreshStore.Create(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
 		ID: rows.ID("logout-e2e-rt"), TenantID: tenancydomain.DefaultTenantID, Hash: logoutE2ERefreshHash, FamilyID: rows.ID("logout-e2e-fam"),
 		ClientID: client.ClientID, UserID: rows.ID("alice"), Scopes: []string{"openid", "offline_access"},
 		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),

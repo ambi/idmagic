@@ -1,9 +1,6 @@
--- name: SaveAuthorizationRequest :exec
+-- name: CreateAuthorizationRequest :exec
 INSERT INTO oauth2_authorization_requests (id, tenant_id, expires_at, payload)
-VALUES (@id, @tenant_id, @expires_at, @payload)
-ON CONFLICT (id) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, expires_at = EXCLUDED.expires_at,
-        payload = EXCLUDED.payload, updated_at = now();
+VALUES (@id, @tenant_id, @expires_at, @payload);
 
 -- name: FindAuthorizationRequest :one
 -- 期限フィルタなし (parity)。tenant_id は fail-closed 述語。

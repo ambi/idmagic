@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
@@ -21,7 +23,7 @@ import (
 func userInfoFixture(t *testing.T) userports.UserRepository {
 	t.Helper()
 	repo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := repo.Save(context.Background(), &userdomain.User{
+	if err := repo.Create(context.Background(), &userdomain.User{
 		ID: pgstore.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "carol",
 		Name: new("Carol Q"), Email: new("carol@example.com"), EmailVerified: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -154,7 +156,7 @@ func TestUserInfoReportsAnUnverifiedEmailAsFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	user.EmailVerified = false
-	if err := repo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), repo, user); err != nil {
 		t.Fatal(err)
 	}
 	res, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{

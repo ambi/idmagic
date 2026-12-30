@@ -68,9 +68,10 @@ func CreateClientStream(ctx context.Context, deps AdminStreamDeps, clientID stri
 		return nil, err
 	}
 	config := &ssdomain.SsfTransmitterConfig{Audience: clientID, MaxDeliveryAttempts: ssdomain.DefaultMaxDeliveryAttempts}
-	if err := applyDelivery(ctx, deps, config, in.Delivery); err != nil {
+	if err := checkDelivery(ctx, deps, in.Delivery); err != nil {
 		return nil, err
 	}
+	applyDelivery(config, in.Delivery)
 	// 上限の枠を取る前に確かめる。並行した作成は保存先の一意制約が拒む。
 	if _, err := findClientStream(ctx, deps, clientID); !errors.Is(err, ErrStreamNotFound) {
 		if err != nil {
@@ -116,6 +117,12 @@ func withConfig(ctx context.Context, deps AdminStreamDeps, stream *ssdomain.SsfS
 		return nil, err
 	}
 	if config == nil {
+		// 設定はストリームの削除に連鎖して消えるので、先に読んだストリームが消えていないかを確かめる。
+		if current, err := deps.StreamRepo.FindByID(ctx, stream.TenantID, stream.ID); err != nil {
+			return nil, err
+		} else if current == nil {
+			return nil, ErrStreamNotFound
+		}
 		return nil, errMissingTransmitterConfig
 	}
 	return &ClientStream{Stream: stream, Config: config}, nil
@@ -169,38 +176,56 @@ func ChangeClientStream(ctx context.Context, deps AdminStreamDeps, clientID, iss
 	if err := checkTransmitterSupplied(current, issuer, in); err != nil {
 		return nil, err
 	}
-	stream, config := *current.Stream, *current.Config
-	if in.EventsRequested != nil {
-		if err := applyEventsRequested(&stream, *in.EventsRequested); err != nil {
-			return nil, err
-		}
-	} else if in.Replace {
+	if in.EventsRequested == nil && in.Replace {
 		return nil, &InvalidStreamRequestError{Detail: "events_requested is required."}
 	}
-	switch {
-	case in.Description != nil:
-		if err := applyDescription(&stream, *in.Description); err != nil {
-			return nil, err
-		}
-	case in.Replace:
-		stream.Description = ""
-	}
-	if in.Delivery != nil || in.Replace {
-		if err := applyDelivery(ctx, deps, &config, in.Delivery); err != nil {
-			return nil, err
-		}
-		if err := deps.TransmitterConfigRepo.Save(ctx, stream.TenantID, &config); err != nil {
+	changesDelivery := in.Delivery != nil || in.Replace
+	if changesDelivery {
+		// 配送先の検査は名前解決を伴うので、行を固定する前に済ませる。
+		if err := checkDelivery(ctx, deps, in.Delivery); err != nil {
 			return nil, err
 		}
 	}
-	stream.UpdatedAt = &now
-	if err := deps.StreamRepo.Save(ctx, &stream); err != nil {
+	tenantID := current.Stream.TenantID
+	stream, err := deps.StreamRepo.Update(ctx, tenantID, in.StreamID, func(stream *ssdomain.SsfStream) error {
+		if in.EventsRequested != nil {
+			if err := applyEventsRequested(stream, *in.EventsRequested); err != nil {
+				return err
+			}
+		}
+		if in.Description != nil {
+			if err := applyDescription(stream, *in.Description); err != nil {
+				return err
+			}
+		} else if in.Replace {
+			stream.Description = ""
+		}
+		stream.UpdatedAt = &now
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := emit(deps.Emit, &ssdomain.SsfStreamUpdated{At: now, TenantID: stream.TenantID, StreamID: stream.ID}); err != nil {
+	if stream == nil {
+		return nil, ErrStreamNotFound
+	}
+	config := current.Config
+	if changesDelivery {
+		config, err = deps.TransmitterConfigRepo.Update(ctx, tenantID, in.StreamID, func(config *ssdomain.SsfTransmitterConfig) error {
+			applyDelivery(config, in.Delivery)
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		if config == nil {
+			return nil, ErrStreamNotFound
+		}
+	}
+	if err := emit(deps.Emit, &ssdomain.SsfStreamUpdated{At: now, TenantID: tenantID, StreamID: stream.ID}); err != nil {
 		return nil, err
 	}
-	return &ClientStream{Stream: &stream, Config: &config}, nil
+	return &ClientStream{Stream: stream, Config: config}, nil
 }
 
 func checkTransmitterSupplied(current *ClientStream, issuer string, in ChangeClientStreamInput) error {
@@ -252,26 +277,28 @@ func applyDescription(stream *ssdomain.SsfStream, description string) error {
 	return nil
 }
 
-// applyDelivery は配送先を差し替える。authorization_header の省略は、配送先が同じなら今の値を保ち、
-// 変わるなら消す。前の宛先の資格情報を新しい宛先へ送らないためである。
-func applyDelivery(ctx context.Context, deps AdminStreamDeps, config *ssdomain.SsfTransmitterConfig, delivery *ClientDelivery) error {
+// checkDelivery は受信側が指定した配送の設定を検査する。
+func checkDelivery(ctx context.Context, deps AdminStreamDeps, delivery *ClientDelivery) error {
 	if delivery == nil || delivery.Method != DeliveryMethodPush {
 		return &InvalidStreamRequestError{Detail: "delivery.method must be " + DeliveryMethodPush + "."}
 	}
 	if !strings.HasPrefix(delivery.EndpointURL, "https://") || checkDeliveryEndpoint(ctx, deps, delivery.EndpointURL) != nil {
 		return &InvalidStreamRequestError{Detail: "delivery.endpoint_url must be a public https URL."}
 	}
-	switch {
-	case delivery.Authorization != nil:
-		if len(*delivery.Authorization) > maxAuthorizationBytes || strings.ContainsFunc(*delivery.Authorization, unicode.IsControl) {
-			return &InvalidStreamRequestError{Detail: "delivery.authorization_header is not a valid header value."}
-		}
+	if authorization := delivery.Authorization; authorization != nil &&
+		(len(*authorization) > maxAuthorizationBytes || strings.ContainsFunc(*authorization, unicode.IsControl)) {
+		return &InvalidStreamRequestError{Detail: "delivery.authorization_header is not a valid header value."}
+	}
+	return nil
+}
+
+// applyDelivery は、検査した配送の設定へ差し替える。authorization_header の省略は、配送先が同じなら今の値を保ち、
+// 変わるなら消す。前の宛先の資格情報を新しい宛先へ送らないためである。
+func applyDelivery(config *ssdomain.SsfTransmitterConfig, delivery *ClientDelivery) {
+	if delivery.Authorization != nil || config.DeliveryEndpoint != delivery.EndpointURL {
 		config.DeliveryAuthorization = delivery.Authorization
-	case config.DeliveryEndpoint != delivery.EndpointURL:
-		config.DeliveryAuthorization = nil
 	}
 	config.DeliveryEndpoint = delivery.EndpointURL
-	return nil
 }
 
 // DeleteClientStream は、管理者が止めていないストリームを削除する。
@@ -288,9 +315,6 @@ func DeleteClientStream(ctx context.Context, deps AdminStreamDeps, clientID, str
 	}
 	if !deleted {
 		return ErrStreamHeld
-	}
-	if err := deps.TransmitterConfigRepo.Delete(ctx, stream.TenantID, stream.ID); err != nil {
-		return err
 	}
 	releaseStreamQuota(ctx, deps, stream.TenantID)
 	return emit(deps.Emit, &ssdomain.SsfStreamDeleted{At: now, TenantID: stream.TenantID, StreamID: stream.ID})

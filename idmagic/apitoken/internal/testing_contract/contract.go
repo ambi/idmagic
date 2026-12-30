@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	apitokenports "github.com/ambi/idmagic/idmagic/apitoken/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -40,7 +42,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		ClientID: apitokendomain.BuiltinClientID, Scopes: apitokendomain.Scopes{apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite},
 		Audience: "https://api.example", Description: "SCIM", CreatedAt: f.Now, ExpiresAt: &expires,
 	}
-	if err := f.Repository.Save(ctx, token); err != nil {
+	if err := f.Repository.Create(ctx, token); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	found, err := f.Repository.FindByJTI(ctx, f.TenantA, token.JTI)
@@ -69,4 +71,8 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got, _ := f.Repository.FindByJTI(ctx, f.TenantA, token.JTI); got == nil || got.RevokedAt == nil {
 		t.Fatalf("revocation tombstone missing: %+v", got)
 	}
+	// 同じ ID の作成は、失効を取り消さない。
+	testing_invariants.RequireCreateKeepsExisting(t, token,
+		func(created *apitokendomain.ApiToken) error { return f.Repository.Create(ctx, created) },
+		func() (*apitokendomain.ApiToken, error) { return f.Repository.FindByJTI(ctx, f.TenantA, token.JTI) })
 }

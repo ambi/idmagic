@@ -11,17 +11,19 @@ import (
 type Querier interface {
 	CountOtherSamlServiceProvidersByIDPProfile(ctx context.Context, arg CountOtherSamlServiceProvidersByIDPProfileParams) (int64, error)
 	CountSamlServiceProvidersByIDPProfile(ctx context.Context, arg CountSamlServiceProvidersByIDPProfileParams) (int64, error)
+	CreateSamlIDPProfile(ctx context.Context, arg CreateSamlIDPProfileParams) error
+	CreateSamlServiceProvider(ctx context.Context, arg CreateSamlServiceProviderParams) error
 	// housekeeping cleanup。PK を選んで小 batch で削除する (正しさは read 側の expires_at 述語が担保)。
 	DeleteExpiredSamlAuthnRequestReplaysBatch(ctx context.Context, arg DeleteExpiredSamlAuthnRequestReplaysBatchParams) (int64, error)
 	DeleteSamlIDPProfile(ctx context.Context, arg DeleteSamlIDPProfileParams) error
 	DeleteSamlServiceProvider(ctx context.Context, arg DeleteSamlServiceProviderParams) error
+	// 削除の対象と所属を同じ行の固定で判定する。固定を待つ間に Application に属した SP は消さない。
+	DeleteUnownedSamlServiceProvider(ctx context.Context, arg DeleteUnownedSamlServiceProviderParams) (bool, error)
 	EnsureDefaultSamlIDPProfile(ctx context.Context, arg EnsureDefaultSamlIDPProfileParams) (*SamlIdentityProviderProfile, error)
-	// 行がなければ後続の行ロックは何も固定しないので、先に行を作り、同時の作成の確定を待つ。
-	// 値は同じトランザクションの保存が置き換える。
-	EnsureSamlIDPProfileRow(ctx context.Context, arg EnsureSamlIDPProfileRowParams) error
 	GetSamlIDPProfile(ctx context.Context, arg GetSamlIDPProfileParams) (*SamlIdentityProviderProfile, error)
 	GetSamlIDPProfileForUpdate(ctx context.Context, arg GetSamlIDPProfileForUpdateParams) (*SamlIdentityProviderProfile, error)
 	GetSamlServiceProvider(ctx context.Context, arg GetSamlServiceProviderParams) (*SamlServiceProvider, error)
+	GetSamlServiceProviderForUpdate(ctx context.Context, arg GetSamlServiceProviderForUpdateParams) (*SamlServiceProvider, error)
 	LinkApplication(ctx context.Context, arg LinkApplicationParams) error
 	ListSamlIDPProfilesByTenant(ctx context.Context, tenantID string) ([]*SamlIdentityProviderProfile, error)
 	ListSamlServiceProvidersByTenant(ctx context.Context, tenantID string) ([]*SamlServiceProvider, error)
@@ -29,8 +31,8 @@ type Querier interface {
 	// DO UPDATE ... WHERE が false になり 0 行 (ErrNoRows)、期限切れの残骸なら上書きして 1 行、
 	// 未存在なら INSERT で 1 行を返す。行が返れば新規予約成功 (重複時は 0 行 = 予約失敗)。
 	ReserveSamlAuthnRequestReplay(ctx context.Context, arg ReserveSamlAuthnRequestReplayParams) (string, error)
-	UpsertSamlIDPProfile(ctx context.Context, arg UpsertSamlIDPProfileParams) error
-	UpsertSamlServiceProvider(ctx context.Context, arg UpsertSamlServiceProviderParams) error
+	UpdateSamlIDPProfile(ctx context.Context, arg UpdateSamlIDPProfileParams) error
+	UpdateSamlServiceProvider(ctx context.Context, arg UpdateSamlServiceProviderParams) error
 }
 
 var _ Querier = (*Queries)(nil)

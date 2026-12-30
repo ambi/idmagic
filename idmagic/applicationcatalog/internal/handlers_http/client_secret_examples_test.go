@@ -16,6 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -57,13 +61,13 @@ func newSecretExampleFixtureWithPolicy(t *testing.T, quota tenantports.QuotaRepo
 	t.Helper()
 	now := clock.Now()
 	users := idmModule(t).UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 
 	tenants := tenants(t)
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		DisplayName: "Default", CreatedAt: now, UpdatedAt: now,
 		Status: tenancydomain.TenantStatusActive,

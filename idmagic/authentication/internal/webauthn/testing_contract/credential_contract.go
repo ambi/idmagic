@@ -42,7 +42,7 @@ func RunCredentialRepository(t *testing.T, newFixture NewCredentialFixture) {
 		Label:        &label,
 		CreatedAt:    f.Now,
 	}
-	if err := f.Repo.Save(ctx, original); err != nil {
+	if err := f.Repo.Create(ctx, original); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -57,7 +57,7 @@ func RunCredentialRepository(t *testing.T, newFixture NewCredentialFixture) {
 			Label:        &otherLabel,
 			CreatedAt:    f.Now.Add(time.Minute),
 		}
-		if err := f.Repo.Save(ctx, claim); !errors.Is(err, webauthnports.ErrWebAuthnCredentialExists) {
+		if err := f.Repo.Create(ctx, claim); !errors.Is(err, webauthnports.ErrWebAuthnCredentialExists) {
 			t.Fatalf("Save by %s: err=%v, want ErrWebAuthnCredentialExists", name, err)
 		}
 		stored, err := f.Repo.FindByCredentialID(ctx, original.CredentialID)
@@ -92,7 +92,7 @@ func RunCredentialLifecycle(t *testing.T, newFixture NewCredentialFixture) {
 	second := &webauthndomain.WebAuthnCredential{CredentialID: "bGlmZWN5Y2xlLTI", UserID: f.Owner, PublicKey: "a2V5LTI", Transports: []string{}, CreatedAt: f.Now}
 	others := &webauthndomain.WebAuthnCredential{CredentialID: "bGlmZWN5Y2xlLTM", UserID: f.Other, PublicKey: "a2V5LTM", Transports: []string{}, CreatedAt: f.Now}
 	for _, credential := range []*webauthndomain.WebAuthnCredential{full, second, others} {
-		if err := f.Repo.Save(ctx, credential); err != nil {
+		if err := f.Repo.Create(ctx, credential); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 	}
@@ -101,11 +101,14 @@ func RunCredentialLifecycle(t *testing.T, newFixture NewCredentialFixture) {
 		t.Fatalf("FindByCredentialID = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
-	testing_invariants.RequireRejected(t, *full,
-		func(c *webauthndomain.WebAuthnCredential) error { return f.Repo.Save(ctx, c) },
-		func() (*webauthndomain.WebAuthnCredential, error) {
-			return f.Repo.FindByCredentialID(ctx, full.CredentialID)
-		})
+	testing_invariants.RequireRejected(t, *full, func(c *webauthndomain.WebAuthnCredential) error { return f.Repo.Create(ctx, c) }, func() (*webauthndomain.WebAuthnCredential, error) {
+		return f.Repo.FindByCredentialID(ctx, full.CredentialID)
+	})
+	recreated := *full
+	recreated.SignCount = 0
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(c *webauthndomain.WebAuthnCredential) error { return f.Repo.Create(ctx, c) }, func() (*webauthndomain.WebAuthnCredential, error) {
+		return f.Repo.FindByCredentialID(ctx, full.CredentialID)
+	})
 
 	used := f.Now.Add(time.Minute)
 	if err := f.Repo.UpdateSignCount(ctx, full.CredentialID, 9, used); err != nil {

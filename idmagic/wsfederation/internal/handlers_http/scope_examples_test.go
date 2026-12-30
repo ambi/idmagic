@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -67,7 +69,7 @@ func newWsFedScopeServer(t *testing.T) *wsfedScopeServer {
 	t.Helper()
 	ctx := context.Background()
 	identity := idmModule(t)
-	if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(ctx, identity.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{protectedSourceAnchor()},
 	}); err != nil {
 		t.Fatal(err)
@@ -81,7 +83,7 @@ func newWsFedScopeServer(t *testing.T) *wsfedScopeServer {
 		})
 	}
 	module := wsfedStores(t)
-	if err := module.RPRepo.Save(ctx, &wsfeddomain.WsFedRelyingParty{
+	if err := module.RPRepo.Create(ctx, &wsfeddomain.WsFedRelyingParty{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		Wtrealm: wsfedScopeSeededRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -33,7 +35,7 @@ func newApplicationAssignmentPaginationHandler(t *testing.T) (*echo.Echo, apppor
 	t.Helper()
 	users := idmModule(t).UserRepo
 	now := clock.Now()
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
@@ -41,7 +43,7 @@ func newApplicationAssignmentPaginationHandler(t *testing.T) (*echo.Echo, apppor
 	appRepo := module.Repo
 	assignmentRepo := module.AssignmentRepo
 	appID := rows.ID("app-1")
-	if err := appRepo.Save(context.Background(), &appdomain.Application{
+	if err := appRepo.Create(context.Background(), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: appID, Name: "target-app",
 		Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 		LaunchURL: "https://example.com/target", CategoryIDs: []string{},
@@ -73,7 +75,7 @@ func adminApplicationAssignmentListRequest(e interface {
 
 func seedApplicationAssignment(t *testing.T, repo appports.AssignmentRepository, appID, subjectID string, now time.Time) {
 	t.Helper()
-	if err := repo.Save(context.Background(), &appdomain.ApplicationAssignment{
+	if err := repo.Replace(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: appID,
 		SubjectType: appdomain.AssignmentSubjectGroup, SubjectID: rows.ID(subjectID),
 		Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,

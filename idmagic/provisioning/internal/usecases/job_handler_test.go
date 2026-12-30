@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -51,7 +53,7 @@ func TestProvisioningTaskHandler_SuccessReturnsNilAndResetsFailureCount(t *testi
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 	conn, _ := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 	conn.ConsecutiveFailureCount = 3
-	_ = connRepo.Update(context.Background(), conn, nil)
+	_ = testing_connections.Put(context.Background(), connRepo, conn)
 
 	handler := provisioningusecases.ProvisioningTaskHandler(deps)
 	_, err := handler(context.Background(), newTestJob(t, d.ID, 1))

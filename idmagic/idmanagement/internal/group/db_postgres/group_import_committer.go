@@ -13,10 +13,8 @@ import (
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -78,24 +76,8 @@ func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutat
 			return err
 		}
 	}
-	if err := saveGroupInTx(ctx, tx, mutation.After); err != nil {
+	if err := writeImportedGroup(ctx, tx, mutation); err != nil {
 		return err
-	}
-	if mutation.Rule != nil {
-		if err := mutation.Rule.Validate(); err != nil {
-			return err
-		}
-		refs, err := json.Marshal(mutation.Rule.ReferencedAttributes)
-		if err != nil {
-			return err
-		}
-		if err := New(tx).SaveDynamicGroupRule(ctx, SaveDynamicGroupRuleParams{
-			GroupID: mutation.Rule.GroupID, TenantID: mutation.Rule.TenantID, Expression: mutation.Rule.Expression,
-			Enabled: mutation.Rule.Enabled, Version: mutation.Rule.Version, ReferencedAttributes: refs,
-			CreatedAt: mutation.Rule.CreatedAt, UpdatedAt: mutation.Rule.UpdatedAt,
-		}); err != nil {
-			return err
-		}
 	}
 	if err := writeGroupImportAudit(ctx, c.auditInTx(tx), mutation, mutation.After.TenantID, mutation.After.ID); err != nil {
 		return err
@@ -122,6 +104,12 @@ func commitGroupImportDeletion(ctx context.Context, tx pgx.Tx, quotas tenantport
 		return errors.New("a delete mutation must name the group it removes")
 	}
 	tenantID, groupID := mutation.Before.TenantID, mutation.Before.ID
+	// 計画した後に消えた Group の使用量を、もう一度減らさない。
+	if _, err := New(tx).LockGroupForUpdate(ctx, LockGroupForUpdateParams{TenantID: tenantID, ID: groupID}); errors.Is(err, pgx.ErrNoRows) {
+		return groupports.ErrImportTargetChanged
+	} else if err != nil {
+		return err
+	}
 	for _, userID := range mutation.RemovedMemberships {
 		if _, err := New(tx).RemoveGroupMember(ctx, RemoveGroupMemberParams{
 			TenantID: tenantID, GroupID: groupID, UserID: userID,
@@ -140,40 +128,45 @@ func commitGroupImportDeletion(ctx context.Context, tx pgx.Tx, quotas tenantport
 	return writeGroupImportAudit(ctx, audit, mutation, tenantID, groupID)
 }
 
-func saveGroupInTx(ctx context.Context, tx pgx.Tx, group *groupdomain.Group) error {
-	if err := group.Validate(); err != nil {
+// writeImportedGroup は、固定して読み直した Group と規則に、計画した変更だけを当てる。
+func writeImportedGroup(ctx context.Context, tx pgx.Tx, mutation groupports.GroupImportRowMutation) error {
+	if err := mutation.After.Validate(); err != nil {
 		return err
 	}
-	roles := group.Roles
-	if roles == nil {
-		roles = []string{}
-	}
-	rolesJSON, err := json.Marshal(roles)
-	if err != nil {
+	groups := &GroupRepository{Pool: sharedpg.BindTransaction(tx)}
+	if mutation.Before == nil {
+		if err := groups.Create(ctx, mutation.After); err != nil {
+			return err
+		}
+	} else if _, err := groups.Update(ctx, mutation.Before.TenantID, mutation.Before.ID, func(current *groupdomain.Group, _ []*groupdomain.GroupMember, _ *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
+		if current == nil {
+			return nil, groupports.ErrImportTargetChanged
+		}
+		groupdomain.ApplyImportedChanges(current, *mutation.Before, *mutation.After)
+		return current, nil
+	}); err != nil {
 		return err
 	}
-	attributes := group.Attributes
-	if attributes == nil {
-		attributes = map[string]userdomain.AttributeValue{}
+	if mutation.Rule == nil {
+		return nil
 	}
-	attributesJSON, err := json.Marshal(attributes)
-	if err != nil {
+	if err := mutation.Rule.Validate(); err != nil {
 		return err
 	}
-	delegationJSON, err := json.Marshal(group.RoleDelegation)
-	if err != nil {
-		return err
-	}
-	return New(tx).SaveGroup(ctx, SaveGroupParams{
-		ID: group.ID, TenantID: group.TenantID, Name: group.Name, NameKey: idmdomain.NameKey(group.Name),
-		Description: textOrNil(group.Description), Email: textOrNil(group.Email),
-		Attributes: attributesJSON, Roles: rolesJSON,
-		MembershipType:  string(group.MembershipType.Effective()),
-		MemberType:      string(group.MemberType.Effective()),
-		UpstreamManaged: group.UpstreamManaged,
-		RoleDelegation:  delegationJSON,
-		CreatedAt:       group.CreatedAt, UpdatedAt: group.UpdatedAt,
+	stored, err := groups.UpdateDynamicRule(ctx, mutation.Rule.TenantID, mutation.Rule.GroupID, func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+		var version int64
+		if current != nil {
+			version = current.Version
+		}
+		if mutation.Rule.Version != version+1 {
+			return nil, groupports.ErrImportTargetChanged
+		}
+		return mutation.Rule, nil
 	})
+	if err == nil && stored == nil {
+		return groupports.ErrImportTargetChanged
+	}
+	return err
 }
 
 // writeGroupImportAudit は行番号もセル値も載せない。監査に残るのは、誰が、どの

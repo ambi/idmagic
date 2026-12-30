@@ -42,11 +42,11 @@ func (r *failingConnectionRepository) Register(ctx context.Context, conn *provis
 	return r.ProvisioningConnectionRepository.Register(ctx, conn, secret)
 }
 
-func (r *failingConnectionRepository) Update(ctx context.Context, conn *provisioningdomain.ProvisioningConnection, secret *string) error {
+func (r *failingConnectionRepository) Update(ctx context.Context, tenantID, applicationID string, change provisioningports.ConnectionChange) (*provisioningdomain.ProvisioningConnection, error) {
 	if r.failure != nil {
-		return r.failure
+		return nil, r.failure
 	}
-	return r.ProvisioningConnectionRepository.Update(ctx, conn, secret)
+	return r.ProvisioningConnectionRepository.Update(ctx, tenantID, applicationID, change)
 }
 
 //spec:covers REQ-SYSTEM-023: 接続の登録と更新で保存障害の詳細を公開せず、診断と相関IDを残し、接続と資格情報とイベントを変えない。

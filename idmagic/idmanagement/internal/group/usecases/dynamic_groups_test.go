@@ -29,11 +29,11 @@ func TestDynamicGroupRuleReconcilesMembership(t *testing.T) {
 	now := time.Now().UTC()
 	department := "Engineering"
 	group := &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
-	if err := groups.Save(ctx, group); err != nil {
+	if err := groups.Create(ctx, group); err != nil {
 		t.Fatal(err)
 	}
 	user := &userdomain.User{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", PasswordHash: "x", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, Attributes: map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: &department}}, CreatedAt: now, UpdatedAt: now}
-	if err := users.Save(ctx, user); err != nil {
+	if err := users.Create(ctx, user); err != nil {
 		t.Fatal(err)
 	}
 	deps := groupusecases.DynamicGroupDeps{GroupRepo: groups, UserRepo: users}
@@ -67,7 +67,7 @@ func dynamicRuleFixture(
 	groups := pgstore.NewGroupRepository(t)
 	users := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
-	if err := groups.Save(ctx, &groupdomain.Group{
+	if err := groups.Create(ctx, &groupdomain.Group{
 		ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering",
 		MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{"catalog:read"},
 		RoleDelegation: &groupdomain.GroupRoleDelegation{Roles: []string{"catalog:read"}, Expression: `user.department == "Engineering"`, ApprovedBy: "admin", ApprovedAt: now},
@@ -83,7 +83,7 @@ func dynamicRuleFixture(
 		{pgstore.ID("u_sales"), "Sales", idmdomain.UserStatusActive},
 		{pgstore.ID("u_eng_disabled"), "Engineering", idmdomain.UserStatusDisabled},
 	} {
-		if err := users.Save(ctx, &userdomain.User{
+		if err := users.Create(ctx, &userdomain.User{
 			ID: seed.id, TenantID: pgstore.ID("acme"), PreferredUsername: seed.id, PasswordHash: "x",
 			Lifecycle: userdomain.UserLifecycle{Status: seed.status},
 			Attributes: map[string]userdomain.AttributeValue{
@@ -393,7 +393,7 @@ func TestPreviewDynamicGroupRuleBoundsTheSelectionAndReportsEvaluationErrors(t *
 	ids := make([]string, 0, 101)
 	for i := range 101 {
 		id := pgstore.ID(fmt.Sprintf("bulk-%03d", i))
-		if err := users.Save(ctx, &userdomain.User{
+		if err := users.Create(ctx, &userdomain.User{
 			ID: id, TenantID: pgstore.ID("acme"), PreferredUsername: id, PasswordHash: "x",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			Attributes: map[string]userdomain.AttributeValue{
@@ -417,7 +417,7 @@ func TestPreviewDynamicGroupRuleBoundsTheSelectionAndReportsEvaluationErrors(t *
 	}
 
 	// 規則が読む属性を持たない User は、評価が実行時に落ちる。判定ではなく誤りとして返る。
-	if err := users.Save(ctx, &userdomain.User{
+	if err := users.Create(ctx, &userdomain.User{
 		ID: pgstore.ID("u_broken_preview"), TenantID: pgstore.ID("acme"), PreferredUsername: pgstore.ID("u_broken_preview"),
 		PasswordHash: "x", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),

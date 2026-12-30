@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -38,11 +40,11 @@ func newNotificationTemplateServer(t *testing.T, actor *userdomain.User) (*echo.
 	t.Helper()
 	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
 	tenantRepo := tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo
-	if err := tenantRepo.Save(context.Background(), postgresTenant("acme", "Acme")); err != nil {
+	if err := tenantRepo.Create(context.Background(), postgresTenant("acme", "Acme")); err != nil {
 		t.Fatal(err)
 	}
 	if actor != nil {
-		if err := userRepo.Save(context.Background(), actor); err != nil {
+		if err := testing_put.User(context.Background(), userRepo, actor); err != nil {
 			t.Fatal(err)
 		}
 	}

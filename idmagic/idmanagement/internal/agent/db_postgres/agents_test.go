@@ -28,7 +28,7 @@ func TestAgentRepositoryRoundTripAndBindings(t *testing.T) {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := repo.Save(ctx, agent); err != nil {
+	if err := repo.Create(ctx, agent); err != nil {
 		t.Fatalf("save agent: %v", err)
 	}
 
@@ -90,7 +90,7 @@ func TestAgentRepositoryListPage(t *testing.T) {
 			OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive,
 			CreatedAt: now, UpdatedAt: now,
 		}
-		if err := repo.Save(ctx, a); err != nil {
+		if err := repo.Create(ctx, a); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}
 	}

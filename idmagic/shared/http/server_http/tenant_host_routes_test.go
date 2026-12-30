@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	oauth2signing "github.com/ambi/idmagic/idmagic/oauth2"
@@ -42,7 +44,7 @@ func hostRoutingFixture(t *testing.T, baseDomain string, decorate ...func(*Deps)
 			CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}

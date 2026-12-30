@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
@@ -269,7 +271,7 @@ func (f *wagFixture) seedAgent(realm, id string, kind idmdomain.AgentKind) {
 		owner = f.stack.FixtureAdminID(realm)
 	}
 	now := time.Now().UTC()
-	if err := f.stack.Agents.Save(f.stack.RealmContext(f.t, realm), &agentdomain.Agent{
+	if err := testing_put.Agent(f.stack.RealmContext(f.t, realm), f.stack.Agents, &agentdomain.Agent{
 		ID: id, TenantID: f.stack.TenantID(f.t, realm), Name: id, Kind: kind, OwnerUserID: owner,
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

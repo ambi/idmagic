@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 )
@@ -175,7 +177,7 @@ func TestFederatedJWTAuthenticatesOnlyNamedClientsOfTheMappedAgent(t *testing.T)
 	}
 	named := *original
 	named.ClientID = federatedSubject
-	if err := f.s.Clients.Save(t.Context(), &named); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), f.s.Clients, &named); err != nil {
 		t.Fatal(err)
 	}
 	keyClient, _ := f.keyClient(t, "read", "client_credentials")

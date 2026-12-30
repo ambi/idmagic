@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
@@ -37,7 +39,7 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 	]`), &defs); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{TenantID: pgstore.DefaultTenant, Attributes: defs, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, m.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{TenantID: pgstore.DefaultTenant, Attributes: defs, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
@@ -67,7 +69,7 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 	}
 	// ローカルの値は管理者が設定したものとして保存し、上流の更新後に読み直す。
 	user.Attributes["approval"] = value("reviewed")
-	if err := m.UserRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, m.UserRepo, user); err != nil {
 		t.Fatal(err)
 	}
 	for _, remove := range []bool{false, true} {

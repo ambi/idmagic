@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -52,7 +56,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	users.Seed(user)
 	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	now := time.Now().UTC()
-	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(ctx, schemas, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
 			{Key: "internal_grade", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable, PII: true},
@@ -63,7 +67,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 		t.Fatal(err)
 	}
 	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
-	if err := tenants.Save(ctx, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
+	if err := testing_tenant.Put(ctx, tenants, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
 	events := &[]spec.DomainEvent{}

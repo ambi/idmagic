@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -284,7 +286,7 @@ func TestFirstPartyApplicationDeletionIsRefused(t *testing.T) {
 		t.Fatalf("client=%+v err=%v", client, err)
 	}
 	client.FirstParty = true
-	if err := f.clients.Save(t.Context(), client); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), f.clients, client); err != nil {
 		t.Fatal(err)
 	}
 	path := "/api/admin/v1/applications/" + applicationID

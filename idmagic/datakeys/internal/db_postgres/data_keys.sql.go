@@ -24,10 +24,10 @@ func (q *Queries) CountNonDestroyedDataKeys(ctx context.Context, tenantID string
 	return count, err
 }
 
-const destroyDataKey = `-- name: DestroyDataKey :exec
+const destroyDataKey = `-- name: DestroyDataKey :execrows
 UPDATE tenant_data_encryption_keys
 SET status='destroyed', wrapped_dek=NULL, destroyed_at=$3, updated_at=$3
-WHERE tenant_id=$1 AND version=$2
+WHERE tenant_id=$1 AND version=$2 AND status IN ('retiring', 'disabled')
 `
 
 type DestroyDataKeyParams struct {
@@ -36,15 +36,18 @@ type DestroyDataKeyParams struct {
 	DestroyedAt pgtype.Timestamptz
 }
 
-func (q *Queries) DestroyDataKey(ctx context.Context, arg DestroyDataKeyParams) error {
-	_, err := q.db.Exec(ctx, destroyDataKey, arg.TenantID, arg.Version, arg.DestroyedAt)
-	return err
+func (q *Queries) DestroyDataKey(ctx context.Context, arg DestroyDataKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, destroyDataKey, arg.TenantID, arg.Version, arg.DestroyedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const disableDataKey = `-- name: DisableDataKey :exec
+const disableDataKey = `-- name: DisableDataKey :execrows
 UPDATE tenant_data_encryption_keys
 SET status='disabled', disabled_at=$3, updated_at=$3
-WHERE tenant_id=$1 AND version=$2
+WHERE tenant_id=$1 AND version=$2 AND status='retiring'
 `
 
 type DisableDataKeyParams struct {
@@ -53,9 +56,12 @@ type DisableDataKeyParams struct {
 	DisabledAt pgtype.Timestamptz
 }
 
-func (q *Queries) DisableDataKey(ctx context.Context, arg DisableDataKeyParams) error {
-	_, err := q.db.Exec(ctx, disableDataKey, arg.TenantID, arg.Version, arg.DisabledAt)
-	return err
+func (q *Queries) DisableDataKey(ctx context.Context, arg DisableDataKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disableDataKey, arg.TenantID, arg.Version, arg.DisabledAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getActiveDataKey = `-- name: GetActiveDataKey :one

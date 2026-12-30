@@ -21,7 +21,7 @@ func (r *ApplicationRepository) RegisterMicrosoft365(ctx context.Context, app *a
 		if err := quota.CheckAndIncrement(ctx, app.TenantID, tenancydomain.ResourceApplications, 1); err != nil {
 			return struct{}{}, err
 		}
-		if err := saveApplication(ctx, New(tx), app); err != nil {
+		if err := insertApplication(ctx, New(tx), app); err != nil {
 			return struct{}{}, err
 		}
 		if err := r.ProtocolLinkers.CreateEntra(ctx, tx, app.TenantID, app.ID, entraTenantID); err != nil {
@@ -29,7 +29,7 @@ func (r *ApplicationRepository) RegisterMicrosoft365(ctx context.Context, app *a
 		}
 		assignmentRepo := ApplicationAssignmentRepository{Pool: sharedpg.BindTransaction(tx)}
 		for _, assignment := range assignments {
-			if err := assignmentRepo.Save(ctx, assignment); err != nil {
+			if err := assignmentRepo.Replace(ctx, assignment); err != nil {
 				return struct{}{}, err
 			}
 		}

@@ -6,6 +6,8 @@ package domain
 
 import (
 	"fmt"
+	"maps"
+	"reflect"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 )
@@ -179,4 +181,43 @@ func (s *UserImportPlanSummary) Observe(row UserImportRowPlan) {
 	case UserImportRejected:
 		s.RejectedRows++
 	}
+}
+
+// ApplyImportedChanges は、取り込みの計画が before から after へ変えた項目だけを current に当てる。
+// 計画は取り込みの開始時の値から作るので、変えない項目は、その後に確定した current の値を保つ。
+func ApplyImportedChanges(current *User, before, after User) {
+	setIfChanged(&current.PreferredUsername, before.PreferredUsername, after.PreferredUsername)
+	setIfChanged(&current.Name, before.Name, after.Name)
+	setIfChanged(&current.GivenName, before.GivenName, after.GivenName)
+	setIfChanged(&current.FamilyName, before.FamilyName, after.FamilyName)
+	setIfChanged(&current.Email, before.Email, after.Email)
+	setIfChanged(&current.EmailVerified, before.EmailVerified, after.EmailVerified)
+	setIfChanged(&current.Roles, before.Roles, after.Roles)
+	setIfChanged(&current.Lifecycle.RequiredActions, before.Lifecycle.RequiredActions, after.Lifecycle.RequiredActions)
+	current.Attributes = mergeAttributeChanges(current.Attributes, before.Attributes, after.Attributes)
+	current.UpdatedAt = after.UpdatedAt
+}
+
+func setIfChanged[T any](current *T, before, after T) {
+	if !reflect.DeepEqual(before, after) {
+		*current = after
+	}
+}
+
+func mergeAttributeChanges(current, before, after map[string]AttributeValue) map[string]AttributeValue {
+	merged := maps.Clone(current)
+	if merged == nil {
+		merged = map[string]AttributeValue{}
+	}
+	for key, value := range after {
+		if old, ok := before[key]; !ok || !reflect.DeepEqual(old, value) {
+			merged[key] = value
+		}
+	}
+	for key := range before {
+		if _, ok := after[key]; !ok {
+			delete(merged, key)
+		}
+	}
+	return merged
 }

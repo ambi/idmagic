@@ -41,7 +41,8 @@ WHERE u.tenant_id = $1 AND c.client_id IS NOT NULL
 ORDER BY c.user_id, c.client_id
 LIMIT sqlc.arg(page_limit);
 
--- name: UpsertConsent :exec
+-- name: GrantConsent :execrows
+-- 撤回していない行があれば書かない。使用量を予約した付与だけが、行を新しく占める。
 INSERT INTO consents (user_id, client_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
@@ -49,9 +50,14 @@ ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
   granted_at = EXCLUDED.granted_at,
   expires_at = EXCLUDED.expires_at,
   revoked_at = EXCLUDED.revoked_at,
-  updated_at = now();
+  updated_at = now()
+WHERE consents.revoked_at IS NOT NULL;
 
--- name: RevokeConsent :exec
+-- name: RenewConsent :execrows
+UPDATE consents SET scopes = @scopes, granted_at = @granted_at, expires_at = @expires_at, updated_at = now()
+WHERE user_id = @user_id AND client_id = @client_id AND tenant_id = @tenant_id AND revoked_at IS NULL;
+
+-- name: RevokeConsent :execrows
 UPDATE consents SET revoked_at = sqlc.arg(revoked_at), updated_at = sqlc.arg(revoked_at)
 WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND revoked_at IS NULL
   AND tenant_id = sqlc.arg(tenant_id);
@@ -111,7 +117,8 @@ WHERE u.tenant_id = $1 AND c.agent_id IS NOT NULL
 ORDER BY c.user_id DESC, c.agent_id DESC
 LIMIT sqlc.arg(page_limit);
 
--- name: UpsertAgentDelegation :exec
+-- name: GrantAgentDelegation :execrows
+-- 撤回していない行があれば書かない。使用量を予約した付与だけが、行を新しく占める。
 INSERT INTO consents (user_id, agent_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
 VALUES ($1, $2, $3, $4, $5, NULL, $6)
 ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
@@ -119,9 +126,14 @@ ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
   granted_at = EXCLUDED.granted_at,
   expires_at = EXCLUDED.expires_at,
   revoked_at = NULL,
-  updated_at = now();
+  updated_at = now()
+WHERE consents.revoked_at IS NOT NULL;
 
--- name: RevokeAgentDelegation :exec
+-- name: RenewAgentDelegation :execrows
+UPDATE consents SET scopes = @scopes, granted_at = @granted_at, expires_at = @expires_at, updated_at = now()
+WHERE user_id = @user_id AND agent_id = @agent_id AND tenant_id = @tenant_id AND revoked_at IS NULL;
+
+-- name: RevokeAgentDelegation :execrows
 UPDATE consents SET revoked_at = sqlc.arg(revoked_at), updated_at = sqlc.arg(revoked_at)
 WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id) AND revoked_at IS NULL
   AND tenant_id = sqlc.arg(tenant_id);

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
@@ -97,7 +99,7 @@ func seedSession(ctx context.Context, t *testing.T, store webauthnports.WebAuthn
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(ctx, key, webauthnports.WebAuthnSession{Payload: payload}, time.Now().Add(time.Minute)); err != nil {
+	if err := store.Replace(ctx, key, webauthnports.WebAuthnSession{Payload: payload}, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -129,7 +131,7 @@ func TestWebAuthnCeremonies_AcceptTheBodiesChromeSentThroughTheUI(t *testing.T) 
 	}
 	deps, userRepo, _ := newWebAuthnDeps(t, rp)
 	now := time.Now().UTC()
-	if err := userRepo.Save(ctx, &userdomain.User{ID: sub, TenantID: pgstore.DefaultTenant, PreferredUsername: "root", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{ID: sub, TenantID: pgstore.DefaultTenant, PreferredUsername: "root", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 

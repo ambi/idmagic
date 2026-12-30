@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
@@ -114,7 +116,7 @@ func newFederationServer(
 	}
 	for _, id := range holders {
 		email := autoLinkEmail
-		_ = users.Save(context.Background(), &userdomain.User{
+		_ = testing_put.User(context.Background(), users, &userdomain.User{
 			ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id,
 			Email: &email, EmailVerified: true, PasswordHash: "unused",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -123,7 +125,7 @@ func newFederationServer(
 	}
 
 	repos := pgstore.NewFederationRepositories(t)
-	if err := repos.Connections.Save(ctx, &federationdomain.IdentityProviderConnection{
+	if err := repos.Connections.Create(ctx, &federationdomain.IdentityProviderConnection{
 		ID: autoLinkProviderID, TenantID: tenancydomain.DefaultTenantID, DisplayName: "Workforce",
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
 		Issuer: "https://idp.example", ClientID: "client",

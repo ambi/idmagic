@@ -4,6 +4,10 @@ import (
 	"os"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -36,7 +40,7 @@ func ensureOwner(t *testing.T, tenantID string) string {
 		return id
 	}
 	now := pgtest.Now()
-	if err := users.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), users, &userdomain.User{
 		ID: id, TenantID: tenantID, PreferredUsername: "owner-" + id, CreatedAt: now, UpdatedAt: now,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {
@@ -59,7 +63,7 @@ func ensureClient(t *testing.T, tenantID, id string) {
 		return
 	}
 	now := pgtest.Now()
-	if err := clients.Save(t.Context(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(t.Context(), clients, &oauthdomain.OAuth2Client{
 		TenantID: tenantID, ClientID: id, ClientType: spec.ClientConfidential,
 		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
 		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,

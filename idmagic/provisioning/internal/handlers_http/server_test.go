@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -52,9 +54,7 @@ func newProvisioningServer(t *testing.T, module provisioning.Module) provisionin
 	for id, realm := range map[string]string{
 		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, foreignTenantID: foreignRealm,
 	} {
-		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
-		}); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}

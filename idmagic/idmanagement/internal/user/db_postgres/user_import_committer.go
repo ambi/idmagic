@@ -5,6 +5,7 @@ import (
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -34,36 +35,51 @@ func NewUserImportCommitter(pool sharedpg.DB, quotasInTx func(pgx.Tx) tenantport
 	return UserImportRowCommitter{pool: pool, quotasInTx: quotasInTx, auditInTx: auditInTx, historyInTx: historyInTx}
 }
 
-func (c UserImportRowCommitter) CommitUserImportRow(ctx context.Context, mutation userports.UserImportRowMutation) error {
+func (c UserImportRowCommitter) CommitUserImportRow(ctx context.Context, mutation userports.UserImportRowMutation) (*userdomain.User, error) {
 	tx, err := c.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // commit path makes rollback a no-op
 	if mutation.ConsumesUserQuota {
 		if err := c.quotasInTx(tx).CheckAndIncrement(ctx, mutation.After.TenantID, tenancydomain.ResourceUsers, 1); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if err := internalSaveUser(ctx, tx, mutation.After); err != nil {
-		return err
+	stored := mutation.After
+	if mutation.Before == nil {
+		err = internalSaveUser(ctx, tx, stored, createUserRow)
+	} else {
+		stored, err = updateUserInTx(ctx, tx, mutation.Before.ID, func(current *userdomain.User) (bool, error) {
+			userdomain.ApplyImportedChanges(current, *mutation.Before, *mutation.After)
+			return true, nil
+		})
+		if err == nil && stored == nil {
+			err = userports.ErrImportTargetChanged
+		}
+	}
+	if err != nil {
+		return nil, err
 	}
 	if mutation.PasswordHistoryHash != "" {
 		if err := c.historyInTx(tx).Add(ctx, mutation.After.ID, mutation.PasswordHistoryHash, mutation.Now); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	auditID, err := spec.NewUUIDv4()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := c.auditInTx(tx).Append(ctx, auditports.AuditEventRecord{
 		ID: auditID, TenantID: mutation.After.TenantID, Type: mutation.AuditEventType, OccurredAt: mutation.Now,
 		Payload: map[string]any{"actorUserId": mutation.ActorUserID, "targetUserId": mutation.After.ID, "changedFields": mutation.Changed},
 	}, mutation.After.ID); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return stored, nil
 }
 
 var _ userports.UserImportRowCommitter = UserImportRowCommitter{}

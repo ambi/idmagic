@@ -32,7 +32,7 @@ func TestPreferenceRepositoryRoundTripsAndTreatsAbsenceAsAllEnabled(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, prefs); err != nil {
+	if err := repo.Replace(ctx, prefs); err != nil {
 		t.Fatal(err)
 	}
 	found, err = repo.Find(ctx, user.ID)
@@ -51,7 +51,7 @@ func TestPreferenceRepositoryRoundTripsAndTreatsAbsenceAsAllEnabled(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, cleared); err != nil {
+	if err := repo.Replace(ctx, cleared); err != nil {
 		t.Fatal(err)
 	}
 	found, err = repo.Find(ctx, user.ID)

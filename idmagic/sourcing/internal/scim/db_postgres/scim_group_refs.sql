@@ -1,9 +1,6 @@
--- name: SaveScimGroupRef :exec
+-- name: CreateScimGroupRef :exec
 INSERT INTO scim_group_refs (tenant_id, scim_id, group_id)
-VALUES ($1, $2, $3)
-ON CONFLICT (tenant_id, scim_id) DO UPDATE SET
-    group_id=EXCLUDED.group_id,
-    updated_at=now();
+VALUES ($1, $2, $3);
 
 -- name: FindScimGroupRefByScimID :one
 SELECT tenant_id, scim_id, group_id FROM scim_group_refs WHERE tenant_id = $1 AND scim_id = $2;

@@ -136,7 +136,7 @@ func TestLeakedPasswordWithoutASecondFactorIsRemediatedByAReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := server.module.PasswordResetTokenStore.Save(testing_tenant.Default(t.Context()), issued.Envelope); err != nil {
+	if err := server.module.PasswordResetTokenStore.Create(testing_tenant.Default(t.Context()), issued.Envelope); err != nil {
 		t.Fatal(err)
 	}
 	if status, code, _ := browser.post(t, "/realms/default/api/auth/reset-password", map[string]string{

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
@@ -263,7 +265,7 @@ func TestDeleteAgentRemovesBindingsAndReleasesQuota(t *testing.T) {
 	}
 	groups := deps.GroupMemberships.(*pgstore.GroupRepository)
 	bots := &groupdomain.Group{ID: pgstore.ID("bots"), TenantID: tenancydomain.DefaultTenantID, Name: "bots", MemberType: groupdomain.GroupMemberAgent, Roles: []string{}, CreatedAt: agentRulesNow, UpdatedAt: agentRulesNow}
-	if err := groups.Save(ctx, bots); err != nil {
+	if err := groups.Create(ctx, bots); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddAgentMember(ctx, tenancydomain.DefaultTenantID, &groupdomain.GroupAgentMember{GroupID: bots.ID, AgentID: deploy, CreatedAt: agentRulesNow}); err != nil {
@@ -356,7 +358,7 @@ func TestEnablingAnAgentWhoseOwnerIsInactiveIsRefused(t *testing.T) {
 		t.Fatalf("owner=%v err=%v", owner, err)
 	}
 	owner.Lifecycle.Status = idmdomain.UserStatusDisabled
-	if err := deps.UserRepo.Save(ctx, owner); err != nil {
+	if err := testing_put.User(ctx, deps.UserRepo, owner); err != nil {
 		t.Fatal(err)
 	}
 	*events = nil

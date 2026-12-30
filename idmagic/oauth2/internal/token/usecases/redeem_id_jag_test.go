@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -90,7 +92,7 @@ func newIDJAGRedeemFixture(t *testing.T, dpop ...bool) *idJagRedeemFixture {
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "public-client", ClientType: spec.ClientPublic, Scope: "chat.read", CreatedAt: now})
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	for id, status := range map[string]idmdomain.UserStatus{pgstore.ID("local-1"): idmdomain.UserStatusActive, pgstore.ID("local-suspended"): idmdomain.UserStatusDisabled} {
-		if err := users.Save(ctx, &userdomain.User{ID: id, TenantID: kernel.DefaultTenantID, PreferredUsername: id, CreatedAt: now, UpdatedAt: now, Lifecycle: userdomain.UserLifecycle{Status: status}}); err != nil {
+		if err := testing_put.User(ctx, users, &userdomain.User{ID: id, TenantID: kernel.DefaultTenantID, PreferredUsername: id, CreatedAt: now, UpdatedAt: now, Lifecycle: userdomain.UserLifecycle{Status: status}}); err != nil {
 			t.Fatal(err)
 		}
 	}

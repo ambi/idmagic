@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -47,22 +49,22 @@ func runBuiltinUniqueAttribute(t *testing.T, newFixture NewFixture) {
 	f := newFixture(t)
 	ctx := context.Background()
 	const key = "on_premises_immutable_id"
-	if err := f.Users.Save(ctx, withString(user(t, f.TenantA, "holder", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")); err != nil {
+	if err := f.Users.Create(ctx, withString(user(t, f.TenantA, "holder", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")); err != nil {
 		t.Fatalf("holder: Save: %v", err)
 	}
-	wantConflict(t, f.Users.Save(ctx, withString(user(t, f.TenantA, "no-schema", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")), key, "a tenant without a schema")
+	wantConflict(t, f.Users.Create(ctx, withString(user(t, f.TenantA, "no-schema", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")), key, "a tenant without a schema")
 
-	if err := f.Schemas.Save(ctx, uniqueSchema(f.TenantA, f, stringDef("employee_no", false))); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, f.Schemas, uniqueSchema(f.TenantA, f, stringDef("employee_no", false))); err != nil {
 		t.Fatalf("Save schema: %v", err)
 	}
-	wantConflict(t, f.Users.Save(ctx, withString(user(t, f.TenantA, "with-schema", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")), key, "after a schema without the key is saved")
+	wantConflict(t, f.Users.Create(ctx, withString(user(t, f.TenantA, "with-schema", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")), key, "after a schema without the key is saved")
 
 	if err := f.Schemas.Delete(ctx, f.TenantA); err != nil {
 		t.Fatalf("Delete schema: %v", err)
 	}
-	wantConflict(t, f.Users.Save(ctx, withString(user(t, f.TenantA, "deleted-schema", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")), key, "after the schema is deleted")
+	wantConflict(t, f.Users.Create(ctx, withString(user(t, f.TenantA, "deleted-schema", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")), key, "after the schema is deleted")
 
-	if err := f.Users.Save(ctx, withString(user(t, f.TenantB, "other-tenant", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")); err != nil {
+	if err := f.Users.Create(ctx, withString(user(t, f.TenantB, "other-tenant", f.Now), key, "/xmWb4aLEdC0LQDAT8lk/w==")); err != nil {
 		t.Fatalf("same value in another tenant: Save: %v", err)
 	}
 }
@@ -75,13 +77,13 @@ func runUniqueAttributeValues(t *testing.T, newFixture NewFixture) {
 	ctx := context.Background()
 	mustSave := func(u *userdomain.User, when string) {
 		t.Helper()
-		if err := f.Users.Save(ctx, u); err != nil {
+		if err := testing_put.User(ctx, f.Users, u); err != nil {
 			t.Fatalf("%s: Save: %v", when, err)
 		}
 	}
 	mustSaveSchema := func(s *userdomain.TenantUserAttributeSchema, when string) {
 		t.Helper()
-		if err := f.Schemas.Save(ctx, s); err != nil {
+		if err := testing_put.UserAttributeSchema(ctx, f.Schemas, s); err != nil {
 			t.Fatalf("%s: Save schema: %v", when, err)
 		}
 	}
@@ -92,7 +94,7 @@ func runUniqueAttributeValues(t *testing.T, newFixture NewFixture) {
 
 	// 作成も更新も、ほかの User の値を奪えない。拒否した保存は User を変えない。
 	second := withString(user(t, f.TenantA, "second", f.Now), "source_anchor", "anchor-1")
-	wantConflict(t, f.Users.Save(ctx, second), "source_anchor", "create with a taken value")
+	wantConflict(t, f.Users.Create(ctx, second), "source_anchor", "create with a taken value")
 	if got, err := f.Users.FindBySub(ctx, second.ID); err != nil || got != nil {
 		t.Fatalf("refused create stored the user: (%+v, %v)", got, err)
 	}
@@ -121,7 +123,7 @@ func runUniqueAttributeValues(t *testing.T, newFixture NewFixture) {
 	mustSave(withString(user(t, f.TenantA, "successor", f.Now), "source_anchor", "anchor-1"), "successor takes the freed value")
 
 	// 重なる値を持つ属性は unique にできず、スキーマは変わらない。
-	err = f.Schemas.Save(ctx, uniqueSchema(f.TenantA, f, stringDef("source_anchor", true), stringDef("employee_no", true)))
+	err = testing_put.UserAttributeSchema(ctx, f.Schemas, uniqueSchema(f.TenantA, f, stringDef("source_anchor", true), stringDef("employee_no", true)))
 	var notUnique *userports.AttributeValuesNotUniqueError
 	if !errors.As(err, &notUnique) || notUnique.Key != "employee_no" {
 		t.Fatalf("unique over duplicates: err = %v, want AttributeValuesNotUniqueError for employee_no", err)
@@ -133,7 +135,7 @@ func runUniqueAttributeValues(t *testing.T, newFixture NewFixture) {
 	// 重なりを解けば unique にでき、それまでの値も以後の保存の重複を止める。
 	mustSave(withString(duplicate, "employee_no", "E-2"), "resolve the duplicate")
 	mustSaveSchema(uniqueSchema(f.TenantA, f, stringDef("source_anchor", true), stringDef("employee_no", true)), "unique employee_no")
-	wantConflict(t, f.Users.Save(ctx, withString(withString(user(t, f.TenantA, "employee-c", f.Now), "source_anchor", "anchor-c"), "employee_no", "E-1")),
+	wantConflict(t, f.Users.Create(ctx, withString(withString(user(t, f.TenantA, "employee-c", f.Now), "source_anchor", "anchor-c"), "employee_no", "E-1")),
 		"employee_no", "a value written before the attribute became unique")
 
 	// unique でなくした属性は、重なる値を受け付ける。
@@ -150,20 +152,20 @@ func runCaseInsensitiveUniqueAttribute(t *testing.T, newFixture NewFixture) {
 	a := withString(user(t, f.TenantA, "yamada", f.Now), key, "Yamada@corp.local")
 	b := withString(user(t, f.TenantA, "second", f.Now), key, "yamada@corp.local")
 	for _, u := range []*userdomain.User{a, b} {
-		if err := f.Users.Save(ctx, u); err != nil {
+		if err := f.Users.Create(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}
 	def := stringDef(key, true)
 	def.CaseInsensitive = true
 	var conflict *userports.AttributeValuesNotUniqueError
-	if err := f.Schemas.Save(ctx, uniqueSchema(f.TenantA, f, def)); !errors.As(err, &conflict) {
+	if err := testing_put.UserAttributeSchema(ctx, f.Schemas, uniqueSchema(f.TenantA, f, def)); !errors.As(err, &conflict) {
 		t.Fatalf("schema with case collision: %v", err)
 	}
-	if err := f.Users.Save(ctx, withString(b, key, "other@corp.local")); err != nil {
+	if err := testing_put.User(ctx, f.Users, withString(b, key, "other@corp.local")); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Schemas.Save(ctx, uniqueSchema(f.TenantA, f, def)); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, f.Schemas, uniqueSchema(f.TenantA, f, def)); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.Users.FindByLoginIdentifier(ctx, f.TenantA, key, "YAMADA@CORP.LOCAL"); err != nil || got == nil || got.ID != a.ID {
@@ -172,5 +174,5 @@ func runCaseInsensitiveUniqueAttribute(t *testing.T, newFixture NewFixture) {
 	if got, err := f.Users.FindByLoginIdentifier(ctx, f.TenantB, key, "YAMADA@CORP.LOCAL"); err != nil || got != nil {
 		t.Fatalf("cross-tenant lookup: %v %v", got, err)
 	}
-	wantConflict(t, f.Users.Save(ctx, withString(b, key, "YAMADA@CORP.LOCAL")), key, "case-insensitive collision")
+	wantConflict(t, testing_put.User(ctx, f.Users, withString(b, key, "YAMADA@CORP.LOCAL")), key, "case-insensitive collision")
 }

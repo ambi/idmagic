@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
@@ -79,14 +81,14 @@ func seededExportDepsWithQuotas(t *testing.T) (idmusecases.DataExportDeps, *even
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
 	email := "alice@example.com"
 	name := "Alice"
-	if err := users.Save(ctx, &userdomain.User{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", PasswordHash: "secret-hash", Email: &email, Name: &name, Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := users.Create(ctx, &userdomain.User{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", PasswordHash: "secret-hash", Email: &email, Name: &name, Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	// A username crafted to trigger CSV formula injection.
-	if err := users.Save(ctx, &userdomain.User{ID: pgstore.ID("u2"), TenantID: pgstore.ID("acme"), PreferredUsername: "=cmd|calc", PasswordHash: "secret-hash", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := users.Create(ctx, &userdomain.User{ID: pgstore.ID("u2"), TenantID: pgstore.ID("acme"), PreferredUsername: "=cmd|calc", PasswordHash: "secret-hash", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := groups.Create(ctx, &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	rec := &eventRecorder{}
@@ -453,7 +455,7 @@ func transferLimitExportDeps(t *testing.T, policy idmdomain.CSVTransferPolicy, l
 		{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now},
 		{ID: pgstore.ID("u2"), TenantID: pgstore.ID("acme"), PreferredUsername: longValue, Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now},
 	} {
-		if err := users.Save(ctx, user); err != nil {
+		if err := testing_put.User(ctx, users, user); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -461,7 +463,7 @@ func transferLimitExportDeps(t *testing.T, policy idmdomain.CSVTransferPolicy, l
 		{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", Roles: []string{}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now},
 		{ID: pgstore.ID("g2"), TenantID: pgstore.ID("acme"), Name: longValue, Roles: []string{}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now},
 	} {
-		if err := groups.Save(ctx, group); err != nil {
+		if err := testing_put.Group(ctx, groups, group); err != nil {
 			t.Fatal(err)
 		}
 	}

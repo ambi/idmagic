@@ -8,7 +8,8 @@ import (
 
 type RefreshTokenStore interface {
 	FindByHash(ctx context.Context, hash string) (*oauthdomain.RefreshTokenRecord, error)
-	Save(ctx context.Context, rec *oauthdomain.RefreshTokenRecord) error
+	// Create は新しいリフレッシュトークンを保存する。同じ ID の行があれば失敗し、失効した記録を変えない。
+	Create(ctx context.Context, rec *oauthdomain.RefreshTokenRecord) error
 	// Rotate は parentId を rotated にしつつ新レコードを atomic に保存。
 	// 親が Rotated、Revoked、または存在しない場合は新レコードを保存せず (nil, nil) を返す。
 	// エラーはストレージ障害だけに使う。

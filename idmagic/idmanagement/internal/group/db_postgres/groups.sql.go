@@ -102,6 +102,77 @@ func (q *Queries) CountGroupsByTenant(ctx context.Context, arg CountGroupsByTena
 	return count, err
 }
 
+const createDynamicGroupRule = `-- name: CreateDynamicGroupRule :exec
+INSERT INTO dynamic_group_rules (group_id,tenant_id,expression,enabled,version,referenced_attributes,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+`
+
+type CreateDynamicGroupRuleParams struct {
+	GroupID              string
+	TenantID             string
+	Expression           string
+	Enabled              bool
+	Version              int64
+	ReferencedAttributes []byte
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+func (q *Queries) CreateDynamicGroupRule(ctx context.Context, arg CreateDynamicGroupRuleParams) error {
+	_, err := q.db.Exec(ctx, createDynamicGroupRule,
+		arg.GroupID,
+		arg.TenantID,
+		arg.Expression,
+		arg.Enabled,
+		arg.Version,
+		arg.ReferencedAttributes,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const createGroup = `-- name: CreateGroup :exec
+INSERT INTO groups (id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+`
+
+type CreateGroupParams struct {
+	ID              string
+	TenantID        string
+	Name            string
+	Description     pgtype.Text
+	Email           pgtype.Text
+	Attributes      []byte
+	Roles           []byte
+	MembershipType  string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	NameKey         string
+	UpstreamManaged bool
+	RoleDelegation  []byte
+	MemberType      string
+}
+
+func (q *Queries) CreateGroup(ctx context.Context, arg CreateGroupParams) error {
+	_, err := q.db.Exec(ctx, createGroup,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Description,
+		arg.Email,
+		arg.Attributes,
+		arg.Roles,
+		arg.MembershipType,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.NameKey,
+		arg.UpstreamManaged,
+		arg.RoleDelegation,
+		arg.MemberType,
+	)
+	return err
+}
+
 const deleteGroup = `-- name: DeleteGroup :exec
 DELETE FROM groups WHERE tenant_id=$1 AND id=$2
 `
@@ -718,81 +789,6 @@ func (q *Queries) RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberPa
 	return result.RowsAffected(), nil
 }
 
-const saveDynamicGroupRule = `-- name: SaveDynamicGroupRule :exec
-INSERT INTO dynamic_group_rules (group_id,tenant_id,expression,enabled,version,referenced_attributes,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (group_id) DO UPDATE SET expression=EXCLUDED.expression,enabled=EXCLUDED.enabled,version=EXCLUDED.version,referenced_attributes=EXCLUDED.referenced_attributes,updated_at=EXCLUDED.updated_at
-`
-
-type SaveDynamicGroupRuleParams struct {
-	GroupID              string
-	TenantID             string
-	Expression           string
-	Enabled              bool
-	Version              int64
-	ReferencedAttributes []byte
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-}
-
-func (q *Queries) SaveDynamicGroupRule(ctx context.Context, arg SaveDynamicGroupRuleParams) error {
-	_, err := q.db.Exec(ctx, saveDynamicGroupRule,
-		arg.GroupID,
-		arg.TenantID,
-		arg.Expression,
-		arg.Enabled,
-		arg.Version,
-		arg.ReferencedAttributes,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
-const saveGroup = `-- name: SaveGroup :exec
-INSERT INTO groups (id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,name_key=EXCLUDED.name_key,description=EXCLUDED.description,
- email=EXCLUDED.email,attributes=EXCLUDED.attributes,
- roles=EXCLUDED.roles,updated_at=EXCLUDED.updated_at,
- upstream_managed=groups.upstream_managed OR EXCLUDED.upstream_managed
-`
-
-type SaveGroupParams struct {
-	ID              string
-	TenantID        string
-	Name            string
-	Description     pgtype.Text
-	Email           pgtype.Text
-	Attributes      []byte
-	Roles           []byte
-	MembershipType  string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	NameKey         string
-	UpstreamManaged bool
-	RoleDelegation  []byte
-	MemberType      string
-}
-
-func (q *Queries) SaveGroup(ctx context.Context, arg SaveGroupParams) error {
-	_, err := q.db.Exec(ctx, saveGroup,
-		arg.ID,
-		arg.TenantID,
-		arg.Name,
-		arg.Description,
-		arg.Email,
-		arg.Attributes,
-		arg.Roles,
-		arg.MembershipType,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-		arg.NameKey,
-		arg.UpstreamManaged,
-		arg.RoleDelegation,
-		arg.MemberType,
-	)
-	return err
-}
-
 const setGroupRoleDelegation = `-- name: SetGroupRoleDelegation :execrows
 UPDATE groups SET role_delegation=$3, updated_at=$4 WHERE tenant_id=$1 AND id=$2
 `
@@ -815,4 +811,68 @@ func (q *Queries) SetGroupRoleDelegation(ctx context.Context, arg SetGroupRoleDe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updateDynamicGroupRule = `-- name: UpdateDynamicGroupRule :exec
+UPDATE dynamic_group_rules SET expression = $1,enabled = $2,version = $3,
+ referenced_attributes = $4,updated_at = $5
+WHERE tenant_id = $6 AND group_id = $7
+`
+
+type UpdateDynamicGroupRuleParams struct {
+	Expression           string
+	Enabled              bool
+	Version              int64
+	ReferencedAttributes []byte
+	UpdatedAt            time.Time
+	TenantID             string
+	GroupID              string
+}
+
+func (q *Queries) UpdateDynamicGroupRule(ctx context.Context, arg UpdateDynamicGroupRuleParams) error {
+	_, err := q.db.Exec(ctx, updateDynamicGroupRule,
+		arg.Expression,
+		arg.Enabled,
+		arg.Version,
+		arg.ReferencedAttributes,
+		arg.UpdatedAt,
+		arg.TenantID,
+		arg.GroupID,
+	)
+	return err
+}
+
+const updateGroup = `-- name: UpdateGroup :exec
+UPDATE groups SET name = $1,name_key = $2,description = $3,email = $4,attributes = $5,
+ roles = $6,updated_at = $7,upstream_managed=upstream_managed OR $8
+WHERE tenant_id = $9 AND id = $10
+`
+
+type UpdateGroupParams struct {
+	Name            string
+	NameKey         string
+	Description     pgtype.Text
+	Email           pgtype.Text
+	Attributes      []byte
+	Roles           []byte
+	UpdatedAt       time.Time
+	UpstreamManaged bool
+	TenantID        string
+	ID              string
+}
+
+func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) error {
+	_, err := q.db.Exec(ctx, updateGroup,
+		arg.Name,
+		arg.NameKey,
+		arg.Description,
+		arg.Email,
+		arg.Attributes,
+		arg.Roles,
+		arg.UpdatedAt,
+		arg.UpstreamManaged,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }

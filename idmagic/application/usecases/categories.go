@@ -61,7 +61,7 @@ func CreateCategory(ctx context.Context, deps CategoryDeps, in CreateCategoryInp
 		TenantID: tenantID, ID: id, Name: name, Position: position,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := deps.Repo.Save(ctx, category); err != nil {
+	if err := deps.Repo.Create(ctx, category); err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &appdomain.ApplicationCategoryCreated{At: now, TenantID: tenantID, ActorUserID: in.ActorUserID, CategoryID: id})
@@ -90,40 +90,39 @@ type UpdateCategoryInput struct {
 
 func UpdateCategory(ctx context.Context, deps CategoryDeps, in UpdateCategoryInput) (*appdomain.ApplicationCategory, error) {
 	tenantID := tenantports.TenantID(ctx)
-	category, err := deps.Repo.FindByID(ctx, tenantID, in.CategoryID)
+	var name *string
+	if in.Name != nil {
+		trimmed := strings.TrimSpace(*in.Name)
+		name = &trimmed
+	}
+	changed := false
+	updated, err := deps.Repo.Update(ctx, tenantID, in.CategoryID, func(category *appdomain.ApplicationCategory) (bool, error) {
+		if name != nil && *name == "" {
+			return false, ErrCategoryNameRequired
+		}
+		if name != nil && *name != category.Name {
+			category.Name, changed = *name, true
+		}
+		if in.Position != nil && *in.Position != category.Position {
+			category.Position, changed = *in.Position, true
+		}
+		if changed {
+			category.UpdatedAt = adminNow(in.Now)
+		}
+		return changed, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if category == nil {
+	if updated == nil {
 		return nil, ErrCategoryNotFound
 	}
-	updated := *category
-	changed := false
-	if in.Name != nil {
-		name := strings.TrimSpace(*in.Name)
-		if name == "" {
-			return nil, ErrCategoryNameRequired
-		}
-		if name != category.Name {
-			updated.Name = name
-			changed = true
-		}
+	if changed {
+		emit(deps.Emit, &appdomain.ApplicationCategoryUpdated{
+			At: updated.UpdatedAt, TenantID: tenantID, ActorUserID: in.ActorUserID, CategoryID: updated.ID,
+		})
 	}
-	if in.Position != nil && *in.Position != category.Position {
-		updated.Position = *in.Position
-		changed = true
-	}
-	if !changed {
-		return &updated, nil
-	}
-	updated.UpdatedAt = adminNow(in.Now)
-	if err := deps.Repo.Save(ctx, &updated); err != nil {
-		return nil, err
-	}
-	emit(deps.Emit, &appdomain.ApplicationCategoryUpdated{
-		At: updated.UpdatedAt, TenantID: tenantID, ActorUserID: in.ActorUserID, CategoryID: category.ID,
-	})
-	return &updated, nil
+	return updated, nil
 }
 
 func DeleteCategory(ctx context.Context, deps CategoryDeps, actorUserID, categoryID string, now time.Time) error {
@@ -183,19 +182,16 @@ func SetApplicationCategories(ctx context.Context, deps CategoryDeps, in SetAppl
 		seen[id] = struct{}{}
 		cleaned = append(cleaned, id)
 	}
-	updated := *app
-	if app.Protocol != nil {
-		protocol := *app.Protocol
-		updated.Protocol = &protocol
-	}
-	updated.CategoryIDs = cleaned
-	updated.UpdatedAt = adminNow(in.Now)
-	if err := deps.AppRepo.Save(ctx, &updated); err != nil {
+	updated, err := deps.AppRepo.Update(ctx, tenantID, in.ApplicationID, func(app *appdomain.Application) (*appdomain.Application, error) {
+		app.CategoryIDs, app.UpdatedAt = cleaned, adminNow(in.Now)
+		return app, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &appdomain.ApplicationUpdated{
 		At: updated.UpdatedAt, TenantID: tenantID, ActorUserID: in.ActorUserID,
 		ApplicationID: app.ID, ChangedFields: []string{"category_ids"},
 	})
-	return &updated, nil
+	return updated, nil
 }

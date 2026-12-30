@@ -1128,6 +1128,22 @@ func (q *Queries) ListUnsettledProvisioningTasksByConnection(ctx context.Context
 	return items, nil
 }
 
+const lockProvisioningConnection = `-- name: LockProvisioningConnection :one
+SELECT application_id FROM provisioning_connections WHERE tenant_id=$1 AND application_id=$2 FOR UPDATE
+`
+
+type LockProvisioningConnectionParams struct {
+	TenantID      string
+	ApplicationID string
+}
+
+func (q *Queries) LockProvisioningConnection(ctx context.Context, arg LockProvisioningConnectionParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockProvisioningConnection, arg.TenantID, arg.ApplicationID)
+	var application_id string
+	err := row.Scan(&application_id)
+	return application_id, err
+}
+
 const materializeProvisioningScheduledDeprovision = `-- name: MaterializeProvisioningScheduledDeprovision :one
 WITH materialized AS (
   UPDATE provisioning_scheduled_deprovisions AS s SET status='materialized', task_id=$1, updated_at=$2
@@ -1363,10 +1379,10 @@ func (q *Queries) UpdateProvisioningConnectionWithSecret(ctx context.Context, ar
 	return err
 }
 
-const updateProvisioningTaskStatus = `-- name: UpdateProvisioningTaskStatus :exec
+const updateProvisioningTaskStatus = `-- name: UpdateProvisioningTaskStatus :execrows
 UPDATE provisioning_tasks SET status=$3, last_error=$4, updated_at=now(),
   completed_at = CASE WHEN $3 IN ('succeeded','dead_letter') THEN now() ELSE completed_at END
-WHERE tenant_id=$1 AND id=$2
+WHERE tenant_id=$1 AND id=$2 AND status NOT IN ('succeeded','dead_letter')
 `
 
 type UpdateProvisioningTaskStatusParams struct {
@@ -1376,14 +1392,17 @@ type UpdateProvisioningTaskStatusParams struct {
 	LastError pgtype.Text
 }
 
-func (q *Queries) UpdateProvisioningTaskStatus(ctx context.Context, arg UpdateProvisioningTaskStatusParams) error {
-	_, err := q.db.Exec(ctx, updateProvisioningTaskStatus,
+func (q *Queries) UpdateProvisioningTaskStatus(ctx context.Context, arg UpdateProvisioningTaskStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateProvisioningTaskStatus,
 		arg.TenantID,
 		arg.ID,
 		arg.Status,
 		arg.LastError,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertRemoteResourceLink = `-- name: UpsertRemoteResourceLink :exec
@@ -1392,6 +1411,7 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (connection_id, source_type, source_id) DO UPDATE SET
   remote_id=EXCLUDED.remote_id, external_id=EXCLUDED.external_id, etag=EXCLUDED.etag, active=EXCLUDED.active,
   last_synced_version=EXCLUDED.last_synced_version, updated_at=EXCLUDED.updated_at
+WHERE provisioning_remote_links.last_synced_version < EXCLUDED.last_synced_version
 `
 
 type UpsertRemoteResourceLinkParams struct {

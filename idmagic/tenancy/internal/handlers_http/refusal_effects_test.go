@@ -21,6 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -65,7 +69,7 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 		postgresTenant("acme", "Acme"),
 		postgresTenant("beta", "Beta"),
 	} {
-		if err := tenantRepo.Save(ctx, tenant); err != nil {
+		if err := testing_tenant.Put(ctx, tenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,7 +77,7 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
 	resolver := &fakeAuthnResolver{}
 	for index, actor := range actors {
-		if err := userRepo.Save(context.Background(), actor); err != nil {
+		if err := testing_put.User(context.Background(), userRepo, actor); err != nil {
 			t.Fatal(err)
 		}
 		if index == 0 {

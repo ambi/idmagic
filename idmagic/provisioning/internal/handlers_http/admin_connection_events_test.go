@@ -10,6 +10,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -37,7 +41,7 @@ func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 	now := clock.Now()
 	connections := provisioningStores(t).ConnectionRepo
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
@@ -81,7 +85,7 @@ func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 	if err := saved.Quarantine("too many failures", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.Update(testing_tenant.Default(context.Background()), saved, nil); err != nil {
+	if err := testing_connections.Put(testing_tenant.Default(context.Background()), connections, saved); err != nil {
 		t.Fatal(err)
 	}
 	if got := request(http.MethodPost, base+"/resume", nil); got.Code != http.StatusOK {

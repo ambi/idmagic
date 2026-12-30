@@ -9,7 +9,8 @@ import (
 )
 
 type AuthorizationRequestStore interface {
-	Save(ctx context.Context, req *oauthdomain.AuthorizationRequest) error
+	// Create は新しい認可の要求を保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, req *oauthdomain.AuthorizationRequest) error
 	Find(ctx context.Context, id string) (*oauthdomain.AuthorizationRequest, error)
 	UpdateState(ctx context.Context, id string, state spec.AuthorizationCodeFlowState) error
 	AttachAuthentication(ctx context.Context, id, sub string, authTime int64, amr []string, acr, sid string) error
@@ -23,7 +24,8 @@ type AuthorizationRequestStore interface {
 }
 
 type AuthorizationCodeStore interface {
-	Save(ctx context.Context, code *oauthdomain.AuthorizationCodeRecord) error
+	// Create は新しい認可コードを保存する。同じコードの行があれば失敗し、使用済みの記録を変えない。
+	Create(ctx context.Context, code *oauthdomain.AuthorizationCodeRecord) error
 	Find(ctx context.Context, code string) (*oauthdomain.AuthorizationCodeRecord, error)
 	// Redeem は code を atomic に redeemed にする。既に redeemed なら nil。
 	Redeem(ctx context.Context, code string, now time.Time) (*oauthdomain.AuthorizationCodeRecord, error)
@@ -39,7 +41,8 @@ type AuthorizationCodeStore interface {
 }
 
 type PARStore interface {
-	Save(ctx context.Context, rec *oauthdomain.PARRecord) error
+	// Create は新しい PAR の記録を保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, rec *oauthdomain.PARRecord) error
 	Find(ctx context.Context, requestURI string) (*oauthdomain.PARRecord, error)
 	// Consume は now で期限内かつ未使用の要求を使用済みにして返す。なければ nil を返す。
 	Consume(ctx context.Context, requestURI string, now time.Time) (*oauthdomain.PARRecord, error)

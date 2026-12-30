@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -66,7 +68,7 @@ func TestAgentAccessSummaryReflectsChangesAndTenantBoundary(t *testing.T) {
 	foreign := *other
 	foreign.ID, foreign.TenantID = "00000000-0000-4000-8000-000000000323", f.s.TenantID(t, stack.OtherRealm)
 	foreign.OwnerUserID = f.s.FixtureAdminID(stack.OtherRealm)
-	if err := f.s.Agents.Save(context.Background(), &foreign); err != nil {
+	if err := testing_put.Agent(context.Background(), f.s.Agents, &foreign); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{foreign.ID, "00000000-0000-4000-8000-000000000324"} {

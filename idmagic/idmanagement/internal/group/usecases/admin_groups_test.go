@@ -411,12 +411,12 @@ type failFirstGroupSave struct {
 
 var errGroupSaveConflict = errors.New("group name already taken")
 
-func (r *failFirstGroupSave) Save(ctx context.Context, group *groupdomain.Group) error {
+func (r *failFirstGroupSave) Create(ctx context.Context, group *groupdomain.Group) error {
 	if !r.failed {
 		r.failed = true
 		return errGroupSaveConflict
 	}
-	return r.GroupRepository.Save(ctx, group)
+	return r.GroupRepository.Create(ctx, group)
 }
 
 //spec:covers REQ-TENANCY-050: 保存に失敗した Group の作成は groups の使用量を残さず、同じ上限で次の作成が成功する。

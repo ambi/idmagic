@@ -50,7 +50,7 @@ func TestMfaFactorRepositoryRoundTrip(t *testing.T) {
 		Label:     new("Authenticator"),
 		CreatedAt: now,
 	}
-	if err := repo.Save(ctx, factor); err != nil {
+	if err := repo.Create(ctx, factor); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -99,7 +99,7 @@ func TestMfaFactorRepositoryDualReadsLegacyPlaintext(t *testing.T) {
 	ctx := tenantports.WithTenant(context.Background(), tenant, "", "")
 	repo := &MfaFactorRepository{Pool: db, Cipher: newTestCipher(t, tenant.ID)}
 
-	if err := New(db).UpsertMfaFactor(ctx, UpsertMfaFactorParams{
+	if err := New(db).CreateMfaFactor(ctx, CreateMfaFactorParams{
 		UserID:    user.ID,
 		Type:      string(spec.MfaFactorTOTP),
 		Secret:    pgtype.Text{String: "legacy-plaintext", Valid: true},
@@ -131,7 +131,7 @@ func TestMfaFactorRepositoryDecryptFailsClosedForWrongTenant(t *testing.T) {
 	repo := &MfaFactorRepository{Pool: db, Cipher: cipher}
 
 	factor := &totpdomain.MfaFactor{UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: new("secret"), CreatedAt: pgfixtures.TestClock()}
-	if err := repo.Save(ctx, factor); err != nil {
+	if err := repo.Create(ctx, factor); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 

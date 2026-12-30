@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
@@ -53,7 +57,7 @@ func newRefreshFixture(t *testing.T, sc *oauthdomain.SenderConstraint, now time.
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 	})
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -67,7 +71,7 @@ func newRefreshFixture(t *testing.T, sc *oauthdomain.SenderConstraint, now time.
 	// 期限を上書きして AbsoluteExpiresAt の境界を意図した値に揃える。
 	gen.Record.AbsoluteExpiresAt = now.Add(ttl)
 	gen.Record.TenantID = pgstore.DefaultTenant
-	if err := refreshStore.Save(testing_tenant.Default(context.Background()), gen.Record); err != nil {
+	if err := refreshStore.Create(testing_tenant.Default(context.Background()), gen.Record); err != nil {
 		t.Fatal(err)
 	}
 
@@ -202,7 +206,7 @@ func TestRefreshTokensRejectsATokenPresentedByAnotherClient(t *testing.T) {
 	now := time.Now().UTC()
 	f := newRefreshFixture(t, nil, now, time.Hour)
 	ctx := testing_tenant.Default(context.Background())
-	if err := f.deps.ClientRepo.Save(ctx, &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(ctx, f.deps.ClientRepo, &oauthdomain.OAuth2Client{
 		TenantID: f.record.TenantID, ClientID: "other-client", ClientType: spec.ClientConfidential,
 		RedirectURIs:             []string{"https://other.example/cb"},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken},

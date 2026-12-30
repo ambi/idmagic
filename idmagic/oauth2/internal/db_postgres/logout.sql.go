@@ -12,6 +12,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createLogoutNotification = `-- name: CreateLogoutNotification :exec
+INSERT INTO oauth2_logout_notifications (
+    id, tenant_id, sid, client_id, logout_token_jti, target_uri, state,
+    attempts, last_error, job_id, created_at, delivered_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+)
+`
+
+type CreateLogoutNotificationParams struct {
+	ID             string
+	TenantID       string
+	Sid            string
+	ClientID       string
+	LogoutTokenJti string
+	TargetUri      string
+	State          string
+	Attempts       int64
+	LastError      pgtype.Text
+	JobID          pgtype.UUID
+	CreatedAt      time.Time
+	DeliveredAt    pgtype.Timestamptz
+}
+
+func (q *Queries) CreateLogoutNotification(ctx context.Context, arg CreateLogoutNotificationParams) error {
+	_, err := q.db.Exec(ctx, createLogoutNotification,
+		arg.ID,
+		arg.TenantID,
+		arg.Sid,
+		arg.ClientID,
+		arg.LogoutTokenJti,
+		arg.TargetUri,
+		arg.State,
+		arg.Attempts,
+		arg.LastError,
+		arg.JobID,
+		arg.CreatedAt,
+		arg.DeliveredAt,
+	)
+	return err
+}
+
 const findLogoutNotificationByID = `-- name: FindLogoutNotificationByID :one
 SELECT id, tenant_id, sid, client_id, logout_token_jti, target_uri, state,
        attempts, last_error, job_id, created_at, delivered_at
@@ -42,6 +84,21 @@ func (q *Queries) FindLogoutNotificationByID(ctx context.Context, arg FindLogout
 		&i.DeliveredAt,
 	)
 	return &i, err
+}
+
+const linkLogoutNotificationJob = `-- name: LinkLogoutNotificationJob :exec
+UPDATE oauth2_logout_notifications SET job_id = $3 WHERE tenant_id = $1 AND id = $2
+`
+
+type LinkLogoutNotificationJobParams struct {
+	TenantID string
+	ID       string
+	JobID    pgtype.UUID
+}
+
+func (q *Queries) LinkLogoutNotificationJob(ctx context.Context, arg LinkLogoutNotificationJobParams) error {
+	_, err := q.db.Exec(ctx, linkLogoutNotificationJob, arg.TenantID, arg.ID, arg.JobID)
+	return err
 }
 
 const listClientSessionsBySid = `-- name: ListClientSessionsBySid :many
@@ -82,52 +139,35 @@ func (q *Queries) ListClientSessionsBySid(ctx context.Context, arg ListClientSes
 	return items, nil
 }
 
-const saveLogoutNotification = `-- name: SaveLogoutNotification :exec
-INSERT INTO oauth2_logout_notifications (
-    id, tenant_id, sid, client_id, logout_token_jti, target_uri, state,
-    attempts, last_error, job_id, created_at, delivered_at
-) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
-)
-ON CONFLICT (id) DO UPDATE SET
-    state = EXCLUDED.state,
-    attempts = EXCLUDED.attempts,
-    last_error = EXCLUDED.last_error,
-    job_id = EXCLUDED.job_id,
-    delivered_at = EXCLUDED.delivered_at
+const recordLogoutNotificationAttempt = `-- name: RecordLogoutNotificationAttempt :execrows
+UPDATE oauth2_logout_notifications
+SET state = $1, attempts = $2, last_error = $3, delivered_at = $4
+WHERE tenant_id = $5 AND id = $6 AND state = 'Pending'
 `
 
-type SaveLogoutNotificationParams struct {
-	ID             string
-	TenantID       string
-	Sid            string
-	ClientID       string
-	LogoutTokenJti string
-	TargetUri      string
-	State          string
-	Attempts       int64
-	LastError      pgtype.Text
-	JobID          pgtype.UUID
-	CreatedAt      time.Time
-	DeliveredAt    pgtype.Timestamptz
+type RecordLogoutNotificationAttemptParams struct {
+	State       string
+	Attempts    int64
+	LastError   pgtype.Text
+	DeliveredAt pgtype.Timestamptz
+	TenantID    string
+	ID          string
 }
 
-func (q *Queries) SaveLogoutNotification(ctx context.Context, arg SaveLogoutNotificationParams) error {
-	_, err := q.db.Exec(ctx, saveLogoutNotification,
-		arg.ID,
-		arg.TenantID,
-		arg.Sid,
-		arg.ClientID,
-		arg.LogoutTokenJti,
-		arg.TargetUri,
+// 重なった配送が先に確定した結果を上書きしない。
+func (q *Queries) RecordLogoutNotificationAttempt(ctx context.Context, arg RecordLogoutNotificationAttemptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordLogoutNotificationAttempt,
 		arg.State,
 		arg.Attempts,
 		arg.LastError,
-		arg.JobID,
-		arg.CreatedAt,
 		arg.DeliveredAt,
+		arg.TenantID,
+		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertClientSession = `-- name: UpsertClientSession :exec

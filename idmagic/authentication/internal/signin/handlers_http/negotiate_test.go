@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
@@ -86,7 +88,7 @@ func newNegotiateFixture(t *testing.T, options ...func(*authentication.RouteDeps
 		ID: negotiateUserID, TenantID: tenantports.TenantID(ctx), PreferredUsername: "local-user",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := users.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, users, user); err != nil {
 		t.Fatal(err)
 	}
 	m := authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
@@ -156,7 +158,7 @@ func TestNegotiateCannotBypassRequiredMFA(t *testing.T) {
 func TestNegotiateContinuesRequiredSecondFactor(t *testing.T) {
 	f := newNegotiateFixture(t, func(deps *authentication.RouteDeps) { deps.DefaultSignInPolicyRepo = negotiateMfaPolicy{} })
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := f.module.MfaFactorRepo.Save(f.ctx, &totpdomain.MfaFactor{UserID: negotiateUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Now()}); err != nil {
+	if err := f.module.MfaFactorRepo.Create(f.ctx, &totpdomain.MfaFactor{UserID: negotiateUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	challenge := f.request(nil, nil)

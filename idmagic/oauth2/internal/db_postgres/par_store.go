@@ -27,7 +27,7 @@ func parFromPayload(payload []byte, used bool) (*oauthdomain.PARRecord, error) {
 	return &rec, rec.Validate()
 }
 
-func (s *PARStore) Save(ctx context.Context, rec *oauthdomain.PARRecord) error {
+func (s *PARStore) Create(ctx context.Context, rec *oauthdomain.PARRecord) error {
 	rec.TenantID = tenantports.TenantID(ctx)
 	if err := rec.Validate(); err != nil {
 		return err
@@ -36,7 +36,7 @@ func (s *PARStore) Save(ctx context.Context, rec *oauthdomain.PARRecord) error {
 	if err != nil {
 		return err
 	}
-	return New(s.Pool).SavePARRequest(ctx, SavePARRequestParams{
+	return New(s.Pool).CreatePARRequest(ctx, CreatePARRequestParams{
 		RequestUri: rec.RequestURI,
 		TenantID:   rec.TenantID,
 		Used:       rec.Used,

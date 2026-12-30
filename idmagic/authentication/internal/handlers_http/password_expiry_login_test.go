@@ -21,6 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
@@ -83,7 +87,7 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 		maxAgeDays := opts.maxAgeDays
 		tenant.PasswordPolicyOverride = &tenancydomain.PasswordPolicyOverride{MaxAgeDays: &maxAgeDays}
 	}
-	if err := tenants.Save(t.Context(), tenant); err != nil {
+	if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 
@@ -94,7 +98,7 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 	}
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	passwordChangedAt := now.AddDate(0, 0, -opts.passwordChangedDaysAgo)
-	if err := users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: pgstore.ID("user_alice"), PreferredUsername: expiryTestUsername, PasswordHash: hash,
 		TenantID:  tenancydomain.DefaultTenantID,
 		Lifecycle: userdomain.UserLifecycle{PasswordChangedAt: &passwordChangedAt},
@@ -305,14 +309,14 @@ func (u *disableBeforeNextWrite) disableFirst(ctx context.Context, sub string) {
 		panic("concurrent disable: user not found")
 	}
 	user.Lifecycle.Status = idmdomain.UserStatusDisabled
-	if err := u.UserRepository.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, u.UserRepository, user); err != nil {
 		panic(err)
 	}
 }
 
-func (u *disableBeforeNextWrite) Save(ctx context.Context, user *userdomain.User) error {
+func (u *disableBeforeNextWrite) Create(ctx context.Context, user *userdomain.User) error {
 	u.disableFirst(ctx, user.ID)
-	return u.UserRepository.Save(ctx, user)
+	return u.UserRepository.Create(ctx, user)
 }
 
 func (u *disableBeforeNextWrite) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {

@@ -43,6 +43,47 @@ func (q *Queries) CountAgentsByTenant(ctx context.Context, tenantID string) (int
 	return count, err
 }
 
+const createAgent = `-- name: CreateAgent :exec
+INSERT INTO agents (id,tenant_id,name,description,kind,owner_user_id,status,
+ created_at,updated_at,disabled_at,killed_at,name_key,owner_group_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+`
+
+type CreateAgentParams struct {
+	ID           string
+	TenantID     string
+	Name         string
+	Description  pgtype.Text
+	Kind         string
+	OwnerUserID  pgtype.UUID
+	Status       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DisabledAt   pgtype.Timestamptz
+	KilledAt     pgtype.Timestamptz
+	NameKey      string
+	OwnerGroupID pgtype.UUID
+}
+
+func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) error {
+	_, err := q.db.Exec(ctx, createAgent,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Description,
+		arg.Kind,
+		arg.OwnerUserID,
+		arg.Status,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.DisabledAt,
+		arg.KilledAt,
+		arg.NameKey,
+		arg.OwnerGroupID,
+	)
+	return err
+}
+
 const deleteAgent = `-- name: DeleteAgent :exec
 DELETE FROM agents WHERE tenant_id=$1 AND id=$2
 `
@@ -476,46 +517,41 @@ func (q *Queries) RemoveAgentBinding(ctx context.Context, arg RemoveAgentBinding
 	return result.RowsAffected(), nil
 }
 
-const saveAgent = `-- name: SaveAgent :exec
-INSERT INTO agents (id,tenant_id,name,description,kind,owner_user_id,status,
- created_at,updated_at,disabled_at,killed_at,name_key,owner_group_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,name_key=EXCLUDED.name_key,description=EXCLUDED.description,
- kind=EXCLUDED.kind,owner_user_id=EXCLUDED.owner_user_id,owner_group_id=EXCLUDED.owner_group_id,status=EXCLUDED.status,
- updated_at=EXCLUDED.updated_at,disabled_at=EXCLUDED.disabled_at,killed_at=EXCLUDED.killed_at
+const updateAgent = `-- name: UpdateAgent :exec
+UPDATE agents SET name = $1,name_key = $2,description = $3,kind = $4,owner_user_id = $5,
+ owner_group_id = $6,status = $7,updated_at = $8,disabled_at = $9,killed_at = $10
+WHERE tenant_id = $11 AND id = $12
 `
 
-type SaveAgentParams struct {
-	ID           string
-	TenantID     string
+type UpdateAgentParams struct {
 	Name         string
+	NameKey      string
 	Description  pgtype.Text
 	Kind         string
 	OwnerUserID  pgtype.UUID
+	OwnerGroupID pgtype.UUID
 	Status       string
-	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DisabledAt   pgtype.Timestamptz
 	KilledAt     pgtype.Timestamptz
-	NameKey      string
-	OwnerGroupID pgtype.UUID
+	TenantID     string
+	ID           string
 }
 
-func (q *Queries) SaveAgent(ctx context.Context, arg SaveAgentParams) error {
-	_, err := q.db.Exec(ctx, saveAgent,
-		arg.ID,
-		arg.TenantID,
+func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) error {
+	_, err := q.db.Exec(ctx, updateAgent,
 		arg.Name,
+		arg.NameKey,
 		arg.Description,
 		arg.Kind,
 		arg.OwnerUserID,
+		arg.OwnerGroupID,
 		arg.Status,
-		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.DisabledAt,
 		arg.KilledAt,
-		arg.NameKey,
-		arg.OwnerGroupID,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

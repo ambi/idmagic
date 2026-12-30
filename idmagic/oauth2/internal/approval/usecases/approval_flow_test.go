@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
@@ -58,7 +60,7 @@ func TestStartApprovalNotificationUsesFallbacksWithoutAgentOrBindingMessage(t *t
 	})
 	email := "alice@example.com"
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: pgstore.ID("alice-id"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice", Email: &email,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -123,7 +125,7 @@ func newApprovalFixture(t *testing.T) approvalFixture {
 		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid",
 	})
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: pgstore.ID("alice-id"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice",
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -143,7 +145,7 @@ func newApprovalFixture(t *testing.T) approvalFixture {
 		Kind: idmdomain.AgentKindSupervised, OwnerUserID: pgstore.ID("alice-id"),
 		Status: idmdomain.AgentStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
-	if err := agentRepo.Save(ctx, agent); err != nil {
+	if err := testing_put.Agent(ctx, agentRepo, agent); err != nil {
 		t.Fatal(err)
 	}
 	if added, err := agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
@@ -272,7 +274,7 @@ func TestApprovalExchangeFailsClosedAfterAgentKill(t *testing.T) {
 	agent.Status = idmdomain.AgentStatusKilled
 	killedAt := t0.Add(2 * time.Second)
 	agent.KilledAt = &killedAt
-	if err := f.agentRepo.Save(f.ctx, agent); err != nil {
+	if err := testing_put.Agent(f.ctx, f.agentRepo, agent); err != nil {
 		t.Fatal(err)
 	}
 	_, err = approvalusecases.ExchangeApproval(f.ctx, f.exchangeDeps, approvalusecases.ExchangeApprovalInput{

@@ -71,8 +71,17 @@ func newStream(f StreamFixture, tenantID string, direction ssdomain.SsfStreamDir
 
 func saveStream(t *testing.T, f StreamFixture, s *ssdomain.SsfStream) {
 	t.Helper()
-	if err := f.Streams.Save(context.Background(), s); err != nil {
+	if err := f.Streams.Create(context.Background(), s); err != nil {
 		t.Fatalf("Save stream: %v", err)
+	}
+}
+
+// neverChange は、対象がないときに呼ばれてはならない change を返す。
+func neverChange[T any](t *testing.T) func(*T) error {
+	t.Helper()
+	return func(got *T) error {
+		t.Errorf("対象がないのに change を呼んだ: %+v", got)
+		return nil
 	}
 }
 
@@ -106,7 +115,7 @@ func streamRoundTrip(t *testing.T, f StreamFixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got, operationOwned...)
 	testing_invariants.RequireRejected(t, *full,
-		func(s *ssdomain.SsfStream) error { return f.Streams.Save(ctx, s) },
+		func(s *ssdomain.SsfStream) error { return f.Streams.Create(ctx, s) },
 		func() (*ssdomain.SsfStream, error) { return f.Streams.FindByID(ctx, f.TenantA, full.ID) })
 	// 連続の失敗の記録は配送の結果だけが更新する。保存は記録を書かず、既存の記録を消さない。
 	if got.ConsecutiveFailures != 0 || got.FirstFailureAt != nil {
@@ -118,7 +127,33 @@ func streamRoundTrip(t *testing.T, f StreamFixture) {
 	forged := *full
 	forged.ConsecutiveFailures, forged.FirstFailureAt = 0, nil
 	forged.Status, forged.StatusChangedBy, forged.StatusReason = ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorReceiver, ""
-	saveStream(t, f, &forged)
+	testing_invariants.RequireCreateKeepsExisting(t, &forged,
+		func(s *ssdomain.SsfStream) error { return f.Streams.Create(ctx, s) },
+		func() (*ssdomain.SsfStream, error) { return f.Streams.FindByID(ctx, f.TenantA, full.ID) })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Streams.Update(ctx, f.TenantA, full.ID, func(*ssdomain.SsfStream) error { during(); return nil })
+		return err
+	})
+	// 更新は設定だけを書く。change が状態と失敗の記録を書き換えても、保存しない。
+	changedAt := f.Now.Add(3 * time.Minute)
+	want := *findStream(t, f, f.TenantA, full.ID)
+	want.EventTypes, want.AuditEventTypes, want.EventsRequested = []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, []string{"UserDeleted"}, []string{"https://example.com/other"}
+	want.Description, want.UpdatedAt = "changed", &changedAt
+	if _, err := f.Streams.Update(ctx, f.TenantA, full.ID, func(s *ssdomain.SsfStream) error {
+		*s = want
+		s.ConsecutiveFailures, s.FirstFailureAt = 0, nil
+		s.Status, s.StatusChangedBy, s.StatusReason = forged.Status, forged.StatusChangedBy, forged.StatusReason
+		return nil
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	testing_roundtrip.AssertEqual(t, want, *findStream(t, f, f.TenantA, full.ID))
+	testing_invariants.RequireRejected(t, want,
+		func(invalid *ssdomain.SsfStream) error {
+			_, err := f.Streams.Update(ctx, f.TenantA, full.ID, func(s *ssdomain.SsfStream) error { *s = *invalid; return nil })
+			return err
+		},
+		func() (*ssdomain.SsfStream, error) { return f.Streams.FindByID(ctx, f.TenantA, full.ID) })
 	got = findStream(t, f, f.TenantA, full.ID)
 	if got == nil || got.ConsecutiveFailures != 1 || got.FirstFailureAt == nil || !got.FirstFailureAt.Equal(firstFailure) {
 		t.Fatalf("再保存の後の失敗の記録 = %+v、(1, %v) のままのはず", got, firstFailure)
@@ -136,8 +171,14 @@ func streamRoundTrip(t *testing.T, f StreamFixture) {
 		t.Fatalf("ListAll にストリームがない: %+v", all)
 	}
 	testing_roundtrip.AssertEqual(t, *got, *all[index])
-	if err := f.Streams.Delete(ctx, f.TenantA, full.ID); err != nil {
-		t.Fatalf("Delete: %v", err)
+	if deleted, err := f.Streams.Delete(ctx, f.TenantA, full.ID); err != nil || !deleted {
+		t.Fatalf("Delete = (%v, %v)、削除したはず", deleted, err)
+	}
+	if deleted, err := f.Streams.Delete(ctx, f.TenantA, full.ID); err != nil || deleted {
+		t.Fatalf("二度目の Delete = (%v, %v)、何も削除しないはず", deleted, err)
+	}
+	if updated, err := f.Streams.Update(ctx, f.TenantA, full.ID, neverChange[ssdomain.SsfStream](t)); err != nil || updated != nil {
+		t.Fatalf("削除したストリームの Update = (%+v, %v)", updated, err)
 	}
 	if got := findStream(t, f, f.TenantA, full.ID); got != nil {
 		t.Fatalf("削除したストリームが残る: %+v", got)
@@ -161,8 +202,11 @@ func streamTenant(t *testing.T, f StreamFixture) {
 	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantB, s.ID, f.Now); err != nil || disabled {
 		t.Fatalf("別のテナントの RecordDeliveryFailure = (%v, %v)", disabled, err)
 	}
-	if err := f.Streams.Delete(ctx, f.TenantB, s.ID); err != nil {
-		t.Fatalf("別のテナントの Delete: %v", err)
+	if deleted, err := f.Streams.Delete(ctx, f.TenantB, s.ID); err != nil || deleted {
+		t.Fatalf("別のテナントの Delete = (%v, %v)", deleted, err)
+	}
+	if updated, err := f.Streams.Update(ctx, f.TenantB, s.ID, neverChange[ssdomain.SsfStream](t)); err != nil || updated != nil {
+		t.Fatalf("別のテナントの Update = (%+v, %v)", updated, err)
 	}
 	if got := findStream(t, f, f.TenantA, s.ID); got == nil || got.ConsecutiveFailures != 0 {
 		t.Fatalf("別のテナントの操作の後のストリーム = %+v、変わらないはず", got)
@@ -317,13 +361,12 @@ func clientStream(t *testing.T, f StreamFixture) {
 	first, second := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit), newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
 	first.ClientID, second.ClientID = clientID, clientID
 	saveStream(t, f, first)
-	if err := f.Streams.Save(ctx, second); !errors.Is(err, ssdomain.ErrClientStreamExists) {
+	if err := f.Streams.Create(ctx, second); !errors.Is(err, ssdomain.ErrClientStreamExists) {
 		t.Fatalf("二つ目の Save = %v、ErrClientStreamExists のはず", err)
 	}
 	if got := findStream(t, f, f.TenantA, second.ID); got != nil {
 		t.Fatalf("拒否したストリームが残る: %+v", got)
 	}
-	saveStream(t, f, first)
 	saveStream(t, f, newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit))
 	saveStream(t, f, newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit))
 	elsewhere := newStream(f, f.TenantB, ssdomain.SsfStreamDirectionTransmit)
@@ -350,9 +393,11 @@ func verificationInterval(t *testing.T, f StreamFixture) {
 			t.Fatalf("%v 後の ReserveVerification = (%v, %v)、%v のはず", step.at, got, err, step.want)
 		}
 	}
-	saveStream(t, f, s)
+	if _, err := f.Streams.Update(ctx, f.TenantA, s.ID, func(got *ssdomain.SsfStream) error { got.LastVerificationAt = nil; return nil }); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
 	if got := findStream(t, f, f.TenantA, s.ID); got.LastVerificationAt == nil || !got.LastVerificationAt.Equal(f.Now.Add(time.Minute)) {
-		t.Fatalf("再保存の後の検証の時刻 = %v、消えないはず", got.LastVerificationAt)
+		t.Fatalf("更新の後の検証の時刻 = %v、消えないはず", got.LastVerificationAt)
 	}
 }
 
@@ -408,7 +453,7 @@ func transmitterConfig(t *testing.T, f StreamFixture) {
 	authorization := "Bearer token"
 	config := &ssdomain.SsfTransmitterConfig{StreamID: s.ID, DeliveryEndpoint: "https://receiver.example/events", Audience: "https://receiver.example/", DeliveryAuthorization: &authorization, MaxDeliveryAttempts: 7}
 	testing_roundtrip.RequireFullyPopulated(t, *config)
-	if err := f.Transmitters.Save(ctx, f.TenantA, config); err != nil {
+	if err := f.Transmitters.Create(ctx, f.TenantA, config); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Transmitters.FindByStream(ctx, f.TenantA, s.ID)
@@ -420,21 +465,47 @@ func transmitterConfig(t *testing.T, f StreamFixture) {
 		t.Fatalf("別のテナントの FindByStream = (%+v, %v)", leaked, err)
 	}
 	testing_invariants.RequireRejected(t, *config,
-		func(c *ssdomain.SsfTransmitterConfig) error { return f.Transmitters.Save(ctx, f.TenantA, c) },
+		func(c *ssdomain.SsfTransmitterConfig) error { return f.Transmitters.Create(ctx, f.TenantA, c) },
 		func() (*ssdomain.SsfTransmitterConfig, error) {
 			return f.Transmitters.FindByStream(ctx, f.TenantA, s.ID)
 		})
-	if err := f.Transmitters.Delete(ctx, f.TenantB, s.ID); err != nil {
-		t.Fatalf("別のテナントの Delete: %v", err)
+	other := *config
+	other.DeliveryEndpoint, other.DeliveryAuthorization, other.MaxDeliveryAttempts = "https://moved.example/events", nil, 3
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(c *ssdomain.SsfTransmitterConfig) error { return f.Transmitters.Create(ctx, f.TenantA, c) },
+		func() (*ssdomain.SsfTransmitterConfig, error) {
+			return f.Transmitters.FindByStream(ctx, f.TenantA, s.ID)
+		})
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Transmitters.Update(ctx, f.TenantA, s.ID, func(*ssdomain.SsfTransmitterConfig) error { during(); return nil })
+		return err
+	})
+	if updated, err := f.Transmitters.Update(ctx, f.TenantB, s.ID, neverChange[ssdomain.SsfTransmitterConfig](t)); err != nil || updated != nil {
+		t.Fatalf("別のテナントの Update = (%+v, %v)", updated, err)
 	}
-	if kept, err := f.Transmitters.FindByStream(ctx, f.TenantA, s.ID); err != nil || kept == nil {
-		t.Fatalf("別のテナントの Delete の後の設定 = (%+v, %v)", kept, err)
+	update := func(next *ssdomain.SsfTransmitterConfig) error {
+		_, err := f.Transmitters.Update(ctx, f.TenantA, s.ID, func(c *ssdomain.SsfTransmitterConfig) error { *c = *next; return nil })
+		return err
 	}
-	if err := f.Transmitters.Delete(ctx, f.TenantA, s.ID); err != nil {
+	if err := update(&other); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got, err = f.Transmitters.FindByStream(ctx, f.TenantA, s.ID); err != nil || got == nil {
+		t.Fatalf("Update の後の FindByStream = (%+v, %v)", got, err)
+	}
+	testing_roundtrip.AssertEqual(t, other, *got)
+	testing_invariants.RequireRejected(t, other, update,
+		func() (*ssdomain.SsfTransmitterConfig, error) {
+			return f.Transmitters.FindByStream(ctx, f.TenantA, s.ID)
+		})
+	if _, err := f.Streams.Delete(ctx, f.TenantA, s.ID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if gone, err := f.Transmitters.FindByStream(ctx, f.TenantA, s.ID); err != nil || gone != nil {
-		t.Fatalf("削除した設定 = (%+v, %v)", gone, err)
+		t.Fatalf("ストリームを削除した後の設定 = (%+v, %v)", gone, err)
+	}
+	if updated, err := f.Transmitters.Update(ctx, f.TenantA, s.ID, neverChange[ssdomain.SsfTransmitterConfig](t)); err != nil || updated != nil {
+		t.Fatalf("ない設定の Update = (%+v, %v)", updated, err)
 	}
 }
 
@@ -453,7 +524,7 @@ func receiverConfig(t *testing.T, f StreamFixture) {
 		JWKS: map[string]any{"keys": []any{map[string]any{"kty": "EC", "kid": "k1"}}}, AcceptedAudiences: []string{"https://idmagic.example/"},
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *config)
-	if err := f.Receivers.Save(ctx, f.TenantA, config); err != nil {
+	if err := f.Receivers.Create(ctx, f.TenantA, config); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Receivers.FindByStream(ctx, f.TenantA, s.ID)
@@ -465,9 +536,14 @@ func receiverConfig(t *testing.T, f StreamFixture) {
 		t.Fatalf("別のテナントの FindByStream = (%+v, %v)", leaked, err)
 	}
 	testing_invariants.RequireRejected(t, *config,
-		func(c *ssdomain.SsfReceiverConfig) error { return f.Receivers.Save(ctx, f.TenantA, c) },
+		func(c *ssdomain.SsfReceiverConfig) error { return f.Receivers.Create(ctx, f.TenantA, c) },
 		func() (*ssdomain.SsfReceiverConfig, error) { return f.Receivers.FindByStream(ctx, f.TenantA, s.ID) })
-	if err := f.Receivers.Delete(ctx, f.TenantA, s.ID); err != nil {
+	other := *config
+	other.TrustedIssuer = "https://other.example"
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(c *ssdomain.SsfReceiverConfig) error { return f.Receivers.Create(ctx, f.TenantA, c) },
+		func() (*ssdomain.SsfReceiverConfig, error) { return f.Receivers.FindByStream(ctx, f.TenantA, s.ID) })
+	if _, err := f.Streams.Delete(ctx, f.TenantA, s.ID); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if gone, err := f.Receivers.FindByStream(ctx, f.TenantA, s.ID); err != nil || gone != nil {
@@ -489,7 +565,7 @@ func newDelivery(f StreamFixture, s *ssdomain.SsfStream, status ssdomain.Securit
 
 func saveDelivery(t *testing.T, f StreamFixture, d *ssdomain.SecurityEventDelivery) {
 	t.Helper()
-	if err := f.Deliveries.Save(context.Background(), d); err != nil {
+	if err := f.Deliveries.Create(context.Background(), d); err != nil {
 		t.Fatalf("Save delivery: %v", err)
 	}
 }
@@ -527,7 +603,12 @@ func deliveryRoundTrip(t *testing.T, f StreamFixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *full, *listed[0])
 	testing_invariants.RequireRejected(t, *full,
-		func(d *ssdomain.SecurityEventDelivery) error { return f.Deliveries.Save(context.Background(), d) },
+		func(d *ssdomain.SecurityEventDelivery) error { return f.Deliveries.Create(context.Background(), d) },
+		func() (*ssdomain.SecurityEventDelivery, error) { return listDeliveries(t, f, f.TenantA, s.ID)[0], nil })
+	recreated := *full
+	recreated.Status, recreated.AttemptCount, recreated.DeliveredAt = ssdomain.SecurityEventDeliveryStatusPending, 0, nil
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated,
+		func(d *ssdomain.SecurityEventDelivery) error { return f.Deliveries.Create(context.Background(), d) },
 		func() (*ssdomain.SecurityEventDelivery, error) { return listDeliveries(t, f, f.TenantA, s.ID)[0], nil })
 	if leaked := listDeliveries(t, f, f.TenantB, s.ID); len(leaked) != 0 {
 		t.Fatalf("別のテナントの ListByStream = %+v", leaked)
@@ -666,25 +747,39 @@ func deliveryAttempt(t *testing.T, f StreamFixture) {
 	attempted.Status, attempted.AttemptCount, attempted.NextAttemptAt, attempted.LastError, attempted.DeliveredAt = ssdomain.SecurityEventDeliveryStatusFailed, 1, &next, &lastError, &delivered
 	elsewhere := attempted
 	elsewhere.TenantID = f.TenantB
-	if err := f.Deliveries.SaveAttempt(ctx, &elsewhere); err != nil {
+	if saved, err := f.Deliveries.SaveAttempt(ctx, &elsewhere); err != nil || saved {
 		t.Fatalf("別のテナントの SaveAttempt: %v", err)
 	}
 	testing_roundtrip.AssertEqual(t, *saved, *listDeliveries(t, f, f.TenantA, s.ID)[0])
-	if err := f.Deliveries.SaveAttempt(ctx, &attempted); err != nil {
+	if saved, err := f.Deliveries.SaveAttempt(ctx, &attempted); err != nil || !saved {
 		t.Fatalf("SaveAttempt: %v", err)
 	}
 	testing_roundtrip.AssertEqual(t, attempted, *listDeliveries(t, f, f.TenantA, s.ID)[0])
 	testing_invariants.RequireRejected(t, attempted,
-		func(d *ssdomain.SecurityEventDelivery) error { return f.Deliveries.SaveAttempt(ctx, d) },
+		func(d *ssdomain.SecurityEventDelivery) error { _, err := f.Deliveries.SaveAttempt(ctx, d); return err },
 		func() (*ssdomain.SecurityEventDelivery, error) { return listDeliveries(t, f, f.TenantA, s.ID)[0], nil })
 	if err := f.Deliveries.DiscardUndelivered(ctx, f.TenantA, s.ID); err != nil {
 		t.Fatalf("DiscardUndelivered: %v", err)
 	}
-	if err := f.Deliveries.SaveAttempt(ctx, &attempted); err != nil {
+	if saved, err := f.Deliveries.SaveAttempt(ctx, &attempted); err != nil || saved {
 		t.Fatalf("捨てた配送の SaveAttempt: %v", err)
 	}
 	if got := listDeliveries(t, f, f.TenantA, s.ID); len(got) != 0 {
 		t.Fatalf("捨てた配送が戻った: %+v", got)
+	}
+	for _, status := range []ssdomain.SecurityEventDeliveryStatus{ssdomain.SecurityEventDeliveryStatusDelivered, ssdomain.SecurityEventDeliveryStatusDeadLetter} {
+		finished := newDelivery(f, s, status, f.Now)
+		saveDelivery(t, f, finished)
+		late := *finished
+		late.Status, late.AttemptCount, late.NextAttemptAt = ssdomain.SecurityEventDeliveryStatusFailed, 1, &next
+		if saved, err := f.Deliveries.SaveAttempt(ctx, &late); err != nil || saved {
+			t.Fatalf("%s の配送の SaveAttempt = (%v, %v)、書かないはず", status, saved, err)
+		}
+		for _, d := range listDeliveries(t, f, f.TenantA, s.ID) {
+			if d.ID == finished.ID && d.Status != status {
+				t.Fatalf("%s の配送が %s に変わった", status, d.Status)
+			}
+		}
 	}
 }
 
@@ -707,12 +802,17 @@ func receivedEvents(t *testing.T, f StreamFixture) {
 		Subject: ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: f.TenantA, PrincipalID: f.UserID}, VerificationResult: ssdomain.SecurityEventVerificationAccepted,
 		ReceivedAt: f.Now, ReflectedAt: &reflected,
 	}
-	if err := f.Received.Save(ctx, &event); err != nil {
-		t.Fatalf("Save: %v", err)
+	if recorded, err := f.Received.Record(ctx, &event); err != nil || !recorded {
+		t.Fatalf("Record = (%v, %v)、書いたはず", recorded, err)
+	}
+	again := event
+	again.ID = f.NewID()
+	if recorded, err := f.Received.Record(ctx, &again); err != nil || recorded {
+		t.Fatalf("同じ jti の Record = (%v, %v)、書かないはず", recorded, err)
 	}
 	// 受信の記録を読み戻す操作はないので、保存を拒否することだけを確かめる。
 	testing_invariants.RequireRejected(t, event,
-		func(e *ssdomain.ReceivedSecurityEvent) error { return f.Received.Save(ctx, e) },
+		func(e *ssdomain.ReceivedSecurityEvent) error { _, err := f.Received.Record(ctx, e); return err },
 		func() (*ssdomain.ReceivedSecurityEvent, error) { return &event, nil })
 	if exists, err := f.Received.ExistsByJTI(ctx, f.TenantA, s.ID, jti); err != nil || !exists {
 		t.Fatalf("受理した jti の ExistsByJTI = (%v, %v)、true のはず", exists, err)

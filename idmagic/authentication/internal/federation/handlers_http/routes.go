@@ -319,7 +319,7 @@ func (d Deps) createAdmin(c *echo.Context) error {
 		if err := connection.Validate(); err != nil {
 			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 		}
-		if err := d.Broker.Connections.Save(c.Request().Context(), &connection); err != nil {
+		if err := d.Broker.Connections.Create(c.Request().Context(), &connection); err != nil {
 			return err
 		}
 		return support.NoStoreJSON(c, http.StatusCreated, toConnectionResponse(withSecretPresence(&connection)))
@@ -342,19 +342,32 @@ func (d Deps) updateAdmin(c *echo.Context) error {
 	if err := input.apply(&connection); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 	}
-	connection.ID, connection.TenantID, connection.CreatedAt = existing.ID, existing.TenantID, existing.CreatedAt
-	if connection.SecretReference == "" {
-		connection.SecretReference = existing.SecretReference
+	secret := connection.SecretReference
+	connection.SecretReference = ""
+	var invalid error
+	saved, err := d.Broker.Connections.Update(c.Request().Context(), existing.TenantID, existing.ID, secret, func(current *federationdomain.IdentityProviderConnection) error {
+		updated := connection
+		updated.ID, updated.TenantID, updated.CreatedAt = current.ID, current.TenantID, current.CreatedAt
+		updated.ClientSecretConfigured = current.ClientSecretConfigured
+		updated.Status = federationusecases.ResolveUpdatedStatus(*current, updated)
+		updated.UpdatedAt = clock.Now()
+		invalid = updated.Validate()
+		if invalid != nil {
+			return invalid
+		}
+		*current = updated
+		return nil
+	})
+	if invalid != nil {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", invalid.Error())
 	}
-	connection.Status = federationusecases.ResolveUpdatedStatus(*existing, connection)
-	connection.UpdatedAt = clock.Now()
-	if err := connection.Validate(); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
-	}
-	if err := d.Broker.Connections.Save(c.Request().Context(), &connection); err != nil {
+	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(withSecretPresence(&connection)))
+	if saved == nil {
+		return support.WriteProblem(c, http.StatusNotFound, "not_found", "The identity provider does not exist.")
+	}
+	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(saved))
 }
 
 func (d Deps) deleteAdmin(c *echo.Context) error {
@@ -383,21 +396,24 @@ func (d Deps) changeStatus(c *echo.Context, activate bool) error {
 	if err := d.requireBrowserAdmin(c); err != nil {
 		return err
 	}
-	connection, err := d.Broker.Connections.Find(c.Request().Context(), support.RequestTenantID(c), c.Param("provider_id"))
-	if err != nil || connection == nil {
-		return support.WriteProblem(c, http.StatusNotFound, "not_found", "The identity provider does not exist.")
-	}
 	now := clock.Now()
-	if activate {
-		err = connection.Activate(now)
-	} else {
-		connection.Disable(now)
+	var refused error
+	saved, err := d.Broker.Connections.Update(c.Request().Context(), support.RequestTenantID(c), c.Param("provider_id"), "", func(connection *federationdomain.IdentityProviderConnection) error {
+		if activate {
+			refused = connection.Activate(now)
+		} else {
+			connection.Disable(now)
+		}
+		return refused
+	})
+	if refused != nil {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_state", refused.Error())
 	}
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_state", err.Error())
-	}
-	if err := d.Broker.Connections.Save(c.Request().Context(), connection); err != nil {
 		return err
+	}
+	if saved == nil {
+		return support.WriteProblem(c, http.StatusNotFound, "not_found", "The identity provider does not exist.")
 	}
 	return c.NoContent(http.StatusNoContent)
 }

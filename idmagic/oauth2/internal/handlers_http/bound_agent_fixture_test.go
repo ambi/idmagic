@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -34,7 +36,7 @@ func bindActiveAgent(t *testing.T, users userports.UserRepository, agents agentp
 	// クライアントを後で登録するテストのために、束縛の親の行だけを先に作る。
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, clientID)
 	seedUsers(t, users, activeUser(pgstore.ID(ownerID), ownerID))
-	if err := agents.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, agents, &agentdomain.Agent{
 		ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: pgstore.ID(ownerID), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

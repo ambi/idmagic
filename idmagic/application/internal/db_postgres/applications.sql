@@ -48,17 +48,15 @@ SELECT tenant_id, id, name, kind, status, protocol_type, icon_url, icon_object_k
 FROM applications
 WHERE tenant_id = $1 AND id = $2;
 
--- name: UpsertApplication :exec
+-- name: CreateApplication :exec
 INSERT INTO applications (tenant_id, id, name, kind, status, protocol_type, icon_url, icon_object_key, launch_url, category_ids, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-ON CONFLICT (id) DO UPDATE SET
-  name = EXCLUDED.name,
-  status = EXCLUDED.status,
-  icon_url = EXCLUDED.icon_url,
-  icon_object_key = EXCLUDED.icon_object_key,
-  launch_url = EXCLUDED.launch_url,
-  category_ids = EXCLUDED.category_ids,
-  updated_at = EXCLUDED.updated_at;
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+
+-- name: UpdateApplication :exec
+-- kind と protocol_type は作成の後に変えない。
+UPDATE applications SET name = @name, status = @status, icon_url = @icon_url, icon_object_key = @icon_object_key,
+  launch_url = @launch_url, category_ids = @category_ids, updated_at = @updated_at
+WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: GetApplicationProtocolKey :one
 SELECT COALESCE(c.client_id, s.entity_id, w.wtrealm, '')::text AS protocol_key

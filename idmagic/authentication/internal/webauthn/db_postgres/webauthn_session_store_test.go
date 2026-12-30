@@ -25,7 +25,7 @@ func TestWebAuthnSessionStore(t *testing.T) {
 	now := pgtest.Now()
 	data := webauthnports.WebAuthnSession{Payload: json.RawMessage(`{"challenge":"abc","user_id":"dXNlci0x"}`)}
 
-	if err := store.Save(ctx, "key-1", data, now.Add(time.Minute)); err != nil {
+	if err := store.Replace(ctx, "key-1", data, now.Add(time.Minute)); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	got, err := store.Take(ctx, "key-1", now)
@@ -39,13 +39,13 @@ func TestWebAuthnSessionStore(t *testing.T) {
 	if got2, err := store.Take(ctx, "key-1", now); err != nil || got2 != nil {
 		t.Fatalf("second take=%+v err=%v (want nil, once-only)", got2, err)
 	}
-	if err := store.Save(ctx, "key-exp", data, now.Add(-time.Second)); err != nil {
+	if err := store.Replace(ctx, "key-exp", data, now.Add(-time.Second)); err != nil {
 		t.Fatalf("save expired: %v", err)
 	}
 	if got, err := store.Take(ctx, "key-exp", now); err != nil || got != nil {
 		t.Fatalf("expired take=%+v err=%v (want nil)", got, err)
 	}
-	if err := store.Save(ctx, "key-iso", data, now.Add(time.Minute)); err != nil {
+	if err := store.Replace(ctx, "key-iso", data, now.Add(time.Minute)); err != nil {
 		t.Fatalf("save iso: %v", err)
 	}
 	if got, err := store.Take(otherCtx, "key-iso", now); err != nil || got != nil {
@@ -68,7 +68,7 @@ func TestWebAuthnSessionStoreSurvivesCrashRecovery(t *testing.T) {
 	data := webauthnports.WebAuthnSession{Payload: json.RawMessage(`{"challenge":"crash","user_id":"dXNlci0x"}`)}
 
 	store := &webauthnpg.WebAuthnSessionStore{Pool: db.Pool()}
-	if err := store.Save(ctx, "key-crash", data, now.Add(5*time.Minute)); err != nil {
+	if err := store.Replace(ctx, "key-crash", data, now.Add(5*time.Minute)); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 

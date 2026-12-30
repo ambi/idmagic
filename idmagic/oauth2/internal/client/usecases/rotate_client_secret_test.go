@@ -16,10 +16,10 @@ func TestRotateClientSecretReplacesCurrentCredentialWithOverlap(t *testing.T) {
 	repo := pgstore.NewClientRepository(t)
 	oldHash := oauthdomain.HashClientSecret("old")
 	client := &oauthdomain.OAuth2Client{TenantID: pgstore.DefaultTenant, ClientID: "client", ClientSecretHash: &oldHash, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now}
-	if err := repo.Save(ctx, client); err != nil {
+	if err := repo.Create(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
+	if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -48,11 +48,11 @@ func TestRotateClientSecretRejectsWhenTwoCredentialsAreActive(t *testing.T) {
 	repo := pgstore.NewClientRepository(t)
 	oldHash := oauthdomain.HashClientSecret("old")
 	client := &oauthdomain.OAuth2Client{TenantID: pgstore.DefaultTenant, ClientID: "client", ClientSecretHash: &oldHash, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now}
-	if err := repo.Save(ctx, client); err != nil {
+	if err := repo.Create(ctx, client); err != nil {
 		t.Fatal(err)
 	}
 	for _, credentialID := range []string{"first", "second"} {
-		if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID(credentialID), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
+		if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID(credentialID), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}

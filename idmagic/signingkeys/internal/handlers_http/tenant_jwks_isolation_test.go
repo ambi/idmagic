@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -28,7 +30,7 @@ import (
 func TestPerTenantJwksIsolation(t *testing.T) {
 	tenants := tenantRepo(t)
 	for _, id := range []string{"tenant-a", "tenant-b"} {
-		if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
+		if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{
 			ID: rows.ID(id), Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}); err != nil {
 			t.Fatal(err)

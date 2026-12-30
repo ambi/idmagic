@@ -2,9 +2,12 @@ package handlers_http_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync"
 	"testing"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
@@ -73,7 +76,15 @@ func seedRP(t *testing.T, repo wsfedports.WsFedRelyingPartyRepository, rp *wsfed
 	if rp.CreatedAt.IsZero() {
 		rp.CreatedAt, rp.UpdatedAt = clock.Now(), clock.Now()
 	}
-	if err := repo.Save(t.Context(), rp); err != nil {
+	err := repo.Create(t.Context(), rp)
+	// 一つのテストが複数のサーバーを組み立てると、同じ RP を置き直す。
+	if errors.Is(err, wsfedports.ErrRelyingPartyAlreadyRegistered) {
+		err = repo.Update(t.Context(), rp.TenantID, rp.Wtrealm, func(current *wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+			*current = *rp
+			return wsfedports.RelyingPartySaved, nil
+		})
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -84,7 +95,7 @@ func seedUser(t *testing.T, repo userports.UserRepository, user *userdomain.User
 		user.TenantID = tenancydomain.DefaultTenantID
 	}
 	user.CreatedAt, user.UpdatedAt = clock.Now(), clock.Now()
-	if err := repo.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), repo, user); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -92,14 +103,12 @@ func seedUser(t *testing.T, repo userports.UserRepository, user *userdomain.User
 // seedWsFedApplication は、wtrealm を持つ WS-Federation の Application を置く。
 func seedWsFedApplication(t *testing.T, applicationID, wtrealm string) {
 	t.Helper()
-	if err := testapps.Module(rows.Isolated(t)).Repo.Save(t.Context(), &appdomain.Application{
+	testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: applicationID, Name: "app " + applicationID,
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: wtrealm},
 		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 }
 
 // inTx は、本番の結び付けの関数を 1 つのトランザクションで確定する。

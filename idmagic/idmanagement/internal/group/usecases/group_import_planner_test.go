@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
@@ -96,7 +98,7 @@ func TestGroupImportPlannerHonoursColumnPresence(t *testing.T) {
 	description := "the platform team"
 	group := f.seedGroup(t, "group-1", "engineering", groupdomain.GroupMembershipManual, "catalog:read")
 	group.Description = &description
-	if err := f.groupRepo.Save(f.ctx, group); err != nil {
+	if err := testing_put.Group(f.ctx, f.groupRepo, group); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,7 +165,7 @@ func TestGroupImportPlannerValidatesTheDynamicRuleAsAFinalState(t *testing.T) {
 	// 有効化された規則を持つ dynamic group の式だけを変えた行は、維持された
 	// enabled=true と組み合わせて検証されたうえで受理される。
 	f.seedGroup(t, "ruled-group", "ops", groupdomain.GroupMembershipDynamic)
-	if err := f.groupRepo.SaveDynamicRule(f.ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(f.ctx, f.groupRepo, &groupdomain.DynamicGroupRule{
 		GroupID: pgstore.ID("ruled-group"), TenantID: pgstore.ID("acme"), Expression: `user.department == "Ops"`,
 		Enabled: true, Version: 1, CreatedAt: f.now, UpdatedAt: f.now,
 	}); err != nil {
@@ -211,7 +213,7 @@ func TestGroupImportApplyReplansAgainstCurrentState(t *testing.T) {
 
 	// 別の操作が、プレビューが計画したのと同じ最終状態を先に作る。
 	group.Roles = []string{"catalog:read", "invoice:read"}
-	if err := f.groupRepo.Save(f.ctx, group); err != nil {
+	if err := testing_put.Group(f.ctx, f.groupRepo, group); err != nil {
 		t.Fatal(err)
 	}
 
@@ -261,7 +263,7 @@ func TestGroupImportPlannerAppliesEmailAndCustomAttributes(t *testing.T) {
 	group.Attributes = map[string]userdomain.AttributeValue{
 		"cost_center": {Type: idmdomain.AttributeTypeString, String: &center},
 	}
-	if err := f.groupRepo.Save(f.ctx, group); err != nil {
+	if err := testing_put.Group(f.ctx, f.groupRepo, group); err != nil {
 		t.Fatal(err)
 	}
 

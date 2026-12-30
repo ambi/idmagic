@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -35,5 +36,10 @@ type UserImportRowMutation struct {
 }
 
 type UserImportRowCommitter interface {
-	CommitUserImportRow(ctx context.Context, mutation UserImportRowMutation) error
+	// CommitUserImportRow は一行を確定し、保存した User を返す。Before がある行は、固定して読み直した User に、
+	// Before から After へ変わった項目だけを当てる。その User が消えていれば ErrImportTargetChanged を返す。
+	CommitUserImportRow(ctx context.Context, mutation UserImportRowMutation) (*userdomain.User, error)
 }
+
+// ErrImportTargetChanged は、計画した後に対象が消えたか、計画と両立しない形に変わったことを表す。
+var ErrImportTargetChanged = errors.New("the import target changed after planning")

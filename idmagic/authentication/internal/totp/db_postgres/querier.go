@@ -12,6 +12,7 @@ type Querier interface {
 	// 比較と記録を一つの文で行い、並行する提示のうち一つだけを成立させる。
 	ConsumeTOTPStep(ctx context.Context, arg ConsumeTOTPStepParams) (int64, error)
 	CountMfaFactorsPendingReencryption(ctx context.Context, arg CountMfaFactorsPendingReencryptionParams) (int64, error)
+	CreateMfaFactor(ctx context.Context, arg CreateMfaFactorParams) error
 	DeleteMfaFactor(ctx context.Context, arg DeleteMfaFactorParams) error
 	DeleteMfaFactorsForSub(ctx context.Context, userID string) error
 	GetMfaFactor(ctx context.Context, arg GetMfaFactorParams) (*GetMfaFactorRow, error)
@@ -25,7 +26,6 @@ type Querier interface {
 	// last_used_at, and always clears the legacy plaintext column.
 	// 読んだ後に登録し直された値を書き戻さないように、読んだ値のままの行だけを更新する。
 	UpdateMfaFactorCiphertext(ctx context.Context, arg UpdateMfaFactorCiphertextParams) (int64, error)
-	UpsertMfaFactor(ctx context.Context, arg UpsertMfaFactorParams) error
 }
 
 var _ Querier = (*Queries)(nil)

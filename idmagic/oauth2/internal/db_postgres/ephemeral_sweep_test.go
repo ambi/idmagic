@@ -47,7 +47,7 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 					Code: code, AuthorizationRequestID: newUUID(t), ClientID: client.ClientID, UserID: user.ID,
 					RedirectURI: "https://c/cb", State: spec.AuthCodeRecordIssued, IssuedAt: now, ExpiresAt: expiresAt,
 				}
-				if err := codes.Save(ctx, rec); err != nil {
+				if err := codes.Create(ctx, rec); err != nil {
 					t.Fatalf("save code: %v", err)
 				}
 				return code
@@ -70,7 +70,7 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 					DeviceCodeHash: hash, UserCode: "SW-" + newUUID(t), ClientID: client.ClientID, State: spec.DeviceFlowIssued,
 					IntervalSeconds: 5, IssuedAt: now, ExpiresAt: expiresAt,
 				}
-				if err := devices.Save(ctx, rec); err != nil {
+				if err := devices.Create(ctx, rec); err != nil {
 					t.Fatalf("save device: %v", err)
 				}
 				return hash
@@ -89,7 +89,7 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 			func(t *testing.T, ctx context.Context, expiresAt time.Time) string {
 				t.Helper()
 				uri := "urn:sweep:" + newUUID(t)
-				if err := pars.Save(ctx, &oauthdomain.PARRecord{RequestURI: uri, ClientID: client.ClientID, IssuedAt: now, ExpiresAt: expiresAt}); err != nil {
+				if err := pars.Create(ctx, &oauthdomain.PARRecord{RequestURI: uri, ClientID: client.ClientID, IssuedAt: now, ExpiresAt: expiresAt}); err != nil {
 					t.Fatalf("save par: %v", err)
 				}
 				return uri
@@ -112,7 +112,7 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 					ID: id, State: spec.AuthFlowReceived, ClientID: client.ClientID, RedirectURI: "https://c/cb",
 					ResponseType: spec.ResponseTypeCode, CreatedAt: now, ExpiresAt: expiresAt,
 				}
-				if err := requests.Save(ctx, req); err != nil {
+				if err := requests.Create(ctx, req); err != nil {
 					t.Fatalf("save request: %v", err)
 				}
 				return id
@@ -136,7 +136,7 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 					State: spec.ApprovalPending, AuthReqIDHash: approvaldomain.HashAuthReqID(id), IntervalSeconds: 5,
 					RequestedAt: now, ExpiresAt: expiresAt,
 				}
-				if err := approvals.Save(ctx, rec); err != nil {
+				if err := approvals.Create(ctx, rec); err != nil {
 					t.Fatalf("save approval: %v", err)
 				}
 				return id

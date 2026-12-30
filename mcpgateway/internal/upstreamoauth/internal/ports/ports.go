@@ -31,6 +31,7 @@ type SubjectLifecycle interface {
 
 // ConnectorRepository はコネクタの保存先である。ClientSecret は平文で受け渡し、暗号化は実装が担う。
 type ConnectorRepository interface {
+	// Create は新しいコネクタを保存する。同じ識別子の行があれば失敗し、その行を変えない。
 	Create(ctx context.Context, connector *upstreamoauthdomain.Connector) error
 	// Update は connector.Version が保存の値と一致するときだけ更新する。一致しなければ ErrConnectorConflict を返す。
 	Update(ctx context.Context, connector *upstreamoauthdomain.Connector) error
@@ -45,7 +46,8 @@ type ConnectionRepository interface {
 	ListByUser(ctx context.Context, tenantID, userID string) ([]*upstreamoauthdomain.Connection, error)
 	// ListUsages はテナントのすべての接続を、トークンを含めずに本人とコネクタの順に返す。
 	ListUsages(ctx context.Context, tenantID string) ([]upstreamoauthdomain.ConnectionUsage, error)
-	// SaveLinked は組の行を作るか、トークンと付与スコープを置き換えて active にする。
+	// SaveLinked は組の行を作るか、トークンと付与スコープを置き換えて active にする。利用者が新しく連携した結果なので、
+	// 前のトークンは引き継がない。
 	SaveLinked(ctx context.Context, connection *upstreamoauthdomain.Connection) error
 	// AcquireRefreshLease は tokenVersion が一致し、リースが切れているときだけリースを取る。
 	AcquireRefreshLease(ctx context.Context, tenantID, id string, tokenVersion int64, now, until time.Time) (bool, error)
@@ -62,8 +64,9 @@ type ConnectionRepository interface {
 
 // AttemptStore は進行中の連携の保存先である。
 type AttemptStore interface {
-	// Save は同じ本人とコネクタの連携を置き換える。now で期限切れの連携は片付けてよい。
-	Save(ctx context.Context, attempt *upstreamoauthdomain.ConnectionAttempt, now time.Time) error
+	// Replace は同じ本人とコネクタの進行中の連携を置き換える。始め直す前の state を無効にするため、前の値は
+	// 引き継がない。now で期限切れの連携は片付けてよい。
+	Replace(ctx context.Context, attempt *upstreamoauthdomain.ConnectionAttempt, now time.Time) error
 	// Consume は一致する期限内の連携を原子的に消して返す。なければ nil を返す。
 	Consume(ctx context.Context, tenantID, connectorID, userID string, stateHash []byte, now time.Time) (*upstreamoauthdomain.ConnectionAttempt, error)
 }

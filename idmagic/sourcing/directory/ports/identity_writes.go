@@ -36,7 +36,7 @@ type GroupCorrelation struct {
 }
 
 // GroupCorrelationWriter は、Group の作成と同じトランザクションで対応を保存する。同じ Connector と
-// 外部の不変 ID の対応があれば置き換える。
+// 外部の不変 ID の対応があれば置き換える。前の Group を削除した後に作り直した Group を指すためで、前の対応は引き継がない。
 type GroupCorrelationWriter interface {
 	SaveGroupCorrelation(ctx context.Context, correlation GroupCorrelation) error
 }

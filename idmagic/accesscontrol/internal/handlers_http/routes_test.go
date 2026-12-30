@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	accessinternalports "github.com/ambi/idmagic/idmagic/accesscontrol/internal/ports"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -71,13 +73,13 @@ func newServerOn(t *testing.T, store accessinternalports.RelationTupleRepository
 	// Agent の所有者は、行為者と別に置く。
 	owner := actor("admin", []string{"admin"})
 	for _, u := range []*userdomain.User{owner, user} {
-		if err := userRepo.Save(context.Background(), u); err != nil {
+		if err := testing_put.User(context.Background(), userRepo, u); err != nil {
 			t.Fatal(err)
 		}
 	}
 	agentRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
 	for _, agent := range agents {
-		if err := agentRepo.Save(context.Background(), agent); err != nil {
+		if err := testing_put.Agent(context.Background(), agentRepo, agent); err != nil {
 			t.Fatal(err)
 		}
 	}

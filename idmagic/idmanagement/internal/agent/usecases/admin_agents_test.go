@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 
@@ -53,7 +55,7 @@ func newAgentDeps(t *testing.T) (agentusecases.AdminAgentDeps, *[]spec.DomainEve
 			secret := oauthdomain.HashClientSecret("secret")
 			client.ClientSecretHash = &secret
 		}
-		if err := clientRepo.Save(testing_tenant.Default(context.Background()), client); err != nil {
+		if err := testing_oauth2.PutClient(testing_tenant.Default(context.Background()), clientRepo, client); err != nil {
 			t.Fatal(err)
 		}
 	}

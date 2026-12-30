@@ -22,7 +22,8 @@ const (
 
 // ApprovalRequestStore persists approval decisions and indexes auth_req_id by digest only.
 type ApprovalRequestStore interface {
-	Save(ctx context.Context, rec *approvaldomain.ApprovalRequest) error
+	// Create は新しい承認要求を保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, rec *approvaldomain.ApprovalRequest) error
 	FindByID(ctx context.Context, id string) (*approvaldomain.ApprovalRequest, error)
 	FindByAuthReqIDHash(ctx context.Context, hash string) (*approvaldomain.ApprovalRequest, error)
 	// ListPendingForUser returns undecided, unexpired requests for the subject.

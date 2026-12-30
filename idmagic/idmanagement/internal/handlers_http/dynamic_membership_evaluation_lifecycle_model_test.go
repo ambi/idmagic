@@ -26,6 +26,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -346,11 +348,11 @@ func (m *dynamicEvaluationLifecycleModel) setRule(expression string, enabled boo
 	m.t.Helper()
 	ctx := context.Background()
 	group := m.group
-	if err := m.fixture.groups.Save(ctx, &group); err != nil {
+	if err := testing_put.Group(ctx, m.fixture.groups, &group); err != nil {
 		m.t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := m.fixture.groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(ctx, m.fixture.groups, &groupdomain.DynamicGroupRule{
 		TenantID: tenancydomain.DefaultTenantID, GroupID: idmRefusalDynamicGroup, Expression: expression,
 		Version: m.version + versionOffset, Enabled: enabled, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

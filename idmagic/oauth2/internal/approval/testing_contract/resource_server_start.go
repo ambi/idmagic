@@ -178,7 +178,7 @@ func RunResourceServerStartContract(t *testing.T, newFixture func(t *testing.T) 
 			ID: id, ClientID: f.ClientID, UserID: f.UserID, Scopes: []string{"openid"}, State: spec.ApprovalPending,
 			AuthReqIDHash: approvaldomain.HashAuthReqID(id), IntervalSeconds: 5, RequestedAt: now, ExpiresAt: now.Add(time.Minute),
 		}
-		if err := f.Store.Save(f.Context, ciba); err != nil {
+		if err := f.Store.Create(f.Context, ciba); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.Store.Decide(f.Context, id, f.UserID, spec.ApprovalEventApprove, now); err != nil {

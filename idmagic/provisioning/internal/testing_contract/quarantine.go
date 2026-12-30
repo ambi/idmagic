@@ -46,8 +46,23 @@ func runQuarantineTasks(t *testing.T, f Fixture) {
 	if changed, err := f.Tasks.AttachJob(ctx, f.TenantA, ids[0], jobID, nil); err != nil || !changed {
 		t.Fatalf("AttachJob=%v error=%v", changed, err)
 	}
+	// 終端に達したタスクは、遅れて終わったジョブでは変わらない。
+	for _, step := range []struct {
+		status provisioningdomain.ProvisioningTaskStatus
+		want   bool
+	}{{provisioningdomain.TaskDeadLetter, true}, {provisioningdomain.TaskSucceeded, false}, {provisioningdomain.TaskInFlight, false}} {
+		if changed, err := f.Tasks.UpdateStatus(ctx, f.TenantA, ids[2], step.status, nil); err != nil || changed != step.want {
+			t.Fatalf("UpdateStatus(%s) = (%v, %v), want %v", step.status, changed, err, step.want)
+		}
+	}
+	if got, err := f.Tasks.Find(ctx, f.TenantA, ids[2]); err != nil || got == nil || got.Status != provisioningdomain.TaskDeadLetter {
+		t.Fatalf("終端に達したタスク = (%+v, %v)", got, err)
+	}
+	if retried, err := f.Tasks.RetryDeadLetter(ctx, f.TenantA, ids[2]); err != nil || !retried {
+		t.Fatalf("RetryDeadLetter = (%v, %v)", retried, err)
+	}
 	lastError := "previous downstream failure"
-	if err := f.Tasks.UpdateStatus(ctx, f.TenantA, ids[0], provisioningdomain.TaskInFlight, &lastError); err != nil {
+	if changed, err := f.Tasks.UpdateStatus(ctx, f.TenantA, ids[0], provisioningdomain.TaskInFlight, &lastError); err != nil || !changed {
 		t.Fatal(err)
 	}
 	for _, input := range []struct{ tenant, task, job string }{

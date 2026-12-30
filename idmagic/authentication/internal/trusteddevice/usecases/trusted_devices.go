@@ -59,7 +59,7 @@ func Issue(
 	if err := device.Validate(); err != nil {
 		return "", err
 	}
-	if err := deps.Repo.Save(ctx, device); err != nil {
+	if err := deps.Repo.Create(ctx, device); err != nil {
 		return "", err
 	}
 	if deps.Emit != nil {

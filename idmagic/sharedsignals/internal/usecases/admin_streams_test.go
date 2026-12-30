@@ -262,7 +262,7 @@ func TestListSecurityEventDeliveries_ReturnsStreamDeliveries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed stream: %v", err)
 	}
-	if err := deps.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
+	if err := deps.DeliveryRepo.Create(ctx, &ssdomain.SecurityEventDelivery{
 		ID: rows.ID("d1"), TenantID: rows.ID("tenant-a"), StreamID: stream.ID, SetJTI: "jti-1",
 		Verification: &ssdomain.VerificationEvent{},
 		Status:       ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
@@ -297,7 +297,7 @@ func TestRedeliverDeadLetteredDeliveries_EmitFailureDoesNotStopTheRest(t *testin
 		t.Fatalf("RegisterSsfTransmitterStream: %v", err)
 	}
 	for _, id := range []string{rows.ID("d1"), rows.ID("d2")} {
-		if err := deps.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
+		if err := deps.DeliveryRepo.Create(ctx, &ssdomain.SecurityEventDelivery{
 			ID: id, TenantID: rows.ID("tenant-a"), StreamID: stream.ID, SetJTI: id,
 			Status: ssdomain.SecurityEventDeliveryStatusDeadLetter, CreatedAt: now,
 			Verification: &ssdomain.VerificationEvent{},

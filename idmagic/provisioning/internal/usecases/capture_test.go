@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -91,7 +93,7 @@ func TestCaptureLifecycleEvent_UserCreated_AssignedOnlyScopeIncludesAssignedUser
 	ctx := context.Background()
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAssignedOnly)
 	_ = connRepo.Register(ctx, conn, "secret")
-	_ = assignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user-1"), Visibility: appdomain.AssignmentVisible})
+	_ = assignmentRepo.Replace(ctx, &appdomain.ApplicationAssignment{TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user-1"), Visibility: appdomain.AssignmentVisible})
 	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
@@ -209,7 +211,7 @@ func TestCaptureLifecycleEvent_SkipsDisabledAndQuarantinedConnections(t *testing
 	quarantined := activeConnection(rows.ID("app-2"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, quarantined, "secret-2")
 	_ = quarantined.Quarantine("too many failures", clock.Now())
-	_ = connRepo.Update(ctx, quarantined, nil)
+	_ = testing_connections.Put(ctx, connRepo, quarantined)
 
 	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", clock.Now())
 	if err != nil {

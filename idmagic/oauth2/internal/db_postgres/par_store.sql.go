@@ -31,6 +31,30 @@ func (q *Queries) ConsumePARRequest(ctx context.Context, arg ConsumePARRequestPa
 	return payload, err
 }
 
+const createPARRequest = `-- name: CreatePARRequest :exec
+INSERT INTO oauth2_par_requests (request_uri, tenant_id, used, expires_at, payload)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type CreatePARRequestParams struct {
+	RequestUri string
+	TenantID   string
+	Used       bool
+	ExpiresAt  time.Time
+	Payload    []byte
+}
+
+func (q *Queries) CreatePARRequest(ctx context.Context, arg CreatePARRequestParams) error {
+	_, err := q.db.Exec(ctx, createPARRequest,
+		arg.RequestUri,
+		arg.TenantID,
+		arg.Used,
+		arg.ExpiresAt,
+		arg.Payload,
+	)
+	return err
+}
+
 const deleteExpiredPARRequestsBatch = `-- name: DeleteExpiredPARRequestsBatch :execrows
 DELETE FROM oauth2_par_requests AS o
 WHERE o.request_uri IN (
@@ -73,31 +97,4 @@ func (q *Queries) FindPARRequest(ctx context.Context, arg FindPARRequestParams) 
 	var i FindPARRequestRow
 	err := row.Scan(&i.Payload, &i.Used)
 	return &i, err
-}
-
-const savePARRequest = `-- name: SavePARRequest :exec
-INSERT INTO oauth2_par_requests (request_uri, tenant_id, used, expires_at, payload)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (request_uri) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, used = EXCLUDED.used,
-        expires_at = EXCLUDED.expires_at, payload = EXCLUDED.payload, updated_at = now()
-`
-
-type SavePARRequestParams struct {
-	RequestUri string
-	TenantID   string
-	Used       bool
-	ExpiresAt  time.Time
-	Payload    []byte
-}
-
-func (q *Queries) SavePARRequest(ctx context.Context, arg SavePARRequestParams) error {
-	_, err := q.db.Exec(ctx, savePARRequest,
-		arg.RequestUri,
-		arg.TenantID,
-		arg.Used,
-		arg.ExpiresAt,
-		arg.Payload,
-	)
-	return err
 }

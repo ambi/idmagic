@@ -19,6 +19,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -79,7 +81,7 @@ func newServer(t *testing.T) *server {
 		{ID: rows.ID("other-admin"), TenantID: otherTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
 	} {
 		u.PasswordHash, u.CreatedAt, u.UpdatedAt = "unused", s.now, s.now
-		if err := users.Save(context.Background(), &u); err != nil {
+		if err := testing_put.User(context.Background(), users, &u); err != nil {
 			t.Fatal(err)
 		}
 	}

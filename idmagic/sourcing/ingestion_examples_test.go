@@ -19,6 +19,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -65,7 +67,7 @@ func newIngestion(t *testing.T, decorate ...func(directoryports.UserLifecycle) d
 	} {
 		u.PasswordHash, u.CreatedAt, u.UpdatedAt = "unused", time.Now(), time.Now()
 		u.Lifecycle = userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}
-		if err := h.identity.UserRepo.Save(context.Background(), &u); err != nil {
+		if err := testing_put.User(context.Background(), h.identity.UserRepo, &u); err != nil {
 			t.Fatal(err)
 		}
 	}

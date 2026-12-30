@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -48,7 +50,7 @@ func delegationFixture(t *testing.T) (context.Context, *Delegation, directorydom
 	jwk := map[string]any{"kty": "EC", "crv": "P-256", "x": base64.RawURLEncoding.EncodeToString(point[1:33]), "y": base64.RawURLEncoding.EncodeToString(point[33:65])}
 	correlations := &directorydb.CorrelationRepository{Pool: rows.DB(t)}
 	d := &Delegation{Service: service, Correlations: correlations, Challenges: &directorydb.PasswordChallengeStore{Pool: rows.DB(t)}, Locks: &directorydb.IngestionRunRepository{Pool: rows.DB(t)}, Users: idmanagement.NewPostgresModule(rows.DB(t)).UserRepo, Now: time.Now}
-	if err := d.Users.Save(ctx, &userdomain.User{ID: rows.ID("directory-user"), TenantID: tenantID, PreferredUsername: "directory-user", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+	if err := testing_put.User(ctx, d.Users, &userdomain.User{ID: rows.ID("directory-user"), TenantID: tenantID, PreferredUsername: "directory-user", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := correlations.SaveUserCorrelation(ctx, directoryports.UserCorrelation{TenantID: tenantID, ConnectorID: c.ID, UserID: rows.ID("directory-user"), ExternalID: "external-user", LastSeenRunID: rows.ID("run")}); err != nil {
@@ -76,11 +78,11 @@ func TestSCIMDelegationRejectsAnInFlightResultAfterUnlinking(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.ScimRefs = &scimdb.ScimRepository{Pool: rows.DB(t)}
-	if err := d.Users.Save(ctx, &userdomain.User{ID: rows.ID("scim-user"), TenantID: c.TenantID, PreferredUsername: "scim-user", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+	if err := testing_put.User(ctx, d.Users, &userdomain.User{ID: rows.ID("scim-user"), TenantID: c.TenantID, PreferredUsername: "scim-user", CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	ref := scimports.ScimUserRef{TenantID: c.TenantID, UserID: rows.ID("scim-user"), ScimID: "scim-id", SourceTokenID: rows.ID("source-token"), SourceAnchor: "MDEyMzQ1Njc4OWFiY2RlZg=="}
-	if err := d.ScimRefs.SaveUserRef(ctx, &ref); err != nil {
+	if err := d.ScimRefs.CreateUserRef(ctx, &ref); err != nil {
 		t.Fatal(err)
 	}
 	ref.DelegationConnectorID, ref.DelegationExternalID = connector.ID, "ESIzRFVmd4iZqrvM3e7/AA=="

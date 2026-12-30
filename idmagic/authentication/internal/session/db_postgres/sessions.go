@@ -6,6 +6,7 @@ import (
 	"time"
 
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -26,7 +27,7 @@ type SessionRepository struct{ Pool sharedpg.DB }
 
 func (r *SessionRepository) queries() *Queries { return New(r.Pool) }
 
-func (r *SessionRepository) Save(ctx context.Context, sess *sessiondomain.LoginSession) error {
+func (r *SessionRepository) Create(ctx context.Context, sess *sessiondomain.LoginSession) error {
 	if err := sess.Validate(); err != nil {
 		return err
 	}
@@ -34,7 +35,7 @@ func (r *SessionRepository) Save(ctx context.Context, sess *sessiondomain.LoginS
 	if pendingPurpose == "" {
 		pendingPurpose = sessiondomain.LoginPendingNone
 	}
-	return r.queries().UpsertAuthenticationSession(ctx, UpsertAuthenticationSessionParams{
+	return r.queries().CreateAuthenticationSession(ctx, CreateAuthenticationSessionParams{
 		ID:                    sess.ID,
 		TenantID:              sess.TenantID,
 		UserID:                sess.UserID,
@@ -49,6 +50,54 @@ func (r *SessionRepository) Save(ctx context.Context, sess *sessiondomain.LoginS
 		SignInRiskLevel:       pgtype.Text{String: sess.SignInRiskLevel, Valid: sess.SignInRiskLevel != ""},
 		SignInRiskSignals:     signalsOrEmpty(sess.SignInRiskSignals),
 		ExpiresAt:             sess.ExpiresAt,
+	})
+}
+
+// Update は行を FOR UPDATE で固定して読み直し、change を当てて同じトランザクションで保存する。
+// 固定を待つ間に失効した行は条件に合わなくなるので、失効したセッションには change を当てない。
+func (r *SessionRepository) Update(ctx context.Context, sessionID string, now time.Time, change sessionports.SessionChange) (*sessiondomain.LoginSession, error) {
+	if !sharedpg.IsUUIDText(sessionID) {
+		return nil, nil
+	}
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*sessiondomain.LoginSession, error) {
+		q := New(tx)
+		row, err := q.FindActiveAuthenticationSessionForUpdate(ctx, FindActiveAuthenticationSessionForUpdateParams{
+			ID: sessionID, TenantID: tenantports.TenantID(ctx), ExpiresAt: now,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		session, err := sessionFromActiveRow((*FindActiveAuthenticationSessionRow)(row))
+		if err != nil {
+			return nil, err
+		}
+		changed, err := change(session)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			return session, nil
+		}
+		if err := session.Validate(); err != nil {
+			return nil, err
+		}
+		if err := q.UpdateAuthenticationSession(ctx, UpdateAuthenticationSessionParams{
+			ID: row.ID, TenantID: row.TenantID,
+			Amr:                   session.AMR,
+			Acr:                   session.ACR,
+			AuthenticationPending: session.AuthenticationPending,
+			PendingPurpose:        string(session.PendingPurpose),
+			EnrollmentDeadline:    timestamptzOrNil(session.EnrollmentDeadline),
+			EnrollmentBypassID:    uuidOrNil(session.EnrollmentBypassID),
+			StepUpAt:              session.StepUpAt,
+			ExpiresAt:             session.ExpiresAt,
+		}); err != nil {
+			return nil, err
+		}
+		return session, nil
 	})
 }
 

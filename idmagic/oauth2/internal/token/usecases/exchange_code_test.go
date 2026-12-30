@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
@@ -54,6 +58,11 @@ type exchangeFixture struct {
 	events       *[]spec.DomainEvent
 }
 
+// replaceCode は、fixture が置いた認可コードを code に置き換える。製品には、発行済みのコードを置き換える操作がない。
+func (f exchangeFixture) replaceCode(ctx context.Context, code *oauthdomain.AuthorizationCodeRecord) error {
+	return testing_oauth2.ReplaceCode(ctx, f.codeStore.Pool, f.codeStore, code)
+}
+
 func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 	t.Helper()
 	clientRepo := pgstore.NewClientRepository(t)
@@ -76,7 +85,7 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 	})
-	if err := userRepo.Save(testing_tenant.Default(context.Background()), &userdomain.User{
+	if err := testing_put.User(testing_tenant.Default(context.Background()), userRepo, &userdomain.User{
 		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -99,7 +108,7 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 		IssuedAt:               now,
 		ExpiresAt:              now.Add(time.Minute),
 	}
-	if err := codeStore.Save(testing_tenant.Default(context.Background()), code); err != nil {
+	if err := codeStore.Create(testing_tenant.Default(context.Background()), code); err != nil {
 		t.Fatal(err)
 	}
 	// 具体例が `Then` にイベントの発行を並べているので、fixture は発行されたイベントを
@@ -142,7 +151,7 @@ func TestExchangeCodeWithoutPKCE(t *testing.T) {
 	f.code.CodeChallenge = ""
 	f.code.CodeChallengeMethod = ""
 	ctx := testing_tenant.Default(t.Context())
-	if err := f.codeStore.Save(ctx, f.code); err != nil {
+	if err := f.replaceCode(ctx, f.code); err != nil {
 		t.Fatal(err)
 	}
 	out, err := ExchangeCodeForToken(ctx, f.deps, exchangeInput(""))
@@ -166,7 +175,7 @@ func TestExchangeCodePKCERefusalsLeaveCodeUnused(t *testing.T) {
 			f := newExchangeFixture(t, []string{"openid"})
 			ctx := testing_tenant.Default(t.Context())
 			f.code.CodeChallenge, f.code.CodeChallengeMethod = tt.challenge, spec.CodeChallengeMethod(tt.method)
-			if err := f.codeStore.Save(ctx, f.code); err != nil {
+			if err := f.replaceCode(ctx, f.code); err != nil {
 				t.Fatal(err)
 			}
 			out, err := ExchangeCodeForToken(ctx, f.deps, exchangeInput(tt.verifier))
@@ -309,7 +318,7 @@ func TestExchangeCodeReplayRevokesOnlyForAValidRequestWithinTheCodeLifetime(t *t
 			}
 			// 境界ちょうどは期限の後として扱う。
 			redeemed.ExpiresAt = time.Now().UTC().Truncate(time.Second)
-			if err := f.codeStore.Save(ctx, redeemed); err != nil {
+			if err := f.replaceCode(ctx, redeemed); err != nil {
 				t.Fatal(err)
 			}
 			return exchangeInput(verifier)
@@ -350,7 +359,7 @@ func TestExchangeCodeRejectsExpiredCode(t *testing.T) {
 	f := newExchangeFixture(t, []string{"openid"})
 	f.code.IssuedAt = time.Now().Add(-90 * time.Second).UTC()
 	f.code.ExpiresAt = time.Now().Add(-30 * time.Second).UTC()
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 	_, err := ExchangeCodeForToken(
@@ -381,7 +390,7 @@ func TestExchangeCodePropagatesNonceToIDToken(t *testing.T) {
 	f := newExchangeFixture(t, []string{"openid"})
 	nonce := "n-12345"
 	f.code.Nonce = &nonce
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 	out, err := ExchangeCodeForToken(
@@ -409,7 +418,7 @@ func TestExchangeCodePropagatesSidToRefreshTokenAndIDToken(t *testing.T) {
 	pgstore.SeedSessions(t, pgstore.DefaultTenant, f.code.UserID, sid)
 	clientSessions := pgstore.NewClientSessionStore(t)
 	f.deps.ClientSessionStore = clientSessions
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 	out, err := ExchangeCodeForToken(
@@ -474,15 +483,18 @@ func TestReplayDetectionEmitsTheSameEventTypesAcrossAuthorizationCodeAndRefreshT
 	verifier := "verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 	// 認可コード再提示の経路。
-	codeFixture := newExchangeFixture(t, []string{"openid", "offline_access"})
-	if _, err := ExchangeCodeForToken(testing_tenant.Default(context.Background()), codeFixture.deps, exchangeInput(verifier)); err != nil {
-		t.Fatalf("初回交換に失敗: %v", err)
-	}
-	*codeFixture.events = nil
-	if _, err := ExchangeCodeForToken(testing_tenant.Default(context.Background()), codeFixture.deps, exchangeInput(verifier)); err == nil {
-		t.Fatal("認可コードの再提示が拒否されない")
-	}
-	codeReplayTypes := uniqueEventTypes(codeFixture.emitted())
+	var codeReplayTypes []string
+	t.Run("認可コードの再提示", func(t *testing.T) {
+		codeFixture := newExchangeFixture(t, []string{"openid", "offline_access"})
+		if _, err := ExchangeCodeForToken(testing_tenant.Default(context.Background()), codeFixture.deps, exchangeInput(verifier)); err != nil {
+			t.Fatalf("初回交換に失敗: %v", err)
+		}
+		*codeFixture.events = nil
+		if _, err := ExchangeCodeForToken(testing_tenant.Default(context.Background()), codeFixture.deps, exchangeInput(verifier)); err == nil {
+			t.Fatal("認可コードの再提示が拒否されない")
+		}
+		codeReplayTypes = uniqueEventTypes(codeFixture.emitted())
+	})
 
 	// refresh トークン再利用の経路。ローテーション後、使用済みの旧トークンを再提示する。
 	refreshFixture := newExchangeFixture(t, []string{"openid", "offline_access"})

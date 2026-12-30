@@ -48,9 +48,8 @@ var userLifecycleOperations = map[string]func(m *userLifecycleModel) *httptest.R
 // adminRequest は、対象の User の管理 API の要求を管理者のセッションで送る手順を作る。
 func adminRequest(method, suffix string) func(m *userLifecycleModel) *httptest.ResponseRecorder {
 	return func(m *userLifecycleModel) *httptest.ResponseRecorder {
-		admin := m.fixture.seedSession(m.t, "sess-lifecycle-model", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 		return m.fixture.send(m.t, idmRefusalRequest{
-			method: method, path: "/api/admin/v1/users/" + userLifecycleTarget + suffix, sessionID: admin, csrf: idmRefusalCSRF,
+			method: method, path: "/api/admin/v1/users/" + userLifecycleTarget + suffix, sessionID: m.admin, csrf: idmRefusalCSRF,
 		})
 	}
 }
@@ -147,6 +146,8 @@ type userLifecycleModel struct {
 	t       *testing.T
 	fixture *idmRefusalFixture
 	machine testing_statematrix.Machine
+	// admin は管理者のセッションの ID である。
+	admin string
 	// trail は乱数の列でここまでに試した操作。失敗したときに再現の手がかりとして表示する。
 	trail []string
 }
@@ -156,26 +157,33 @@ var userLifecycleTarget = pgstore.ID("user-lifecycle-model")
 // seed は対象の User を、state に condition の時刻だけ前に入った状態で保存する。
 func (m *userLifecycleModel) seed(state, condition string) {
 	m.t.Helper()
+	m.admin = m.fixture.seedSession(m.t, "sess-lifecycle-model", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 	now := time.Now().UTC()
 	email := userLifecycleTarget + "@example.test"
+	entered := now.Add(-m.elapsed(condition))
 	m.fixture.users.Seed(&userdomain.User{
 		ID: userLifecycleTarget, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: userLifecycleTarget,
 		Email: &email, EmailVerified: true, PasswordHash: "unused", Name: new(userLifecycleTarget),
-		Lifecycle: userdomain.UserLifecycle{Status: userLifecycleStatus(m.t, state)},
+		Lifecycle: userdomain.UserLifecycle{Status: userLifecycleStatus(m.t, state), StatusChangedAt: &entered},
 		CreatedAt: now, UpdatedAt: now,
 	})
-	m.age(condition)
 }
 
-// age は、対象が今の状態に入った時刻を、condition が求める分だけ前へずらす。
-func (m *userLifecycleModel) age(condition string) {
+// elapsed は、condition が求める、今の状態に入ってからの経過時間を返す。
+func (m *userLifecycleModel) elapsed(condition string) time.Duration {
 	m.t.Helper()
 	elapsed, ok := userLifecycleConditions[condition]
 	if !ok {
 		m.t.Fatalf("状態遷移表の条件 %q を作る方法をテストが知らない", condition)
 	}
+	return elapsed
+}
+
+// age は、対象が今の状態に入った時刻を、condition が求める分だけ前へずらす。
+func (m *userLifecycleModel) age(condition string) {
+	m.t.Helper()
 	user := m.fixture.user(m.t, userLifecycleTarget)
-	changedAt := time.Now().UTC().Add(-elapsed)
+	changedAt := time.Now().UTC().Add(-m.elapsed(condition))
 	user.Lifecycle.StatusChangedAt = &changedAt
 	m.fixture.users.Seed(user)
 }

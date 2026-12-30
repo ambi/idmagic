@@ -39,18 +39,35 @@ func (s *ClientSessionStore) ListBySid(ctx context.Context, tenantID, sid string
 
 type NotificationStore struct{ Pool sharedpg.DB }
 
-func (s *NotificationStore) Save(ctx context.Context, notification *logoutdomain.LogoutNotification) error {
+func (s *NotificationStore) Create(ctx context.Context, notification *logoutdomain.LogoutNotification) error {
 	jobID, err := nullableUUID(notification.JobID)
 	if err != nil {
 		return err
 	}
-	return oauth2pg.New(s.Pool).SaveLogoutNotification(ctx, oauth2pg.SaveLogoutNotificationParams{
+	return oauth2pg.New(s.Pool).CreateLogoutNotification(ctx, oauth2pg.CreateLogoutNotificationParams{
 		ID: notification.ID, TenantID: notification.TenantID, Sid: notification.Sid,
 		ClientID: notification.ClientID, LogoutTokenJti: notification.LogoutTokenJTI,
 		TargetUri: notification.TargetURI, State: string(notification.State), Attempts: notification.Attempts,
 		LastError: nullableText(notification.LastError), JobID: jobID, CreatedAt: notification.CreatedAt,
 		DeliveredAt: nullableTime(notification.DeliveredAt),
 	})
+}
+
+func (s *NotificationStore) LinkJob(ctx context.Context, tenantID, id, jobID string) error {
+	job, err := nullableUUID(&jobID)
+	if err != nil {
+		return err
+	}
+	return oauth2pg.New(s.Pool).LinkLogoutNotificationJob(ctx, oauth2pg.LinkLogoutNotificationJobParams{TenantID: tenantID, ID: id, JobID: job})
+}
+
+func (s *NotificationStore) RecordAttempt(ctx context.Context, notification *logoutdomain.LogoutNotification) (bool, error) {
+	rows, err := oauth2pg.New(s.Pool).RecordLogoutNotificationAttempt(ctx, oauth2pg.RecordLogoutNotificationAttemptParams{
+		TenantID: notification.TenantID, ID: notification.ID, State: string(notification.State),
+		Attempts: notification.Attempts, LastError: nullableText(notification.LastError),
+		DeliveredAt: nullableTime(notification.DeliveredAt),
+	})
+	return rows == 1, err
 }
 
 func (s *NotificationStore) FindByID(ctx context.Context, tenantID, id string) (*logoutdomain.LogoutNotification, error) {

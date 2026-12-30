@@ -136,8 +136,13 @@ func ReceiveSecurityEvent(ctx context.Context, deps ReceiveDeps, streamID, token
 	if err := record.Validate(); err != nil {
 		return err
 	}
-	if err := deps.ReceivedEventRepo.Save(ctx, &record); err != nil {
+	recorded, err := deps.ReceivedEventRepo.Record(ctx, &record)
+	if err != nil {
 		return err
+	}
+	if !recorded {
+		// 照会の後に、同じ SET の別の要求が先に記録した。
+		return rejectEvent(ctx, deps, tenantID, streamID, verified.JTI, now, ssdomain.SecurityEventVerificationRejectedReplay)
 	}
 	if !revokes {
 		return nil
@@ -174,7 +179,7 @@ func rejectEvent(ctx context.Context, deps ReceiveDeps, tenantID, streamID, setJ
 	if setJTI != "" {
 		id, err := ssdomain.NewReceivedSecurityEventID()
 		if err == nil {
-			_ = deps.ReceivedEventRepo.Save(ctx, &ssdomain.ReceivedSecurityEvent{
+			_, _ = deps.ReceivedEventRepo.Record(ctx, &ssdomain.ReceivedSecurityEvent{
 				ID: id, TenantID: tenantID, StreamID: streamID, SetJTI: setJTI, EventType: ssdomain.CaepEventTypeSessionRevoked,
 				Subject:            ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: tenantID, PrincipalID: "unresolved"},
 				VerificationResult: result, ReceivedAt: now,

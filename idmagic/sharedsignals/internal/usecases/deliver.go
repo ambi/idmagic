@@ -249,10 +249,11 @@ func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEvent
 		updated.DeliveredAt = &now
 		updated.NextAttemptAt = nil
 		updated.LastError = nil
-		if err := deps.DeliveryRepo.SaveAttempt(ctx, &updated); err != nil {
+		saved, err := deps.DeliveryRepo.SaveAttempt(ctx, &updated)
+		if err != nil {
 			return false, err
 		}
-		if isAudit {
+		if isAudit || !saved {
 			return true, nil
 		}
 		return true, emit(deps.Emit, &ssdomain.SecurityEventTransmitted{At: now, TenantID: d.TenantID, StreamID: d.StreamID, SetJTI: d.SetJTI})
@@ -275,8 +276,13 @@ func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEvent
 		next := now.Add(nextAttemptDelay(updated.AttemptCount, deps.RandomDelay))
 		updated.NextAttemptAt = &next
 	}
-	if err := deps.DeliveryRepo.SaveAttempt(ctx, &updated); err != nil {
+	saved, err := deps.DeliveryRepo.SaveAttempt(ctx, &updated)
+	if err != nil {
 		return false, err
+	}
+	if !saved {
+		// 送信の間に、別の試行が配送を終わらせたか、停止が配送を捨てた。配送の結果は変わらないので記録しない。
+		return false, nil
 	}
 	if err := emit(deps.Emit, &ssdomain.SecurityEventDeliveryFailed{At: now, TenantID: d.TenantID, StreamID: d.StreamID, SetJTI: d.SetJTI, AttemptCount: updated.AttemptCount}); err != nil {
 		return false, err

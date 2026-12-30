@@ -60,7 +60,7 @@ func TestRetentionSweepDeletesExpiredSessions(t *testing.T) {
 
 	mustSave := func(id string, expiresAt time.Time) {
 		t.Helper()
-		if err := store.Save(ctx, &sessiondomain.LoginSession{
+		if err := store.Create(ctx, &sessiondomain.LoginSession{
 			ID: pgstore.ID(id), TenantID: pgstore.DefaultTenant, UserID: userID,
 			AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
 			ExpiresAt: expiresAt,

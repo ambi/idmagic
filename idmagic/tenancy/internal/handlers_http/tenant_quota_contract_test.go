@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -26,7 +28,7 @@ func newQuotaContractServer(t *testing.T) (*rulesServer, *observedQuotaRepositor
 	t.Helper()
 	quotas := &observedQuotaRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.DB(t))}
 	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: quotas})
-	if err := s.tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), s.tenants, &tenancydomain.Tenant{
 		ID: quotaContractID, Realm: quotaContractRealm, DisplayName: "Quota contract",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {

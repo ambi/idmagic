@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -64,7 +66,7 @@ func (w *xmlLifecycleWorld) saveTenant(ctx context.Context, t *testing.T, realm 
 	t.Helper()
 	now := time.Now().UTC()
 	tenant := &tenancydomain.Tenant{ID: rows.ID(realm + "-id"), Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := w.deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, w.deps.Tenancy.TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	return tenantports.WithTenant(ctx, tenant, "", "")

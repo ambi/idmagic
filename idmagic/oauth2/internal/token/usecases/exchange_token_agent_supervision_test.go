@@ -29,7 +29,7 @@ func seedSupervisionAgent(t *testing.T, repo agentports.AgentRepository, id, cli
 	t.Helper()
 	now, owner := time.Now().UTC(), pgstore.ID("owner_1")
 	pgstore.SeedUsers(t, kernel.DefaultTenantID, owner)
-	if err := repo.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
+	if err := repo.Create(testing_tenant.Default(context.Background()), &agentdomain.Agent{
 		ID: id, TenantID: kernel.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: owner,
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

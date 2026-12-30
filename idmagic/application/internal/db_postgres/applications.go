@@ -188,10 +188,6 @@ func (r *ApplicationRepository) FindByProtocol(ctx context.Context, tenantID str
 	return app, nil
 }
 
-func (r *ApplicationRepository) Save(ctx context.Context, app *appdomain.Application) error {
-	return saveApplication(ctx, New(r.Pool), app)
-}
-
 func (r *ApplicationRepository) Update(ctx context.Context, tenantID, applicationID string, change func(*appdomain.Application) (*appdomain.Application, error)) (*appdomain.Application, error) {
 	if !sharedpg.IsUUIDText(applicationID) {
 		return nil, appports.ErrApplicationNotFound
@@ -212,23 +208,31 @@ func (r *ApplicationRepository) Update(ctx context.Context, tenantID, applicatio
 		if err != nil {
 			return nil, err
 		}
-		if err := saveApplication(ctx, New(tx), updated); err != nil {
+		if err := New(tx).UpdateApplication(ctx, UpdateApplicationParams{
+			TenantID: tenantID, ID: applicationID, Name: updated.Name, Status: string(updated.Status),
+			IconUrl: updated.IconURL, IconObjectKey: updated.IconObjectKey, LaunchUrl: updated.LaunchURL,
+			CategoryIds: categoryIDsOf(updated), UpdatedAt: updated.UpdatedAt,
+		}); err != nil {
 			return nil, err
 		}
 		return bound.FindByID(ctx, tenantID, applicationID)
 	})
 }
 
-func saveApplication(ctx context.Context, queries *Queries, app *appdomain.Application) error {
+// categoryIDsOf は、割り当てのないアプリケーションを空の配列として保存する。
+func categoryIDsOf(app *appdomain.Application) []string {
+	if app.CategoryIDs == nil {
+		return []string{}
+	}
+	return app.CategoryIDs
+}
+
+func insertApplication(ctx context.Context, queries *Queries, app *appdomain.Application) error {
 	var protocolType pgtype.Text
 	if app.Protocol != nil {
 		protocolType = pgtype.Text{String: string(app.Protocol.Type), Valid: true}
 	}
-	categoryIDs := app.CategoryIDs
-	if categoryIDs == nil {
-		categoryIDs = []string{}
-	}
-	return queries.UpsertApplication(ctx, UpsertApplicationParams{
+	return queries.CreateApplication(ctx, CreateApplicationParams{
 		TenantID:      app.TenantID,
 		ID:            app.ID,
 		Name:          app.Name,
@@ -238,7 +242,7 @@ func saveApplication(ctx context.Context, queries *Queries, app *appdomain.Appli
 		IconUrl:       app.IconURL,
 		IconObjectKey: app.IconObjectKey,
 		LaunchUrl:     app.LaunchURL,
-		CategoryIds:   categoryIDs,
+		CategoryIds:   categoryIDsOf(app),
 		CreatedAt:     app.CreatedAt,
 		UpdatedAt:     app.UpdatedAt,
 	})
@@ -285,7 +289,7 @@ func (r *ApplicationRepository) Create(ctx context.Context, app *appdomain.Appli
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := New(tx)
-	if err := saveApplication(ctx, queries, app); err != nil {
+	if err := insertApplication(ctx, queries, app); err != nil {
 		return err
 	}
 	if err := r.linkApplicationProtocol(ctx, tx, queries, app); err != nil {
@@ -312,8 +316,8 @@ func (r *ApplicationRepository) RemoveCategory(ctx context.Context, tenantID, ca
 // ApplicationIconStore は Application icon blob を PostgreSQL に保存する。
 type ApplicationIconStore struct{ Pool sharedpg.DB }
 
-func (s *ApplicationIconStore) Save(ctx context.Context, icon *appdomain.ApplicationIcon) error {
-	return New(s.Pool).UpsertApplicationIcon(ctx, UpsertApplicationIconParams{
+func (s *ApplicationIconStore) Create(ctx context.Context, icon *appdomain.ApplicationIcon) error {
+	return New(s.Pool).CreateApplicationIcon(ctx, CreateApplicationIconParams{
 		ApplicationID: icon.ApplicationID, ID: icon.ID,
 		ContentType: icon.ContentType, SizeBytes: int32(icon.SizeBytes), Data: icon.Data, //nolint:gosec // G115: icon size is bounded by upload limits, well under int32 max
 		CreatedAt: icon.CreatedAt, UpdatedAt: icon.UpdatedAt,
@@ -455,7 +459,7 @@ func (r *ApplicationAssignmentRepository) ListBySubjects(ctx context.Context, te
 	return out, nil
 }
 
-func (r *ApplicationAssignmentRepository) Save(ctx context.Context, a *appdomain.ApplicationAssignment) error {
+func (r *ApplicationAssignmentRepository) Replace(ctx context.Context, a *appdomain.ApplicationAssignment) error {
 	return New(r.Pool).UpsertApplicationAssignment(ctx, UpsertApplicationAssignmentParams{
 		ApplicationID: a.ApplicationID, SubjectType: string(a.SubjectType),
 		SubjectID: a.SubjectID, Visibility: string(a.Visibility), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
@@ -497,7 +501,7 @@ func (r *ApplicationOrderingRepository) Get(ctx context.Context, _ /*tenantID*/,
 	}, nil
 }
 
-func (r *ApplicationOrderingRepository) Save(ctx context.Context, o *appdomain.ApplicationOrdering) error {
+func (r *ApplicationOrderingRepository) Replace(ctx context.Context, o *appdomain.ApplicationOrdering) error {
 	ids := o.ApplicationIDs
 	if ids == nil {
 		ids = []string{}
@@ -546,10 +550,37 @@ func (r *ApplicationCategoryRepository) FindByID(ctx context.Context, tenantID, 
 	return categoryFromRow(row), nil
 }
 
-func (r *ApplicationCategoryRepository) Save(ctx context.Context, c *appdomain.ApplicationCategory) error {
-	return New(r.Pool).UpsertApplicationCategory(ctx, UpsertApplicationCategoryParams{
+func (r *ApplicationCategoryRepository) Create(ctx context.Context, c *appdomain.ApplicationCategory) error {
+	return New(r.Pool).CreateApplicationCategory(ctx, CreateApplicationCategoryParams{
 		TenantID: c.TenantID, ID: c.ID, Name: c.Name, Position: int32(c.Position), //nolint:gosec // G115: category position is a small manual-ordering index, well under int32 max
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+	})
+}
+
+func (r *ApplicationCategoryRepository) Update(ctx context.Context, tenantID, categoryID string, change func(*appdomain.ApplicationCategory) (bool, error)) (*appdomain.ApplicationCategory, error) {
+	if !sharedpg.IsUUIDText(categoryID) {
+		return nil, nil
+	}
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*appdomain.ApplicationCategory, error) {
+		row, err := New(tx).LockApplicationCategory(ctx, LockApplicationCategoryParams{TenantID: tenantID, ID: categoryID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		category := categoryFromRow(row)
+		if changed, err := change(category); err != nil || !changed {
+			return category, err
+		}
+		if err := New(tx).UpdateApplicationCategory(ctx, UpdateApplicationCategoryParams{
+			TenantID: tenantID, ID: categoryID, Name: category.Name,
+			Position:  int32(category.Position), //nolint:gosec // G115: category position is a small manual-ordering index, well under int32 max
+			UpdatedAt: category.UpdatedAt,
+		}); err != nil {
+			return nil, err
+		}
+		return category, nil
 	})
 }
 

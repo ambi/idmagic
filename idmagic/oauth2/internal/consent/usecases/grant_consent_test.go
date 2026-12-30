@@ -20,7 +20,7 @@ type failConsentSave struct {
 
 var errConsentSave = errors.New("consent store unavailable")
 
-func (failConsentSave) Save(context.Context, string, *oauthdomain.Consent) error {
+func (failConsentSave) Grant(context.Context, string, *oauthdomain.Consent) error {
 	return errConsentSave
 }
 

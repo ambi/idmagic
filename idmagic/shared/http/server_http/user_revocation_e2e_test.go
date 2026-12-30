@@ -46,7 +46,7 @@ func userToken(t *testing.T, s *stack.Stack) string {
 
 func seedUserRefreshToken(t *testing.T, s *stack.Stack, issuedAt time.Time) {
 	t.Helper()
-	if err := s.Refresh.Save(s.RealmContext(t, "default"), &oauthdomain.RefreshTokenRecord{
+	if err := s.Refresh.Create(s.RealmContext(t, "default"), &oauthdomain.RefreshTokenRecord{
 		ID: rows.ID("user-revocation-refresh"), TenantID: tenancydomain.DefaultTenantID, Hash: oauthdomain.HashRefreshToken(userRevocationRefreshToken),
 		FamilyID: rows.ID("user-revocation-family"), ClientID: stack.BrowserClientID, UserID: stack.UserID, Scopes: []string{"openid"},
 		IssuedAt: issuedAt, ExpiresAt: issuedAt.Add(time.Hour), AbsoluteExpiresAt: issuedAt.Add(time.Hour),
@@ -162,7 +162,7 @@ func TestIndividualSessionRevocationKeepsOtherUserTokens(t *testing.T) {
 				sid := browser.SessionCookie(t)
 				record := *original
 				record.ID, record.FamilyID, record.Hash, record.Sid = sid, sid, oauthdomain.HashRefreshToken(sid), &sid
-				if err := s.Refresh.Save(ctx, &record); err != nil {
+				if err := s.Refresh.Create(ctx, &record); err != nil {
 					t.Fatal(err)
 				}
 			}

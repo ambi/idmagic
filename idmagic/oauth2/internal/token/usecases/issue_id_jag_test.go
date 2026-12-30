@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -65,7 +69,7 @@ func newIDJAGIssueFixture(t *testing.T) *idJagIssueFixture {
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "public-client", ClientType: spec.ClientPublic, Scope: "openid", CreatedAt: time.Now().UTC()})
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	email := "user@example.com"
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: idJagUser, TenantID: kernel.DefaultTenantID, PreferredUsername: "user", CreatedAt: now, UpdatedAt: now, Email: &email, EmailVerified: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {
@@ -252,7 +256,7 @@ func TestIssueIDJAGReleasesVerifiedEmailOnly_REQ_OAUTH2_066(t *testing.T) {
 		t.Fatal(err)
 	}
 	user.EmailVerified = false
-	if err := f.deps.UserRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, f.deps.UserRepo, user); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.issue(); err != nil {
@@ -274,7 +278,7 @@ func TestIDJAGChecksTheRequestingAgent_REQ_OAUTH2_067(t *testing.T) {
 	grant := func(t *testing.T, sub string, scopes ...string) oauthports.ConsentRepository {
 		t.Helper()
 		consents := pgstore.NewConsentRepository(t)
-		if err := consents.SaveAgentDelegation(testing_tenant.Default(context.Background()), kernel.DefaultTenantID, &oauthdomain.Consent{
+		if err := testing_oauth2.PutAgentDelegation(testing_tenant.Default(context.Background()), consents, kernel.DefaultTenantID, &oauthdomain.Consent{
 			UserID: sub, AgentID: pgstore.ID("agent_1"), Scopes: scopes, State: oauthdomain.ConsentGranted,
 			GrantedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
 		}); err != nil {

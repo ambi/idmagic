@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/application"
@@ -110,7 +112,7 @@ func newCatalogServer(t *testing.T, s catalogServer) *echo.Echo {
 func defaultTenantOnly(t *testing.T) tenantports.TenantRepository {
 	t.Helper()
 	repo := tenants(t)
-	if err := repo.Save(context.Background(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(context.Background(), repo, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status:    tenancydomain.TenantStatusActive,
 		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),

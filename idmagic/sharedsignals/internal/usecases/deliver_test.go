@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func seedDelivery(t *testing.T, repo ssports.SecurityEventDeliveryRepository, st
 		},
 		Status: status, AttemptCount: attemptCount, CreatedAt: clock.Now(),
 	}
-	if err := repo.Save(context.Background(), d); err != nil {
+	if err := repo.Create(context.Background(), d); err != nil {
 		t.Fatalf("seed delivery %s: %v", id, err)
 	}
 }
@@ -52,12 +53,7 @@ func deliverDeps(t *testing.T, deliveries ssports.SecurityEventDeliveryRepositor
 	t.Helper()
 	streams := ssStores(t).StreamRepo
 	for _, id := range []string{rows.ID("stream_1"), rows.ID("orphan_stream")} {
-		if err := streams.Save(t.Context(), &ssdomain.SsfStream{
-			ID: id, TenantID: deliveryTestTenantID, Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
-			EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, CreatedAt: clock.Now(),
-		}); err != nil {
-			t.Fatal(err)
-		}
+		ensureStream(t, deliveryTestTenantID, id)
 	}
 	return ssusecases.DeliverDeps{
 		DeliveryRepo: deliveries, TransmitterConfigRepo: configs, StreamRepo: streams, Pusher: pusher, Signer: &capturingSigner{},
@@ -69,7 +65,7 @@ func seedConfigForStream(t *testing.T, repo ssports.SsfTransmitterConfigReposito
 	t.Helper()
 	streamID := rows.ID("stream_1")
 	ensureStream(t, deliveryTestTenantID, streamID)
-	if err := repo.Save(context.Background(), deliveryTestTenantID, &ssdomain.SsfTransmitterConfig{
+	if err := repo.Create(context.Background(), deliveryTestTenantID, &ssdomain.SsfTransmitterConfig{
 		StreamID: streamID, DeliveryEndpoint: "https://receiver.example/" + streamID, Audience: "https://receiver.example/" + streamID,
 		MaxDeliveryAttempts: maxAttempts,
 	}); err != nil {
@@ -158,28 +154,30 @@ func TestProcessDueDeliveries_RandomizesRetryTime(t *testing.T) {
 		{49, 30 * time.Minute},
 	} {
 		for _, chosen := range []time.Duration{0, tc.limit / 2, tc.limit} {
-			ctx := context.Background()
-			repo := ssStores(t).DeliveryRepo
-			configs := ssStores(t).TransmitterConfigRepo
-			seedConfigForStream(t, configs, 100)
-			seedDelivery(t, repo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, tc.attempts)
-			now := clock.Now()
-			var limit time.Duration
-			deps := deliverDeps(t, repo, configs, &fakePusher{err: errors.New("unavailable")})
-			deps.RandomDelay = func(upper time.Duration) time.Duration { limit = upper; return chosen }
-			_, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10)
-			if err != nil {
-				t.Fatal(err)
-			}
-			deliveries, err := repo.ListByStream(ctx, deliveryTestTenantID, rows.ID("stream_1"))
-			if err != nil || len(deliveries) != 1 {
-				t.Fatalf("deliveries=%v err=%v", deliveries, err)
-			}
-			d := deliveries[0]
-			if limit != tc.limit || d.NextAttemptAt == nil || !d.NextAttemptAt.Equal(now.Add(chosen)) ||
-				d.Status != ssdomain.SecurityEventDeliveryStatusFailed || d.AttemptCount != tc.attempts+1 {
-				t.Fatalf("attempts=%d limit=%v chosen=%v delivery=%+v", tc.attempts, limit, chosen, d)
-			}
+			t.Run(fmt.Sprintf("%d回目の後に%s待つ", tc.attempts, chosen), func(t *testing.T) {
+				ctx := context.Background()
+				repo := ssStores(t).DeliveryRepo
+				configs := ssStores(t).TransmitterConfigRepo
+				seedConfigForStream(t, configs, 100)
+				seedDelivery(t, repo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, tc.attempts)
+				now := clock.Now()
+				var limit time.Duration
+				deps := deliverDeps(t, repo, configs, &fakePusher{err: errors.New("unavailable")})
+				deps.RandomDelay = func(upper time.Duration) time.Duration { limit = upper; return chosen }
+				_, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				deliveries, err := repo.ListByStream(ctx, deliveryTestTenantID, rows.ID("stream_1"))
+				if err != nil || len(deliveries) != 1 {
+					t.Fatalf("deliveries=%v err=%v", deliveries, err)
+				}
+				d := deliveries[0]
+				if limit != tc.limit || d.NextAttemptAt == nil || !d.NextAttemptAt.Equal(now.Add(chosen)) ||
+					d.Status != ssdomain.SecurityEventDeliveryStatusFailed || d.AttemptCount != tc.attempts+1 {
+					t.Fatalf("attempts=%d limit=%v chosen=%v delivery=%+v", tc.attempts, limit, chosen, d)
+				}
+			})
 		}
 	}
 }

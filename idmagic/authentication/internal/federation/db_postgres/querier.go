@@ -14,6 +14,7 @@ type Querier interface {
 	ConsumeFederatedLoginAttempt(ctx context.Context, arg ConsumeFederatedLoginAttemptParams) (*ConsumeFederatedLoginAttemptRow, error)
 	CountIdentityProviderConnectionsPendingSecretReencryption(ctx context.Context, arg CountIdentityProviderConnectionsPendingSecretReencryptionParams) (int64, error)
 	CreateFederatedIdentity(ctx context.Context, arg CreateFederatedIdentityParams) error
+	CreateIdentityProviderConnection(ctx context.Context, arg CreateIdentityProviderConnectionParams) error
 	DeleteExpiredReplays(ctx context.Context, arg DeleteExpiredReplaysParams) error
 	DeleteFederatedIdentity(ctx context.Context, arg DeleteFederatedIdentityParams) error
 	DeleteIdentityProviderConnection(ctx context.Context, arg DeleteIdentityProviderConnectionParams) error
@@ -28,13 +29,11 @@ type Querier interface {
 	// activeVersion: never-migrated legacy reference (secret_key_version NULL) or an
 	// older DEK version. Rows with no secret configured at all are excluded.
 	ListIdentityProviderConnectionsPendingSecretReencryption(ctx context.Context, arg ListIdentityProviderConnectionsPendingSecretReencryptionParams) ([]*ListIdentityProviderConnectionsPendingSecretReencryptionRow, error)
+	LockIdentityProviderConnection(ctx context.Context, arg LockIdentityProviderConnectionParams) (string, error)
 	ReserveReplay(ctx context.Context, arg ReserveReplayParams) (string, error)
 	SaveFederatedLoginAttempt(ctx context.Context, arg SaveFederatedLoginAttemptParams) error
-	// secret_reference/secret_key_version/secret_ciphertext are always written as an
-	// authoritative trio computed by the Go layer: the caller already resolved
-	// "keep the existing secret unchanged" by copying the previous value forward, so this
-	// query never needs to fall back to the stored row for those three columns.
-	SaveIdentityProviderConnection(ctx context.Context, arg SaveIdentityProviderConnectionParams) error
+	// replace_secret が false なら、シークレットの三つの列を変えない。
+	UpdateIdentityProviderConnection(ctx context.Context, arg UpdateIdentityProviderConnectionParams) error
 	// Writes back a (re-)encrypted secret and always clears the legacy plaintext
 	// secret_reference column, mirroring UpdateMfaFactorCiphertext.
 	// 読んだ後に入れ替えられた値を書き戻さないように、読んだ値のままの行だけを更新する。

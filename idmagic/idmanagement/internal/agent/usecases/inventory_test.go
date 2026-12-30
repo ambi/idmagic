@@ -52,7 +52,7 @@ func inventoryObservations(t *testing.T) agentports.AgentObservationRepository {
 func seedInventoryAgent(t *testing.T, deps agentusecases.AdminAgentDeps, owner string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
-	if err := deps.AgentRepo.Save(ctx, &agentdomain.Agent{
+	if err := deps.AgentRepo.Create(ctx, &agentdomain.Agent{
 		ID: pgstore.ID("a1"), TenantID: tenancydomain.DefaultTenantID, Name: "a1", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -95,7 +95,7 @@ func TestListAgentInventoryTreatsOwnerInAnotherTenantAsMissing(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	deps, _ := newAgentDeps(t)
 	deps.Activity, deps.ClientRepo, deps.Observations = stubActivity{}, stubClients{exists: true}, inventoryObservations(t)
-	if err := deps.UserRepo.Save(context.Background(), &userdomain.User{
+	if err := deps.UserRepo.Create(context.Background(), &userdomain.User{
 		ID: pgstore.ID("foreign-owner"), PreferredUsername: "foreign", PasswordHash: "unused", TenantID: pgstore.ID("other-tenant"), CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

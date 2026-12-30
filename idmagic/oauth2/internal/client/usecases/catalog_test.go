@@ -41,9 +41,6 @@ func TestCatalogOperationsPreserveUnchangedClientState(t *testing.T) {
 			repo.Seed(client)
 			repo.Seed(other)
 			a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: repo}}
-			if err := a.BindApplication(ctx, pgstore.ID("tenant-a"), "client", pgstore.ID("app")); err != nil {
-				t.Fatal(err)
-			}
 			now := time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
 			if err := a.UpdateClaims(ctx, pgstore.ID("tenant-a"), "client", clientports.ClientClaimUpdate{SubSourceAttribute: tc.sub, Rules: tc.rules, Now: now}); err != nil {
 				t.Fatal(err)
@@ -92,11 +89,11 @@ func (r catalogFailureRepository) FindByID(ctx context.Context, tenantID, client
 	return r.OAuth2ClientRepository.FindByID(ctx, tenantID, clientID)
 }
 
-func (r catalogFailureRepository) Save(ctx context.Context, client *oauthdomain.OAuth2Client) error {
+func (r catalogFailureRepository) Create(ctx context.Context, client *oauthdomain.OAuth2Client) error {
 	if r.saveErr != nil {
 		return r.saveErr
 	}
-	return r.OAuth2ClientRepository.Save(ctx, client)
+	return r.OAuth2ClientRepository.Create(ctx, client)
 }
 
 func (r catalogFailureRepository) Update(ctx context.Context, tenantID, clientID string, change func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error) {
@@ -120,9 +117,6 @@ func TestCatalogOperationsPreserveMissingAndStoreFailures(t *testing.T) {
 	ctx := context.Background()
 	repo := pgstore.NewClientRepository(t)
 	a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: repo}}
-	if err := a.BindApplication(ctx, pgstore.ID("tenant-a"), "missing", pgstore.ID("app")); err != nil {
-		t.Fatalf("missing binding: %v", err)
-	}
 	if err := a.UpdateClaims(ctx, pgstore.ID("tenant-a"), "missing", clientports.ClientClaimUpdate{}); !errors.Is(err, clientports.ErrCatalogClientNotFound) {
 		t.Fatalf("missing claims: %v", err)
 	}
@@ -133,9 +127,6 @@ func TestCatalogOperationsPreserveMissingAndStoreFailures(t *testing.T) {
 		{OAuth2ClientRepository: repo, saveErr: failure},
 	} {
 		a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: failing}}
-		if err := a.BindApplication(ctx, pgstore.ID("tenant-a"), "client", pgstore.ID("app")); !errors.Is(err, failure) {
-			t.Fatalf("bind: %v", err)
-		}
 		if err := a.UpdateClaims(ctx, pgstore.ID("tenant-a"), "client", clientports.ClientClaimUpdate{}); !errors.Is(err, failure) {
 			t.Fatalf("claims: %v", err)
 		}

@@ -27,7 +27,7 @@ func TestAdminGroupListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newAdminGroupHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"Charlie", "Delta", "Echo"} {
-		_ = repo.Save(t.Context(), &groupdomain.Group{
+		_ = repo.Create(t.Context(), &groupdomain.Group{
 			ID: pgstore.ID(name + "-id"), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		})
@@ -50,7 +50,7 @@ func TestAdminGroupListSecondPageExposesPreviousDirection(t *testing.T) {
 	e, repo := newAdminGroupHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"Charlie", "Delta", "Echo"} {
-		_ = repo.Save(t.Context(), &groupdomain.Group{
+		_ = repo.Create(t.Context(), &groupdomain.Group{
 			ID: pgstore.ID(name + "-id"), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		})

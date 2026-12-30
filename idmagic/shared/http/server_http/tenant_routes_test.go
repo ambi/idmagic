@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -36,7 +38,7 @@ func (r *fixedAuthnResolver) Resolve(
 func TestRealmDiscoveryUsesTenantIssuer(t *testing.T) {
 	t.Parallel()
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC()}); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	e := echo.New()
@@ -68,7 +70,7 @@ func TestBareRouteUsesDefaultAndDisabledTenantIsRejected(t *testing.T) {
 		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 		{ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusDisabled, CreatedAt: now, UpdatedAt: now, DisabledAt: &now},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}

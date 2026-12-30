@@ -24,6 +24,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -171,7 +177,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 			MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := groups.Save(ctx, group); err != nil {
+		if err := testing_put.Group(ctx, groups, group); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -183,7 +189,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 	}
 
 	agents := pgstore.NewAgentRepository(t)
-	if err := agents.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, agents, &agentdomain.Agent{
 		ID: idmRefusalAgent, TenantID: tenancydomain.DefaultTenantID, Name: "batch-agent",
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: idmRefusalAdmin,
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
@@ -196,7 +202,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", CreatedAt: now, UpdatedAt: now, Status: tenancydomain.TenantStatusActive},
 		{ID: idmRefusalOtherTenant, Realm: idmRefusalOtherRealm, DisplayName: "Acme", CreatedAt: now, UpdatedAt: now, Status: tenancydomain.TenantStatusActive},
 	} {
-		if err := tenants.Save(ctx, tenant); err != nil {
+		if err := testing_tenant.Put(ctx, tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -239,7 +245,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		} else {
 			client.ClientSecretHash = new(oauthdomain.HashClientSecret("secret"))
 		}
-		if err := fixture.clients.Save(ctx, client); err != nil {
+		if err := testing_oauth2.PutClient(ctx, fixture.clients, client); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -309,7 +315,7 @@ func (f *idmRefusalFixture) seedSession(
 	for _, apply := range mutate {
 		apply(session)
 	}
-	if err := f.sessions.Save(context.Background(), session); err != nil {
+	if err := f.sessions.Create(context.Background(), session); err != nil {
 		t.Fatal(err)
 	}
 	return id

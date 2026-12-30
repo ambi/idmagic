@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -42,7 +44,7 @@ func newEnrolledServer(t *testing.T) *echo.Echo {
 	now := time.Now().UTC()
 	deadline := now.Add(24 * time.Hour)
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), users, &userdomain.User{
 		ID: pgstore.ID("user_alice"), PreferredUsername: "alice",
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -50,7 +52,7 @@ func newEnrolledServer(t *testing.T) *echo.Echo {
 	}
 	postgres := newPostgresAuthentication(t)
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := postgres.MfaFactorRepo.Save(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
+	if err := postgres.MfaFactorRepo.Create(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
 		UserID: pgstore.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

@@ -28,19 +28,19 @@ func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 	m := sharedsignals.NewPostgresModule(rows.DB(t))
 	now := time.Now().UTC()
 	tenant, streamID := rows.ID("tenant-a"), rows.ID("stream-a")
-	if err := m.StreamRepo.Save(ctx, &ssdomain.SsfStream{
+	if err := m.StreamRepo.Create(ctx, &ssdomain.SsfStream{
 		ID: streamID, TenantID: tenant, Direction: ssdomain.SsfStreamDirectionTransmit,
 		Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now,
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.TransmitterConfigRepo.Save(ctx, tenant, &ssdomain.SsfTransmitterConfig{
+	if err := m.TransmitterConfigRepo.Create(ctx, tenant, &ssdomain.SsfTransmitterConfig{
 		StreamID: streamID, DeliveryEndpoint: "https://receiver.example/events", Audience: "https://receiver.example", MaxDeliveryAttempts: 8,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
+	if err := m.DeliveryRepo.Create(ctx, &ssdomain.SecurityEventDelivery{
 		ID: rows.ID("delivery-a"), TenantID: tenant, StreamID: streamID, SetJTI: "jti-a",
 		Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
 		Verification: &ssdomain.VerificationEvent{},

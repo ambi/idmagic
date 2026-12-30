@@ -10,6 +10,49 @@ import (
 	"time"
 )
 
+const createSamlServiceProvider = `-- name: CreateSamlServiceProvider :exec
+INSERT INTO saml_service_providers (tenant_id, entity_id, idp_profile_id, display_name, acs_urls, slo_url, audience, claim_policy, sign_assertion, sign_response,
+want_authn_requests_signed, authn_request_signing_certificate_pem, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+`
+
+type CreateSamlServiceProviderParams struct {
+	TenantID                          string
+	EntityID                          string
+	IdpProfileID                      string
+	DisplayName                       string
+	AcsUrls                           []byte
+	SloUrl                            string
+	Audience                          string
+	ClaimPolicy                       []byte
+	SignAssertion                     bool
+	SignResponse                      bool
+	WantAuthnRequestsSigned           bool
+	AuthnRequestSigningCertificatePem string
+	CreatedAt                         time.Time
+	UpdatedAt                         time.Time
+}
+
+func (q *Queries) CreateSamlServiceProvider(ctx context.Context, arg CreateSamlServiceProviderParams) error {
+	_, err := q.db.Exec(ctx, createSamlServiceProvider,
+		arg.TenantID,
+		arg.EntityID,
+		arg.IdpProfileID,
+		arg.DisplayName,
+		arg.AcsUrls,
+		arg.SloUrl,
+		arg.Audience,
+		arg.ClaimPolicy,
+		arg.SignAssertion,
+		arg.SignResponse,
+		arg.WantAuthnRequestsSigned,
+		arg.AuthnRequestSigningCertificatePem,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const deleteSamlServiceProvider = `-- name: DeleteSamlServiceProvider :exec
 DELETE FROM saml_service_providers WHERE tenant_id = $1 AND entity_id = $2
 `
@@ -22,6 +65,29 @@ type DeleteSamlServiceProviderParams struct {
 func (q *Queries) DeleteSamlServiceProvider(ctx context.Context, arg DeleteSamlServiceProviderParams) error {
 	_, err := q.db.Exec(ctx, deleteSamlServiceProvider, arg.TenantID, arg.EntityID)
 	return err
+}
+
+const deleteUnownedSamlServiceProvider = `-- name: DeleteUnownedSamlServiceProvider :one
+WITH target AS (
+  SELECT entity_id, application_id FROM saml_service_providers sp WHERE sp.tenant_id = $1 AND sp.entity_id = $2 FOR UPDATE
+), deleted AS (
+  DELETE FROM saml_service_providers d USING target t
+  WHERE d.tenant_id = $1 AND d.entity_id = t.entity_id AND t.application_id IS NULL
+)
+SELECT EXISTS (SELECT 1 FROM target WHERE application_id IS NOT NULL)
+`
+
+type DeleteUnownedSamlServiceProviderParams struct {
+	TenantID string
+	EntityID string
+}
+
+// 削除の対象と所属を同じ行の固定で判定する。固定を待つ間に Application に属した SP は消さない。
+func (q *Queries) DeleteUnownedSamlServiceProvider(ctx context.Context, arg DeleteUnownedSamlServiceProviderParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteUnownedSamlServiceProvider, arg.TenantID, arg.EntityID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const getSamlServiceProvider = `-- name: GetSamlServiceProvider :one
@@ -37,6 +103,41 @@ type GetSamlServiceProviderParams struct {
 
 func (q *Queries) GetSamlServiceProvider(ctx context.Context, arg GetSamlServiceProviderParams) (*SamlServiceProvider, error) {
 	row := q.db.QueryRow(ctx, getSamlServiceProvider, arg.TenantID, arg.EntityID)
+	var i SamlServiceProvider
+	err := row.Scan(
+		&i.TenantID,
+		&i.EntityID,
+		&i.IdpProfileID,
+		&i.ApplicationID,
+		&i.ApplicationProtocolType,
+		&i.DisplayName,
+		&i.AcsUrls,
+		&i.SloUrl,
+		&i.Audience,
+		&i.ClaimPolicy,
+		&i.SignAssertion,
+		&i.SignResponse,
+		&i.WantAuthnRequestsSigned,
+		&i.AuthnRequestSigningCertificatePem,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
+const getSamlServiceProviderForUpdate = `-- name: GetSamlServiceProviderForUpdate :one
+SELECT tenant_id, entity_id, idp_profile_id, application_id, application_protocol_type, display_name, acs_urls, slo_url, audience, claim_policy, sign_assertion, sign_response,
+want_authn_requests_signed, authn_request_signing_certificate_pem, created_at, updated_at
+FROM saml_service_providers WHERE tenant_id = $1 AND entity_id = $2 FOR UPDATE
+`
+
+type GetSamlServiceProviderForUpdateParams struct {
+	TenantID string
+	EntityID string
+}
+
+func (q *Queries) GetSamlServiceProviderForUpdate(ctx context.Context, arg GetSamlServiceProviderForUpdateParams) (*SamlServiceProvider, error) {
+	row := q.db.QueryRow(ctx, getSamlServiceProviderForUpdate, arg.TenantID, arg.EntityID)
 	var i SamlServiceProvider
 	err := row.Scan(
 		&i.TenantID,
@@ -102,20 +203,15 @@ func (q *Queries) ListSamlServiceProvidersByTenant(ctx context.Context, tenantID
 	return items, nil
 }
 
-const upsertSamlServiceProvider = `-- name: UpsertSamlServiceProvider :exec
-INSERT INTO saml_service_providers (tenant_id, entity_id, idp_profile_id, display_name, acs_urls, slo_url, audience, claim_policy, sign_assertion, sign_response,
-want_authn_requests_signed, authn_request_signing_certificate_pem, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-ON CONFLICT (tenant_id,entity_id) DO UPDATE SET display_name=EXCLUDED.display_name,
-idp_profile_id=EXCLUDED.idp_profile_id,
-acs_urls=EXCLUDED.acs_urls, slo_url=EXCLUDED.slo_url, audience=EXCLUDED.audience, claim_policy=EXCLUDED.claim_policy,
-sign_assertion=EXCLUDED.sign_assertion, sign_response=EXCLUDED.sign_response, want_authn_requests_signed=EXCLUDED.want_authn_requests_signed,
-authn_request_signing_certificate_pem=EXCLUDED.authn_request_signing_certificate_pem, updated_at=EXCLUDED.updated_at
+const updateSamlServiceProvider = `-- name: UpdateSamlServiceProvider :exec
+UPDATE saml_service_providers SET idp_profile_id = $1, display_name = $2, acs_urls = $3, slo_url = $4,
+audience = $5, claim_policy = $6, sign_assertion = $7, sign_response = $8,
+want_authn_requests_signed = $9, authn_request_signing_certificate_pem = $10,
+updated_at = $11
+WHERE tenant_id = $12 AND entity_id = $13
 `
 
-type UpsertSamlServiceProviderParams struct {
-	TenantID                          string
-	EntityID                          string
+type UpdateSamlServiceProviderParams struct {
 	IdpProfileID                      string
 	DisplayName                       string
 	AcsUrls                           []byte
@@ -126,14 +222,13 @@ type UpsertSamlServiceProviderParams struct {
 	SignResponse                      bool
 	WantAuthnRequestsSigned           bool
 	AuthnRequestSigningCertificatePem string
-	CreatedAt                         time.Time
 	UpdatedAt                         time.Time
+	TenantID                          string
+	EntityID                          string
 }
 
-func (q *Queries) UpsertSamlServiceProvider(ctx context.Context, arg UpsertSamlServiceProviderParams) error {
-	_, err := q.db.Exec(ctx, upsertSamlServiceProvider,
-		arg.TenantID,
-		arg.EntityID,
+func (q *Queries) UpdateSamlServiceProvider(ctx context.Context, arg UpdateSamlServiceProviderParams) error {
+	_, err := q.db.Exec(ctx, updateSamlServiceProvider,
 		arg.IdpProfileID,
 		arg.DisplayName,
 		arg.AcsUrls,
@@ -144,8 +239,9 @@ func (q *Queries) UpsertSamlServiceProvider(ctx context.Context, arg UpsertSamlS
 		arg.SignResponse,
 		arg.WantAuthnRequestsSigned,
 		arg.AuthnRequestSigningCertificatePem,
-		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.TenantID,
+		arg.EntityID,
 	)
 	return err
 }

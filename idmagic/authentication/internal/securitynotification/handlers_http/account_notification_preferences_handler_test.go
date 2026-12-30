@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -46,7 +50,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 	db := pgstore.DB(t)
 	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	userID := pgstore.ID("user-1")
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: userID, PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
@@ -54,7 +58,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 		t.Fatal(err)
 	}
 	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
-	if err := tenantRepo.Save(ctx, &tenancydomain.Tenant{
+	if err := testing_tenant.Put(ctx, tenantRepo, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -74,7 +78,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 
 	// step-up 済み (認証直後) のセッション。更新はこの直近性を要求する。
 	sessionID := pgstore.ID("sess-fresh")
-	if err := store.Save(ctx, &sessiondomain.LoginSession{
+	if err := store.Create(ctx, &sessiondomain.LoginSession{
 		ID: sessionID, TenantID: tenancydomain.DefaultTenantID, UserID: userID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: now.Add(time.Hour),
@@ -82,7 +86,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 		t.Fatal(err)
 	}
 	// 直近性を満たさないセッション。認証時刻も step-up も過去にある。
-	if err := store.Save(ctx, &sessiondomain.LoginSession{
+	if err := store.Create(ctx, &sessiondomain.LoginSession{
 		ID: staleSessionID, TenantID: tenancydomain.DefaultTenantID, UserID: userID,
 		AuthTime: now.Add(-time.Hour).Unix(), AMR: []string{"pwd"},
 		ACR: authdomain.DeriveACR([]string{"pwd"}), ExpiresAt: now.Add(time.Hour),

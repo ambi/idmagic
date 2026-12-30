@@ -82,7 +82,7 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 			if _, err := pgstore.DB(t).Exec(ctx, "DELETE FROM oauth2_authorization_requests WHERE id = $1", req.ID); err != nil {
 				t.Fatal(err)
 			}
-			if err := requests.Save(tenantports.WithTenantID(ctx, req.TenantID), req); err != nil {
+			if err := requests.Create(tenantports.WithTenantID(ctx, req.TenantID), req); err != nil {
 				t.Fatal(err)
 			}
 			requests.states = nil
@@ -114,9 +114,9 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 	}
 }
 
-func (s *consentStateStore) Save(ctx context.Context, req *oauthdomain.AuthorizationRequest) error {
+func (s *consentStateStore) Create(ctx context.Context, req *oauthdomain.AuthorizationRequest) error {
 	s.id = req.ID
-	return s.AuthorizationRequestStore.Save(ctx, req)
+	return s.AuthorizationRequestStore.Create(ctx, req)
 }
 
 func (s *consentStateStore) Find(ctx context.Context, id string) (*oauthdomain.AuthorizationRequest, error) {

@@ -83,13 +83,13 @@ func newMembershipImportHarness(t *testing.T, membershipType groupdomain.GroupMe
 	}
 	groups := pgstore.NewGroupRepository(t)
 	ctx := context.Background()
-	if err := groups.Save(ctx, &groupdomain.Group{
+	if err := groups.Create(ctx, &groupdomain.Group{
 		ID: pgstore.ID("group-engineering"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering",
 		Roles: []string{"catalog:read"}, MembershipType: membershipType, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.Save(ctx, &groupdomain.Group{
+	if err := groups.Create(ctx, &groupdomain.Group{
 		ID: pgstore.ID("group-sales"), TenantID: tenancydomain.DefaultTenantID, Name: "sales",
 		Roles: []string{"invoice:read"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

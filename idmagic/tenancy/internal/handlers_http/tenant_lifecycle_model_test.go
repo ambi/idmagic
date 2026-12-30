@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/shared/testing_statematrix"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -148,7 +150,7 @@ func (m *tenantLifecycleModel) seed(state string) {
 		disabledAt := time.Now().UTC().Add(-time.Hour)
 		tenant.DisabledAt = &disabledAt
 	}
-	if err := m.server.tenants.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), m.server.tenants, tenant); err != nil {
 		m.t.Fatal(err)
 	}
 }

@@ -23,6 +23,44 @@ func (q *Queries) CountApplicationsByTenant(ctx context.Context, tenantID string
 	return count, err
 }
 
+const createApplication = `-- name: CreateApplication :exec
+INSERT INTO applications (tenant_id, id, name, kind, status, protocol_type, icon_url, icon_object_key, launch_url, category_ids, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+`
+
+type CreateApplicationParams struct {
+	TenantID      string
+	ID            string
+	Name          string
+	Kind          string
+	Status        string
+	ProtocolType  pgtype.Text
+	IconUrl       string
+	IconObjectKey string
+	LaunchUrl     string
+	CategoryIds   []string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) CreateApplication(ctx context.Context, arg CreateApplicationParams) error {
+	_, err := q.db.Exec(ctx, createApplication,
+		arg.TenantID,
+		arg.ID,
+		arg.Name,
+		arg.Kind,
+		arg.Status,
+		arg.ProtocolType,
+		arg.IconUrl,
+		arg.IconObjectKey,
+		arg.LaunchUrl,
+		arg.CategoryIds,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const deleteApplication = `-- name: DeleteApplication :exec
 DELETE FROM applications WHERE tenant_id = $1 AND id = $2
 `
@@ -408,48 +446,36 @@ func (q *Queries) RemoveApplicationCategory(ctx context.Context, arg RemoveAppli
 	return err
 }
 
-const upsertApplication = `-- name: UpsertApplication :exec
-INSERT INTO applications (tenant_id, id, name, kind, status, protocol_type, icon_url, icon_object_key, launch_url, category_ids, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-ON CONFLICT (id) DO UPDATE SET
-  name = EXCLUDED.name,
-  status = EXCLUDED.status,
-  icon_url = EXCLUDED.icon_url,
-  icon_object_key = EXCLUDED.icon_object_key,
-  launch_url = EXCLUDED.launch_url,
-  category_ids = EXCLUDED.category_ids,
-  updated_at = EXCLUDED.updated_at
+const updateApplication = `-- name: UpdateApplication :exec
+UPDATE applications SET name = $1, status = $2, icon_url = $3, icon_object_key = $4,
+  launch_url = $5, category_ids = $6, updated_at = $7
+WHERE tenant_id = $8 AND id = $9
 `
 
-type UpsertApplicationParams struct {
-	TenantID      string
-	ID            string
+type UpdateApplicationParams struct {
 	Name          string
-	Kind          string
 	Status        string
-	ProtocolType  pgtype.Text
 	IconUrl       string
 	IconObjectKey string
 	LaunchUrl     string
 	CategoryIds   []string
-	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	TenantID      string
+	ID            string
 }
 
-func (q *Queries) UpsertApplication(ctx context.Context, arg UpsertApplicationParams) error {
-	_, err := q.db.Exec(ctx, upsertApplication,
-		arg.TenantID,
-		arg.ID,
+// kind と protocol_type は作成の後に変えない。
+func (q *Queries) UpdateApplication(ctx context.Context, arg UpdateApplicationParams) error {
+	_, err := q.db.Exec(ctx, updateApplication,
 		arg.Name,
-		arg.Kind,
 		arg.Status,
-		arg.ProtocolType,
 		arg.IconUrl,
 		arg.IconObjectKey,
 		arg.LaunchUrl,
 		arg.CategoryIds,
-		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

@@ -39,7 +39,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 			Nonce: "nonce", PKCEVerifier: "verifier", ReturnTo: "/account",
 			CreatedAt: f.Now, ExpiresAt: f.Now.Add(time.Minute),
 		}
-		if err := f.Attempts.Save(ctx, attempt); err != nil {
+		if err := f.Attempts.Create(ctx, attempt); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		if got, err := f.Attempts.Consume(ctx, f.TenantB, f.State, f.Now); got != nil || !errors.Is(err, federationports.ErrAttemptNotFound) {
@@ -61,7 +61,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 			State: f.State, TenantID: f.TenantA, ProviderID: f.ProviderID, Protocol: federationdomain.ProtocolOIDC,
 			CreatedAt: f.Now, ExpiresAt: f.Now.Add(time.Minute),
 		}
-		if err := f.Attempts.Save(ctx, attempt); err != nil {
+		if err := f.Attempts.Create(ctx, attempt); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		if got, err := f.Attempts.Consume(ctx, f.TenantA, f.State, f.Now.Add(2*time.Minute)); got != nil || !errors.Is(err, federationports.ErrAttemptConsumed) {
@@ -129,7 +129,7 @@ func checkConnections(t *testing.T, f Fixture) {
 		ClaimMapping:            federationdomain.ClaimMapping{Subject: "sub", Username: "email"}, LinkingPolicy: federationdomain.LinkingNone,
 		CreatedAt: f.Now, UpdatedAt: f.Now,
 	}
-	if err := f.Connections.Save(ctx, foreign); err != nil {
+	if err := f.Connections.Create(ctx, foreign); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Connections.Delete(ctx, f.TenantB, f.ProviderID); err != nil {
@@ -155,9 +155,23 @@ func checkConnections(t *testing.T, f Fixture) {
 	if err != nil || found == nil || found.TokenEndpointAuthMethod != federationdomain.TokenEndpointAuthClientSecretPost {
 		t.Fatalf("Find = (%+v, %v), want client_secret_post read back", found, err)
 	}
-	testing_invariants.RequireRejected(t, *foreign,
-		func(c *federationdomain.IdentityProviderConnection) error { return f.Connections.Save(ctx, c) },
-		func() (*federationdomain.IdentityProviderConnection, error) {
-			return f.Connections.Find(ctx, f.TenantB, foreign.ID)
+	create := func(c *federationdomain.IdentityProviderConnection) error { return f.Connections.Create(ctx, c) }
+	load := func() (*federationdomain.IdentityProviderConnection, error) {
+		return f.Connections.Find(ctx, f.TenantB, foreign.ID)
+	}
+	testing_invariants.RequireRejected(t, *foreign, create, load)
+	testing_invariants.RequireRejected(t, *foreign, func(c *federationdomain.IdentityProviderConnection) error {
+		_, err := f.Connections.Update(ctx, f.TenantB, foreign.ID, "", func(current *federationdomain.IdentityProviderConnection) error {
+			*current = *c
+			return nil
 		})
+		return err
+	}, load)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Connections.Update(ctx, f.TenantB, foreign.ID, "", func(*federationdomain.IdentityProviderConnection) error { during(); return nil })
+		return err
+	})
+	other := *foreign
+	other.Status, other.Issuer = federationdomain.ConnectionDisabled, "https://other.example"
+	testing_invariants.RequireCreateKeepsExisting(t, &other, create, load)
 }

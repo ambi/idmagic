@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -86,7 +88,7 @@ func TestAuthorizePKCEPolicy(t *testing.T) {
 					client.JWKS = map[string]any{"keys": []any{map[string]any{"kty": "RSA", "kid": "unused", "n": "AQAB", "e": "AQAB"}}}
 				}
 			}
-			if err := deps.ClientRepo.Save(ctx, client); err != nil {
+			if err := testing_oauth2.PutClient(ctx, deps.ClientRepo, client); err != nil {
 				t.Fatal(err)
 			}
 			in := validAuthorizeInput()

@@ -30,7 +30,7 @@ func TestGroupRepositoryStoresNamesUpToTheDomainLimit(t *testing.T) {
 	if err := group.Validate(); err != nil {
 		t.Fatalf("domain rejected a name at the limit: %v", err)
 	}
-	if err := (&GroupRepository{Pool: db}).Save(context.Background(), group); err != nil {
+	if err := (&GroupRepository{Pool: db}).Create(context.Background(), group); err != nil {
 		t.Fatalf("database rejected a name the domain accepts: %v", err)
 	}
 }
@@ -45,7 +45,7 @@ func TestGroupRepositoryRejectsNamesOverTheDomainLimit(t *testing.T) {
 		t.Fatal("domain accepted a name over the limit")
 	}
 	// 保存先は Validate で先に止めるので、CHECK に届くようにクエリを直接呼ぶ。
-	err := New(db).SaveGroup(context.Background(), SaveGroupParams{
+	err := New(db).CreateGroup(context.Background(), CreateGroupParams{
 		ID: group.ID, TenantID: group.TenantID, Name: group.Name, NameKey: idmdomain.NameKey(group.Name),
 		Attributes: []byte("{}"), Roles: []byte("[]"), RoleDelegation: []byte("null"),
 		MembershipType: string(group.MembershipType.Effective()), MemberType: string(group.MemberType.Effective()),

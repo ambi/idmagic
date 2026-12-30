@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	sessionpg "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_postgres"
@@ -38,11 +40,11 @@ func TestAlternateIdentifierSharesAccountThrottle(t *testing.T) {
 	}
 	module := idmanagement.NewPostgresModule(pgstore.DB(t))
 	const key = "ad_upn"
-	if err := module.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{TenantID: user.TenantID, Attributes: []userdomain.UserAttributeDef{{Key: key, Type: idmdomain.AttributeTypeString, Unique: true, CaseInsensitive: true, Visibility: idmdomain.AttrVisibilityAdminReadable}}, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, module.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{TenantID: user.TenantID, Attributes: []userdomain.UserAttributeDef{{Key: key, Type: idmdomain.AttributeTypeString, Unique: true, CaseInsensitive: true, Visibility: idmdomain.AttrVisibilityAdminReadable}}, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	user.Attributes = map[string]userdomain.AttributeValue{key: {Type: idmdomain.AttributeTypeString, String: new("alice@corp.local")}}
-	if err := module.UserRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, module.UserRepo, user); err != nil {
 		t.Fatal(err)
 	}
 	p.UserRepo = module.UserRepo

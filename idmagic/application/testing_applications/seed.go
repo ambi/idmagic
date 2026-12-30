@@ -8,6 +8,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
+	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/jackc/pgx/v5"
@@ -24,18 +25,48 @@ func Module(db sharedpg.DB) application.Module {
 	})
 }
 
-// Seed は、tenantID に指定した ID の weblink アプリケーションを作る。tenantID の行は先に要る。
+// Seed は、tenantID に指定した ID の weblink アプリケーションを、まだなければ作る。tenantID の行は先に要る。
 func Seed(tb testing.TB, db sharedpg.DB, tenantID string, ids ...string) {
 	tb.Helper()
 	apps := Module(db).Repo
 	now := pgtest.Now()
 	for _, id := range ids {
-		if err := apps.Save(tb.Context(), &appdomain.Application{
+		stored, err := apps.FindByID(tb.Context(), tenantID, id)
+		if err != nil {
+			tb.Fatalf("find application %s: %v", id, err)
+		}
+		if stored != nil {
+			continue
+		}
+		if err := apps.Create(tb.Context(), &appdomain.Application{
 			TenantID: tenantID, ID: id, Name: "app " + id,
 			Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 			LaunchURL: "https://" + id + ".example.com", CreatedAt: now.Add(-time.Hour), UpdatedAt: now,
 		}); err != nil {
 			tb.Fatalf("seed application %s: %v", id, err)
 		}
+	}
+}
+
+// SetStatus は、保存済みのアプリケーションの状態を変える。
+func SetStatus(tb testing.TB, repo appports.ApplicationRepository, tenantID, id string, status appdomain.ApplicationStatus) {
+	tb.Helper()
+	if _, err := repo.Update(tb.Context(), tenantID, id, func(app *appdomain.Application) (*appdomain.Application, error) {
+		app.Status = status
+		return app, nil
+	}); err != nil {
+		tb.Fatalf("set status of application %s: %v", id, err)
+	}
+}
+
+// SeedUnlinked は、連携方式の相手と結び付いていないアプリケーションの行だけを置く。
+// 製品の Create は結び付けまで確定するので、結び付けを別に行うテストだけがこれを使う。
+func SeedUnlinked(tb testing.TB, db sharedpg.DB, app *appdomain.Application) {
+	tb.Helper()
+	if _, err := db.Exec(tb.Context(), `INSERT INTO applications (tenant_id, id, name, kind, status, protocol_type, launch_url, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		app.TenantID, app.ID, app.Name, string(app.Kind), string(app.Status), string(app.Protocol.Type), app.LaunchURL, app.CreatedAt, app.UpdatedAt,
+	); err != nil {
+		tb.Fatalf("seed application %s: %v", app.ID, err)
 	}
 }

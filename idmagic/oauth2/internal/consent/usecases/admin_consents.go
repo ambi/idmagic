@@ -74,13 +74,14 @@ func RevokeConsent(
 		return err
 	}
 	tenantID := tenantports.TenantID(ctx)
-	if err := deps.ConsentRepo.Revoke(ctx, tenantID, sub, clientID, now); err != nil {
+	transitioned, err := deps.ConsentRepo.Revoke(ctx, tenantID, sub, clientID, now)
+	if err != nil {
 		return err
 	}
 	// Revoke is idempotent (SCL); only free the quota slot the first time a
 	// consent that is Granted at now transitions to Revoked, so repeat revokes
 	// and revokes of expired consents don't under-count usage.
-	if deps.QuotaRepo != nil && consent.StateAt(now) == oauthdomain.ConsentGranted {
+	if deps.QuotaRepo != nil && transitioned && consent.StateAt(now) == oauthdomain.ConsentGranted {
 		if err := deps.QuotaRepo.Decrement(ctx, tenantID, tenancydomain.ResourceConsents, 1); err != nil {
 			return err
 		}

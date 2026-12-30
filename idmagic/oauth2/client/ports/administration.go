@@ -54,7 +54,6 @@ type ClientAdministration interface {
 	RotateSecret(ctx context.Context, in RotateClientSecretInput) (*RotateClientSecretResult, error)
 	IssueSecret(ctx context.Context, in IssueClientSecretInput) (*IssueClientSecretResult, error)
 	RevokeSecret(ctx context.Context, in RevokeClientSecretInput) (*RevokeClientSecretResult, error)
-	BindApplication(ctx context.Context, tenantID, clientID, applicationID string) error
 	UpdateClaims(ctx context.Context, tenantID, clientID string, in ClientClaimUpdate) error
 	// DeleteForApplication は、カタログが所有するクライアントを Application の削除の後に消す。
 	DeleteForApplication(ctx context.Context, tenantID, clientID string) error

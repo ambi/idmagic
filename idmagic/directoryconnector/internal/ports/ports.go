@@ -45,6 +45,7 @@ func (e *APIError) Error() string {
 type CursorStore interface {
 	// Load は保存した位置を返す。位置がなければ nil を返す。
 	Load(ctx context.Context) (*directoryconnectordomain.Cursor, error)
+	// Save は位置を丸ごと置き換える。位置を書くのは一つの Connector のプロセスだけで、前の位置は引き継がない。
 	Save(ctx context.Context, cursor directoryconnectordomain.Cursor) error
 }
 
@@ -59,7 +60,8 @@ type EnrollmentAPI interface {
 	Enroll(ctx context.Context, token string, jwk map[string]any) (Enrollment, error)
 }
 
-// CredentialStore は秘密鍵と登録の情報を、所有者だけが読める形で一緒に置き換える。
+// CredentialStore は秘密鍵と登録の情報を、所有者だけが読める形で一緒に置き換える。登録し直すと前の鍵は使えないので、
+// 前の値は引き継がない。
 type CredentialStore interface {
 	SaveCredentials(ctx context.Context, key *ecdsa.PrivateKey, enrollment Enrollment) error
 }

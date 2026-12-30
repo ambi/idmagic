@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -40,11 +42,11 @@ func TestAutomaticMembershipNeedsRoleDelegation(t *testing.T) {
 				group.UpstreamManaged = false
 			}
 			group.Roles = []string{"crm:read"}
-			if err := m.GroupRepo.Save(ctx, group); err != nil {
+			if err := testing_put.Group(ctx, m.GroupRepo, group); err != nil {
 				t.Fatal(err)
 			}
 			if dynamic {
-				if err := m.GroupRepo.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+				if err := testing_put.DynamicRule(ctx, m.GroupRepo, &groupdomain.DynamicGroupRule{
 					TenantID: group.TenantID, GroupID: group.ID, Expression: `user.department == "Sales"`,
 					ReferencedAttributes: []string{"department"}, Version: 1, Enabled: true, CreatedAt: now, UpdatedAt: now,
 				}); err != nil {
@@ -94,7 +96,7 @@ func TestAutomaticMembershipNeedsRoleDelegation(t *testing.T) {
 			assertRoles([]string{"crm:read"})
 			if dynamic {
 				expression = `user.department != ""`
-				if err := m.GroupRepo.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+				if err := testing_put.DynamicRule(ctx, m.GroupRepo, &groupdomain.DynamicGroupRule{
 					TenantID: group.TenantID, GroupID: group.ID, Expression: expression,
 					ReferencedAttributes: []string{"department"}, Version: 2, Enabled: true, CreatedAt: now, UpdatedAt: now,
 				}); err != nil {
@@ -111,13 +113,13 @@ func TestAutomaticMembershipNeedsRoleDelegation(t *testing.T) {
 			}
 			// 古い Group の通常の保存では、解除した承認を戻せない。
 			group.RoleDelegation = delegation
-			if err := m.GroupRepo.Save(ctx, group); err != nil {
+			if err := testing_put.Group(ctx, m.GroupRepo, group); err != nil {
 				t.Fatal(err)
 			}
 			assertRoles(nil)
 			// 移行前の不正な値が保存済みでも、管理権限を認可へ流さない。
 			group.Roles = []string{"admin", "crm:read", "system_admin"}
-			if err := m.GroupRepo.Save(ctx, group); err != nil {
+			if err := testing_put.Group(ctx, m.GroupRepo, group); err != nil {
 				t.Fatal(err)
 			}
 			if err := m.GroupRepo.SetRoleDelegation(ctx, group.TenantID, group.ID, &groupdomain.GroupRoleDelegation{

@@ -5,6 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -39,18 +43,18 @@ func TestAssembledPostgresStandaloneClientDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	consent := &oauthdomain.Consent{UserID: user.ID, ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour)}
-	if err := deps.OAuth2.ConsentRepo.Save(ctx, tenant.ID, consent); err != nil {
+	if err := testing_oauth2.PutConsent(ctx, deps.OAuth2.ConsentRepo, tenant.ID, consent); err != nil {
 		t.Fatal(err)
 	}
 	if err := quota.CheckAndIncrement(ctx, tenant.ID, tenancydomain.ResourceConsents, 1); err != nil {
 		t.Fatal(err)
 	}
 	token := &oauthdomain.RefreshTokenRecord{TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), FamilyID: pgfixtures.NewUUID(t), Hash: pgfixtures.UniqueID("refresh"), ClientID: client.ClientID, UserID: user.ID, Scopes: []string{"openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}
-	if err := deps.OAuth2.RefreshStore.Save(ctx, token); err != nil {
+	if err := deps.OAuth2.RefreshStore.Create(ctx, token); err != nil {
 		t.Fatal(err)
 	}
 	agent := &agentdomain.Agent{ID: pgfixtures.NewUUID(t), TenantID: tenant.ID, Name: pgfixtures.UniqueID("agent"), Kind: idmdomain.AgentKindAutonomous, OwnerUserID: user.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := deps.IdManagement.AgentRepo.Save(ctx, agent); err != nil {
+	if err := testing_put.Agent(ctx, deps.IdManagement.AgentRepo, agent); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := deps.IdManagement.AgentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: agent.ID, ClientID: client.ClientID, CreatedAt: now}); err != nil {

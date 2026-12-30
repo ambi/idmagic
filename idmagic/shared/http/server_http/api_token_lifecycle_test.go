@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -289,7 +291,7 @@ func TestAdminApiRejectsATokenWhoseIssuerLostTheRole(t *testing.T) {
 	}
 	demoted := *issuer
 	demoted.Roles = []string{"user"}
-	mustSave(t, s.Users.Save(context.Background(), &demoted))
+	mustSave(t, testing_put.User(context.Background(), s.Users, &demoted))
 
 	for _, tc := range []struct {
 		method string

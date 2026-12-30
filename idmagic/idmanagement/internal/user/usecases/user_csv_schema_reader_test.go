@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -29,7 +31,7 @@ func TestTenantUserCSVSchemaReaderIncludesBuiltinDefs(t *testing.T) {
 	}
 
 	// A tenant custom schema exists but only defines an unrelated attribute.
-	if err := schemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(ctx, schemaRepo, &userdomain.TenantUserAttributeSchema{
 		TenantID:   pgstore.ID("acme"),
 		Attributes: []userdomain.UserAttributeDef{{Key: "cost_code", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}},
 	}); err != nil {

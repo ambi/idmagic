@@ -59,6 +59,7 @@ func TestGroupImportReconciliationEmitsAfterCommitAndDeduplicates(t *testing.T) 
 	}
 	// 同じバージョンの更新を繰り返しても、満杯の active_jobs で拒否しない。
 	mutation.ConsumesGroupQuota = false
+	mutation.Before, mutation.Rule = mutation.After, nil
 	if err := committer.CommitGroupImportRow(ctx, mutation); err != nil {
 		t.Fatalf("deduplicated row: %v", err)
 	}

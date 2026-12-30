@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -167,7 +169,7 @@ func TestJWTSVIDWithoutClientIDAuthenticatesTheClientNamedBySPIFFEID(t *testing.
 	}
 	named := *original
 	named.ClientID = spiffeWorkloadID
-	if err := f.s.Clients.Save(t.Context(), &named); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), f.s.Clients, &named); err != nil {
 		t.Fatal(err)
 	}
 	f.request(t, http.MethodPost, "/api/admin/v1/agents/"+f.agentID+"/credentials",

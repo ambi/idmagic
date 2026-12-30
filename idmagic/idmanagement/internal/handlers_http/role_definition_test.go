@@ -44,7 +44,7 @@ func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 		ID: pgstore.ID("bob"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "bob", PasswordHash: "unused",
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	})
-	if err := groups.Save(t.Context(), &groupdomain.Group{
+	if err := groups.Create(t.Context(), &groupdomain.Group{
 		ID: pgstore.ID("engineering"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

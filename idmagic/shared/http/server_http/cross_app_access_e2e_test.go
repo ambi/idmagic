@@ -21,6 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication/testing_federation"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -61,7 +65,7 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 		t.Fatalf("client: %v %v", client, err)
 	}
 	client.GrantTypes = append(client.GrantTypes, spec.GrantTokenExchange)
-	if err := s.Clients.Save(ctx, client); err != nil {
+	if err := testing_oauth2.PutClient(ctx, s.Clients, client); err != nil {
 		t.Fatal(err)
 	}
 	target, err := s.Clients.FindByID(ctx, otherTenant, targetClientID)
@@ -70,16 +74,16 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	}
 	target.GrantTypes = append(target.GrantTypes, spec.GrantJWTBearer)
 	target.Scope = "chat.read chat.history"
-	if err := s.Clients.Save(ctx, target); err != nil {
+	if err := testing_oauth2.PutClient(ctx, s.Clients, target); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.McpResourceServers.Save(ctx, &oauthdomain.McpResourceServer{
+	if err := testing_oauth2.PutMcpResourceServer(ctx, s.McpResourceServers, &oauthdomain.McpResourceServer{
 		DPoPRequired: new(false), TenantID: otherTenant, ID: "22222222-2222-4222-8222-222222222222", Resource: xaaResource, Name: "chat",
 		Scopes: []string{"chat.read", "chat.history"}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, s.Users, &userdomain.User{
 		ID: xaaLocalUser, TenantID: otherTenant, PreferredUsername: "local", PasswordHash: "unused",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -484,11 +488,11 @@ func TestCrossAppAccessDPoPBinding_REQ_OAUTH2_071(t *testing.T) {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
 	server.DPoPRequired = new(true)
-	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(ctx, f.s.McpResourceServers, server); err != nil {
 		t.Fatal(err)
 	}
 	target.GrantTypes = append(target.GrantTypes, spec.GrantJWTDPoP)
-	if err := f.s.Clients.Save(ctx, target); err != nil {
+	if err := testing_oauth2.PutClient(ctx, f.s.Clients, target); err != nil {
 		t.Fatal(err)
 	}
 	key, jwk, thumbprint := xaaDPoPKey(t)

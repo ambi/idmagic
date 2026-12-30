@@ -9,6 +9,7 @@ import (
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -21,8 +22,8 @@ func newApplication(f Fixture, name string) *appdomain.Application {
 
 func saveApplication(t *testing.T, f Fixture, app *appdomain.Application) {
 	t.Helper()
-	if err := f.Applications.Save(context.Background(), app); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Applications.Create(context.Background(), app); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 }
 
@@ -59,6 +60,18 @@ func applicationRoundTrip(t *testing.T, f Fixture) {
 		t.Fatal("作ったアプリケーションを読めない")
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Applications.Update(ctx, f.TenantA, full.ID, func(current *appdomain.Application) (*appdomain.Application, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
+	recreated := newApplication(f, "Recreated")
+	recreated.ID = full.ID
+	testing_invariants.RequireCreateKeepsExisting(t, recreated,
+		func(app *appdomain.Application) error { return f.Applications.Create(ctx, app) },
+		func() (*appdomain.Application, error) { return f.Applications.FindByID(ctx, f.TenantA, full.ID) })
 	byProtocol, err := f.Applications.FindByProtocol(ctx, f.TenantA, appdomain.ApplicationProtocolOIDC, f.ClientID)
 	if err != nil || byProtocol == nil {
 		t.Fatalf("FindByProtocol = (%+v, %v)", byProtocol, err)
@@ -215,7 +228,7 @@ func iconStore(t *testing.T, f Fixture) {
 		Data: []byte{1, 2, 3, 4}, CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second),
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *icon)
-	if err := f.Icons.Save(ctx, icon); err != nil {
+	if err := f.Icons.Create(ctx, icon); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Icons.Find(ctx, f.TenantA, app.ID, icon.ID)
@@ -223,6 +236,11 @@ func iconStore(t *testing.T, f Fixture) {
 		t.Fatalf("Find = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *icon, *got)
+	recreated := *icon
+	recreated.Data = []byte{4, 3, 2, 1}
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated,
+		func(i *appdomain.ApplicationIcon) error { return f.Icons.Create(ctx, i) },
+		func() (*appdomain.ApplicationIcon, error) { return f.Icons.Find(ctx, f.TenantA, app.ID, icon.ID) })
 	if leaked, err := f.Icons.Find(ctx, f.TenantB, app.ID, icon.ID); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの Find = (%+v, %v)", leaked, err)
 	}
@@ -265,7 +283,7 @@ func assignments(t *testing.T, f Fixture) {
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *user)
 	for _, a := range []*appdomain.ApplicationAssignment{user, group} {
-		if err := f.Assignments.Save(ctx, a); err != nil {
+		if err := f.Assignments.Replace(ctx, a); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 	}
@@ -334,7 +352,7 @@ func orderings(t *testing.T, f Fixture) {
 	}
 	ordering := &appdomain.ApplicationOrdering{UserID: f.UserID, ApplicationIDs: []string{"app-b", "app-a", "app-c"}, CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second)}
 	testing_roundtrip.RequireFullyPopulated(t, *ordering)
-	if err := f.Orderings.Save(ctx, ordering); err != nil {
+	if err := f.Orderings.Replace(ctx, ordering); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Orderings.Get(ctx, f.TenantA, f.UserID)
@@ -343,7 +361,7 @@ func orderings(t *testing.T, f Fixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *ordering, *got)
 	ordering.ApplicationIDs = []string{"app-a"}
-	if err := f.Orderings.Save(ctx, ordering); err != nil {
+	if err := f.Orderings.Replace(ctx, ordering); err != nil {
 		t.Fatalf("Save again: %v", err)
 	}
 	if got, err := f.Orderings.Get(ctx, f.TenantA, f.UserID); err != nil || got == nil || !slices.Equal(got.ApplicationIDs, []string{"app-a"}) {

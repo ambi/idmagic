@@ -135,13 +135,13 @@ func registerTransmitterStream(ctx context.Context, deps AdminStreamDeps, stream
 	if err := checkStreamQuota(ctx, deps, stream.TenantID, now); err != nil {
 		return err
 	}
-	if err := deps.StreamRepo.Save(ctx, stream); err != nil {
+	if err := deps.StreamRepo.Create(ctx, stream); err != nil {
 		releaseStreamQuota(ctx, deps, stream.TenantID)
 		return err
 	}
-	if err := deps.TransmitterConfigRepo.Save(ctx, stream.TenantID, config); err != nil {
+	if err := deps.TransmitterConfigRepo.Create(ctx, stream.TenantID, config); err != nil {
 		cleanup := context.WithoutCancel(ctx)
-		if deleteErr := deps.StreamRepo.Delete(cleanup, stream.TenantID, id); deleteErr != nil {
+		if _, deleteErr := deps.StreamRepo.Delete(cleanup, stream.TenantID, id); deleteErr != nil {
 			return errors.Join(err, deleteErr)
 		}
 		releaseStreamQuota(cleanup, deps, stream.TenantID)
@@ -214,10 +214,10 @@ func saveReceiverStream(
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.StreamRepo.Save(ctx, stream); err != nil {
+	if err := deps.StreamRepo.Create(ctx, stream); err != nil {
 		return nil, err
 	}
-	if err := deps.ReceiverConfigRepo.Save(ctx, tenantID, config); err != nil {
+	if err := deps.ReceiverConfigRepo.Create(ctx, tenantID, config); err != nil {
 		return nil, err
 	}
 	return stream, nil
@@ -285,33 +285,34 @@ func UpdateSsfStream(ctx context.Context, deps AdminStreamDeps, id string, in Up
 	if in.EventTypes == nil && in.AuditEventTypes == nil {
 		return stream, nil
 	}
-	updated := *stream
-	if in.EventTypes != nil {
-		updated.EventTypes = *in.EventTypes
-	}
-	if in.AuditEventTypes != nil {
-		// 監査の配送は送信側だけが持つ。
-		if stream.Direction != ssdomain.SsfStreamDirectionTransmit && len(*in.AuditEventTypes) > 0 {
-			return nil, ErrEventTypeInvalid
+	updated, err := deps.StreamRepo.Update(ctx, tenantID, id, func(current *ssdomain.SsfStream) error {
+		if in.EventTypes != nil {
+			current.EventTypes = *in.EventTypes
 		}
-		updated.AuditEventTypes = *in.AuditEventTypes
-	}
-	normalized, err := validateTransmitTypes(updated.EventTypes, updated.AuditEventTypes)
+		if in.AuditEventTypes != nil {
+			// 監査の配送は送信側だけが持つ。
+			if current.Direction != ssdomain.SsfStreamDirectionTransmit && len(*in.AuditEventTypes) > 0 {
+				return ErrEventTypeInvalid
+			}
+			current.AuditEventTypes = *in.AuditEventTypes
+		}
+		normalized, err := validateTransmitTypes(current.EventTypes, current.AuditEventTypes)
+		if err != nil {
+			return err
+		}
+		current.AuditEventTypes, current.UpdatedAt = normalized, &now
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	updated.AuditEventTypes = normalized
-	updated.UpdatedAt = &now
-	if err := updated.Validate(); err != nil {
-		return nil, err
-	}
-	if err := deps.StreamRepo.Save(ctx, &updated); err != nil {
-		return nil, err
+	if updated == nil {
+		return nil, ErrStreamNotFound
 	}
 	if err := emit(deps.Emit, &ssdomain.SsfStreamUpdated{At: now, TenantID: tenantID, StreamID: id}); err != nil {
 		return nil, err
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 func DisableSsfStream(ctx context.Context, deps AdminStreamDeps, id string, now time.Time) (*ssdomain.SsfStream, error) {
@@ -378,17 +379,12 @@ func DeleteSsfStream(ctx context.Context, deps AdminStreamDeps, id string, now t
 	if stream == nil {
 		return ErrStreamNotFound
 	}
-	if stream.Direction == ssdomain.SsfStreamDirectionTransmit {
-		if err := deps.TransmitterConfigRepo.Delete(ctx, tenantID, id); err != nil {
-			return err
-		}
-	} else {
-		if err := deps.ReceiverConfigRepo.Delete(ctx, tenantID, id); err != nil {
-			return err
-		}
-	}
-	if err := deps.StreamRepo.Delete(ctx, tenantID, id); err != nil {
+	deleted, err := deps.StreamRepo.Delete(ctx, tenantID, id)
+	if err != nil {
 		return err
+	}
+	if !deleted {
+		return ErrStreamNotFound
 	}
 	releaseStreamQuota(ctx, deps, tenantID)
 	return emit(deps.Emit, &ssdomain.SsfStreamDeleted{At: now, TenantID: tenantID, StreamID: id})

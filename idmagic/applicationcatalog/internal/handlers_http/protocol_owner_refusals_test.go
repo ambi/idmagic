@@ -111,7 +111,7 @@ func TestCreateProtocolApplicationRefusesAnExistingKey(t *testing.T) {
 			name: "unbound service provider",
 			seed: func(t *testing.T, _ func(map[string]any) string, sps saml.Module, _ wsfederation.Module) map[string]any {
 				t.Helper()
-				if err := sps.SPRepo.Save(context.Background(), &samldomain.SamlServiceProvider{
+				if err := sps.SPRepo.Create(context.Background(), &samldomain.SamlServiceProvider{
 					TenantID: tenantID, EntityID: "https://registered.example/sp", ACSURLs: []string{"https://registered.example/acs"},
 					CreatedAt: clock.Now(),
 				}); err != nil {
@@ -309,7 +309,7 @@ func saveRelyingParty(t *testing.T, rps wsfederation.Module, rp *wsfeddomain.WsF
 	t.Helper()
 	rp.ClaimPolicy = claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{Format: "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified", SourceAttribute: "user_id"}}
 	rp.CreatedAt = clock.Now()
-	if err := rps.RPRepo.Save(context.Background(), rp); err != nil {
+	if err := rps.RPRepo.Create(context.Background(), rp); err != nil {
 		t.Fatal(err)
 	}
 }

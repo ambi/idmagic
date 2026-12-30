@@ -141,7 +141,7 @@ func BenchmarkSessionRepository_Find(b *testing.B) {
 		ID: pgfixtures.NewUUID(b), TenantID: tenant.ID, UserID: user.ID, AMR: []string{"pwd"},
 		ACR: "urn:idmagic:acr:pwd", ExpiresAt: pgtest.Now().Add(time.Hour),
 	}
-	if err := repo.Save(ctx, sess); err != nil {
+	if err := repo.Create(ctx, sess); err != nil {
 		b.Fatal(err)
 	}
 	b.ResetTimer()

@@ -4,27 +4,18 @@ import (
 	"context"
 	"testing"
 
+	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 )
 
 type profileTestSPRepository struct {
+	samlports.SamlServiceProviderRepository
 	sp *samldomain.SamlServiceProvider
 }
 
 func (r profileTestSPRepository) FindByEntityID(context.Context, string, string) (*samldomain.SamlServiceProvider, error) {
 	return r.sp, nil
-}
-
-func (profileTestSPRepository) ListAll(context.Context, string) ([]*samldomain.SamlServiceProvider, error) {
-	return nil, nil
-}
-
-func (profileTestSPRepository) Save(context.Context, *samldomain.SamlServiceProvider) error {
-	return nil
-}
-
-func (profileTestSPRepository) Delete(context.Context, string, string) error {
-	return nil
 }
 
 func TestSignInRejectsServiceProviderBoundToAnotherIDPProfile(t *testing.T) {

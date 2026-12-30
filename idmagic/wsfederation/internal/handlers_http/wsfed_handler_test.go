@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -844,7 +846,7 @@ func newAdminServerWith(t *testing.T, module wsfederation.Module) *echo.Echo {
 	t.Helper()
 	identity := idmModule(t)
 	userRepo := identity.UserRepo
-	if err := identity.AttrSchemaRepo.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(context.Background(), identity.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{protectedSourceAnchor()},
 	}); err != nil {
 		t.Fatal(err)

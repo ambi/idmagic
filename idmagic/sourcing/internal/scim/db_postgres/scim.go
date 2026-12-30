@@ -14,8 +14,8 @@ import (
 // sqlc 生成; Pool は DBTX を構造的に満たす。
 type ScimRepository struct{ Pool sharedpg.DB }
 
-func (r *ScimRepository) SaveUserRef(ctx context.Context, ref *scimports.ScimUserRef) error {
-	return sourceConflict(New(r.Pool).SaveScimUserRef(ctx, SaveScimUserRefParams{
+func (r *ScimRepository) CreateUserRef(ctx context.Context, ref *scimports.ScimUserRef) error {
+	return sourceConflict(New(r.Pool).CreateScimUserRef(ctx, CreateScimUserRefParams{
 		TenantID: ref.TenantID, ScimID: ref.ScimID, UserID: ref.UserID, SourceTokenID: ref.SourceTokenID, SourceAnchor: ref.SourceAnchor,
 	}))
 }
@@ -109,8 +109,8 @@ func (r *ScimRepository) DeleteUserRef(ctx context.Context, tenantID, scimID str
 	return New(r.Pool).DeleteScimUserRef(ctx, DeleteScimUserRefParams{TenantID: tenantID, ScimID: scimID})
 }
 
-func (r *ScimRepository) SaveGroupRef(ctx context.Context, ref *scimports.ScimGroupRef) error {
-	return New(r.Pool).SaveScimGroupRef(ctx, SaveScimGroupRefParams{
+func (r *ScimRepository) CreateGroupRef(ctx context.Context, ref *scimports.ScimGroupRef) error {
+	return New(r.Pool).CreateScimGroupRef(ctx, CreateScimGroupRefParams{
 		TenantID: ref.TenantID, ScimID: ref.ScimID, GroupID: ref.GroupID,
 	})
 }

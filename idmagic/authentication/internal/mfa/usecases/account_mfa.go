@@ -168,7 +168,9 @@ func enrollTOTP(ctx context.Context, deps AccountMfaDeps, user *userdomain.User,
 	if err := factor.Validate(); err != nil {
 		return err
 	}
-	if err := deps.MfaFactorRepo.Save(ctx, factor); err != nil {
+	if err := deps.MfaFactorRepo.Create(ctx, factor); errors.Is(err, totpports.ErrMfaFactorExists) {
+		return ErrMfaAlreadyEnrolled
+	} else if err != nil {
 		return err
 	}
 	if _, err := deps.UserRepo.Update(ctx, user.ID, func(latest *userdomain.User) (bool, error) {

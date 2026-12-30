@@ -416,8 +416,8 @@ type AttemptStore struct {
 	Cipher SecretCipher
 }
 
-// Save は連携を保存し、テナントの期限切れの連携を片付ける。
-func (s *AttemptStore) Save(ctx context.Context, a *upstreamoauthdomain.ConnectionAttempt, now time.Time) error {
+// Replace は連携を保存し、テナントの期限切れの連携を片付ける。
+func (s *AttemptStore) Replace(ctx context.Context, a *upstreamoauthdomain.ConnectionAttempt, now time.Time) error {
 	version, ciphertext, err := s.Cipher.Encrypt(ctx, a.TenantID, recordContext, attemptsTable, a.ID, verifierField, a.CodeVerifier)
 	if err != nil {
 		return err

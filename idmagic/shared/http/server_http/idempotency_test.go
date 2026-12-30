@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -71,7 +73,7 @@ func TestAdminIdempotencyReplaysTheSameToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	user.Lifecycle.Status = idmdomain.UserStatusDisabled
-	if err := s.Users.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, s.Users, user); err != nil {
 		t.Fatal(err)
 	}
 	refused := post(`{"description":"automation","scopes":["users:read"],"expiry_days":1}`)

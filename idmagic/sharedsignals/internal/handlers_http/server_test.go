@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -49,9 +51,7 @@ func newSharedSignalsServer(t *testing.T, s sharedSignalsServer) *echo.Echo {
 	for id, realm := range map[string]string{
 		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenant: exampleOtherRealm,
 	} {
-		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-		}); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatalf("seed tenant: %v", err)
 		}
 	}

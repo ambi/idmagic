@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -57,7 +59,7 @@ func newEnvelope(f Fixture) actiontoken.Envelope {
 
 func saveEnvelope(t *testing.T, f Fixture, envelope actiontoken.Envelope) {
 	t.Helper()
-	if err := f.Reset.Save(context.Background(), envelope); err != nil {
+	if err := f.Reset.Create(context.Background(), envelope); err != nil {
 		t.Fatalf("Reset.Save: %v", err)
 	}
 }
@@ -147,7 +149,7 @@ func resetPurpose(t *testing.T, f Fixture) {
 	t.Helper()
 	envelope := newEnvelope(f)
 	envelope.Purpose = actiontoken.PurposeEmailChange
-	if err := f.Reset.Save(context.Background(), envelope); !errors.Is(err, actiontoken.ErrPurposeMismatch) {
+	if err := f.Reset.Create(context.Background(), envelope); !errors.Is(err, actiontoken.ErrPurposeMismatch) {
 		t.Fatalf("ほかの用途の Save = %v、ErrPurposeMismatch のはず", err)
 	}
 	if got := findEnvelope(t, f, envelope.Digest); got != nil {
@@ -185,7 +187,7 @@ func resetApplyToLatest(t *testing.T, f Fixture) {
 	saveEnvelope(t, f, envelope)
 	disabled := storedUser(t, f)
 	disabled.Lifecycle.Status = idmdomain.UserStatusDisabled
-	if err := f.Users.Save(ctx, disabled); err != nil {
+	if err := testing_put.User(ctx, f.Users, disabled); err != nil {
 		t.Fatalf("Users.Save: %v", err)
 	}
 	if err := f.Reset.ConsumeAndApply(ctx, commitFor(f, envelope.Digest, "hash-reset")); err != nil {

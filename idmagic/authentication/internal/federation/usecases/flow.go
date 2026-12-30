@@ -79,7 +79,7 @@ func StartLogin(
 	if err != nil {
 		return nil, err
 	}
-	if err := deps.Attempts.Save(ctx, attempt); err != nil {
+	if err := deps.Attempts.Create(ctx, attempt); err != nil {
 		return nil, err
 	}
 	return &LoginStart{State: state, RedirectTo: redirectTo}, nil

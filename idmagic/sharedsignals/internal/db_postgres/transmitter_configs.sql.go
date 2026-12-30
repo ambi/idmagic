@@ -11,17 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deleteSsfTransmitterConfig = `-- name: DeleteSsfTransmitterConfig :exec
-DELETE FROM ssf_transmitter_configs WHERE tenant_id=$1 AND stream_id=$2
+const createSsfTransmitterConfig = `-- name: CreateSsfTransmitterConfig :exec
+INSERT INTO ssf_transmitter_configs (stream_id,tenant_id,delivery_endpoint,audience,delivery_authorization,max_delivery_attempts)
+VALUES ($1,$2,$3,$4,$5,$6)
 `
 
-type DeleteSsfTransmitterConfigParams struct {
-	TenantID string
-	StreamID string
+type CreateSsfTransmitterConfigParams struct {
+	StreamID              string
+	TenantID              string
+	DeliveryEndpoint      string
+	Audience              string
+	DeliveryAuthorization pgtype.Text
+	MaxDeliveryAttempts   int32
 }
 
-func (q *Queries) DeleteSsfTransmitterConfig(ctx context.Context, arg DeleteSsfTransmitterConfigParams) error {
-	_, err := q.db.Exec(ctx, deleteSsfTransmitterConfig, arg.TenantID, arg.StreamID)
+func (q *Queries) CreateSsfTransmitterConfig(ctx context.Context, arg CreateSsfTransmitterConfigParams) error {
+	_, err := q.db.Exec(ctx, createSsfTransmitterConfig,
+		arg.StreamID,
+		arg.TenantID,
+		arg.DeliveryEndpoint,
+		arg.Audience,
+		arg.DeliveryAuthorization,
+		arg.MaxDeliveryAttempts,
+	)
 	return err
 }
 
@@ -49,31 +61,53 @@ func (q *Queries) FindSsfTransmitterConfigByStream(ctx context.Context, arg Find
 	return &i, err
 }
 
-const saveSsfTransmitterConfig = `-- name: SaveSsfTransmitterConfig :exec
-INSERT INTO ssf_transmitter_configs (stream_id,tenant_id,delivery_endpoint,audience,delivery_authorization,max_delivery_attempts)
-VALUES ($1,$2,$3,$4,$5,$6)
-ON CONFLICT (stream_id) DO UPDATE SET
- delivery_endpoint=EXCLUDED.delivery_endpoint,audience=EXCLUDED.audience,
- delivery_authorization=EXCLUDED.delivery_authorization,max_delivery_attempts=EXCLUDED.max_delivery_attempts
+const lockSsfTransmitterConfig = `-- name: LockSsfTransmitterConfig :one
+SELECT stream_id,tenant_id,delivery_endpoint,audience,delivery_authorization,max_delivery_attempts
+FROM ssf_transmitter_configs WHERE tenant_id=$1 AND stream_id=$2 FOR UPDATE
 `
 
-type SaveSsfTransmitterConfigParams struct {
-	StreamID              string
-	TenantID              string
+type LockSsfTransmitterConfigParams struct {
+	TenantID string
+	StreamID string
+}
+
+func (q *Queries) LockSsfTransmitterConfig(ctx context.Context, arg LockSsfTransmitterConfigParams) (*SsfTransmitterConfig, error) {
+	row := q.db.QueryRow(ctx, lockSsfTransmitterConfig, arg.TenantID, arg.StreamID)
+	var i SsfTransmitterConfig
+	err := row.Scan(
+		&i.StreamID,
+		&i.TenantID,
+		&i.DeliveryEndpoint,
+		&i.Audience,
+		&i.DeliveryAuthorization,
+		&i.MaxDeliveryAttempts,
+	)
+	return &i, err
+}
+
+const updateSsfTransmitterConfig = `-- name: UpdateSsfTransmitterConfig :exec
+UPDATE ssf_transmitter_configs SET delivery_endpoint = $1,audience = $2,
+ delivery_authorization = $3,max_delivery_attempts = $4
+WHERE tenant_id = $5 AND stream_id = $6
+`
+
+type UpdateSsfTransmitterConfigParams struct {
 	DeliveryEndpoint      string
 	Audience              string
 	DeliveryAuthorization pgtype.Text
 	MaxDeliveryAttempts   int32
+	TenantID              string
+	StreamID              string
 }
 
-func (q *Queries) SaveSsfTransmitterConfig(ctx context.Context, arg SaveSsfTransmitterConfigParams) error {
-	_, err := q.db.Exec(ctx, saveSsfTransmitterConfig,
-		arg.StreamID,
-		arg.TenantID,
+func (q *Queries) UpdateSsfTransmitterConfig(ctx context.Context, arg UpdateSsfTransmitterConfigParams) error {
+	_, err := q.db.Exec(ctx, updateSsfTransmitterConfig,
 		arg.DeliveryEndpoint,
 		arg.Audience,
 		arg.DeliveryAuthorization,
 		arg.MaxDeliveryAttempts,
+		arg.TenantID,
+		arg.StreamID,
 	)
 	return err
 }

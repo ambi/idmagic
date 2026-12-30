@@ -17,8 +17,8 @@ type Querier interface {
 	// 同一時刻の 2 回目を新規と誤らないようにするためで、競合しても挿入に成功するのは
 	// ちょうど 1 つの呼び出しだけである。
 	InsertKnownSignInDevice(ctx context.Context, arg InsertKnownSignInDeviceParams) (int64, error)
+	ReplaceNotificationPreference(ctx context.Context, arg ReplaceNotificationPreferenceParams) error
 	TouchKnownSignInDevice(ctx context.Context, arg TouchKnownSignInDeviceParams) error
-	UpsertNotificationPreference(ctx context.Context, arg UpsertNotificationPreferenceParams) error
 }
 
 var _ Querier = (*Queries)(nil)

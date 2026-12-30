@@ -12,6 +12,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createWorkloadTrustBundle = `-- name: CreateWorkloadTrustBundle :exec
+INSERT INTO workload_trust_bundles (id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,
+ accepted_audiences,max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+`
+
+type CreateWorkloadTrustBundleParams struct {
+	ID                        string
+	TenantID                  string
+	Name                      string
+	Profile                   string
+	TrustDomain               string
+	Issuer                    pgtype.Text
+	JwksUri                   pgtype.Text
+	Jwks                      []byte
+	AcceptedAudiences         []byte
+	MaxSubjectTokenTtlSeconds int32
+	Status                    string
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+	JwksCachedAt              pgtype.Timestamptz
+	JwksCached                []byte
+}
+
+func (q *Queries) CreateWorkloadTrustBundle(ctx context.Context, arg CreateWorkloadTrustBundleParams) error {
+	_, err := q.db.Exec(ctx, createWorkloadTrustBundle,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Profile,
+		arg.TrustDomain,
+		arg.Issuer,
+		arg.JwksUri,
+		arg.Jwks,
+		arg.AcceptedAudiences,
+		arg.MaxSubjectTokenTtlSeconds,
+		arg.Status,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.JwksCachedAt,
+		arg.JwksCached,
+	)
+	return err
+}
+
 const deleteWorkloadTrustBundle = `-- name: DeleteWorkloadTrustBundle :exec
 DELETE FROM workload_trust_bundles WHERE tenant_id=$1 AND id=$2
 `
@@ -170,6 +215,22 @@ func (q *Queries) ListWorkloadTrustBundlesByTenant(ctx context.Context, tenantID
 	return items, nil
 }
 
+const lockWorkloadTrustBundle = `-- name: LockWorkloadTrustBundle :one
+SELECT id FROM workload_trust_bundles WHERE tenant_id=$1 AND id=$2 FOR UPDATE
+`
+
+type LockWorkloadTrustBundleParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) LockWorkloadTrustBundle(ctx context.Context, arg LockWorkloadTrustBundleParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockWorkloadTrustBundle, arg.TenantID, arg.ID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const recordWorkloadTrustBundleJWKSFetched = `-- name: RecordWorkloadTrustBundleJWKSFetched :exec
 UPDATE workload_trust_bundles SET jwks_cached_at=$1, jwks_cached=$2
 WHERE tenant_id=$3 AND id=$4
@@ -197,57 +258,41 @@ func (q *Queries) RecordWorkloadTrustBundleJWKSFetched(ctx context.Context, arg 
 	return err
 }
 
-const saveWorkloadTrustBundle = `-- name: SaveWorkloadTrustBundle :exec
-INSERT INTO workload_trust_bundles (id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,
- accepted_audiences,max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,jwks_uri=EXCLUDED.jwks_uri,jwks=EXCLUDED.jwks,
- accepted_audiences=EXCLUDED.accepted_audiences,
- max_subject_token_ttl_seconds=EXCLUDED.max_subject_token_ttl_seconds,status=EXCLUDED.status,
- updated_at=EXCLUDED.updated_at,
- jwks_cached_at=CASE WHEN workload_trust_bundles.jwks_uri IS DISTINCT FROM EXCLUDED.jwks_uri
-  THEN NULL ELSE workload_trust_bundles.jwks_cached_at END,
- jwks_cached=CASE WHEN workload_trust_bundles.jwks_uri IS DISTINCT FROM EXCLUDED.jwks_uri
-  THEN NULL ELSE workload_trust_bundles.jwks_cached END
+const updateWorkloadTrustBundle = `-- name: UpdateWorkloadTrustBundle :exec
+UPDATE workload_trust_bundles SET name = $1,jwks_uri = $2,jwks = $3,
+ accepted_audiences = $4,max_subject_token_ttl_seconds = $5,
+ status = $6,updated_at = $7,jwks_cached_at = $8,jwks_cached = $9
+WHERE tenant_id = $10 AND id = $11
 `
 
-type SaveWorkloadTrustBundleParams struct {
-	ID                        string
-	TenantID                  string
+type UpdateWorkloadTrustBundleParams struct {
 	Name                      string
-	Profile                   string
-	TrustDomain               string
-	Issuer                    pgtype.Text
 	JwksUri                   pgtype.Text
 	Jwks                      []byte
 	AcceptedAudiences         []byte
 	MaxSubjectTokenTtlSeconds int32
 	Status                    string
-	CreatedAt                 time.Time
 	UpdatedAt                 time.Time
 	JwksCachedAt              pgtype.Timestamptz
 	JwksCached                []byte
+	TenantID                  string
+	ID                        string
 }
 
-// 更新では、最後に取得できた鍵 (jwks_cached と jwks_cached_at) を読んだ値で上書きせず、
-// jwks_uri が変わるときだけ消す。並行した取得の記録を古い値へ戻さない。
-func (q *Queries) SaveWorkloadTrustBundle(ctx context.Context, arg SaveWorkloadTrustBundleParams) error {
-	_, err := q.db.Exec(ctx, saveWorkloadTrustBundle,
-		arg.ID,
-		arg.TenantID,
+// profile、trust_domain、issuer は登録の後に変えない。
+func (q *Queries) UpdateWorkloadTrustBundle(ctx context.Context, arg UpdateWorkloadTrustBundleParams) error {
+	_, err := q.db.Exec(ctx, updateWorkloadTrustBundle,
 		arg.Name,
-		arg.Profile,
-		arg.TrustDomain,
-		arg.Issuer,
 		arg.JwksUri,
 		arg.Jwks,
 		arg.AcceptedAudiences,
 		arg.MaxSubjectTokenTtlSeconds,
 		arg.Status,
-		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.JwksCachedAt,
 		arg.JwksCached,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

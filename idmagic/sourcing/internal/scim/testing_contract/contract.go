@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
+
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
 )
 
@@ -23,8 +25,8 @@ func Run(t *testing.T, newFixture NewFixture) {
 	f := newFixture(t)
 	ctx := context.Background()
 	userRef := &scimports.ScimUserRef{TenantID: f.TenantID, ScimID: "scim-user-contract", UserID: f.UserID, SourceTokenID: "source-token"}
-	if err := f.Repository.SaveUserRef(ctx, userRef); err != nil {
-		t.Fatalf("SaveUserRef: %v", err)
+	if err := f.Repository.CreateUserRef(ctx, userRef); err != nil {
+		t.Fatalf("CreateUserRef: %v", err)
 	}
 	if got, err := f.Repository.FindUserRefByScimID(ctx, f.TenantID, userRef.ScimID); err != nil || got == nil || got.UserID != f.UserID {
 		t.Fatalf("FindUserRefByScimID = (%+v, %v)", got, err)
@@ -45,7 +47,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	duplicate := *userRef
 	duplicate.ScimID = "duplicate"
-	if err := f.Repository.SaveUserRef(ctx, &duplicate); !errors.Is(err, scimports.ErrSourceConflict) {
+	if err := f.Repository.CreateUserRef(ctx, &duplicate); !errors.Is(err, scimports.ErrSourceConflict) {
 		t.Fatalf("duplicate anchor=%v", err)
 	}
 	changed := *userRef
@@ -73,11 +75,21 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("unlinked reference=%+v %v", got, err)
 	}
 	groupRef := &scimports.ScimGroupRef{TenantID: f.TenantID, ScimID: "scim-group-contract", GroupID: f.GroupID}
-	if err := f.Repository.SaveGroupRef(ctx, groupRef); err != nil {
-		t.Fatalf("SaveGroupRef: %v", err)
+	if err := f.Repository.CreateGroupRef(ctx, groupRef); err != nil {
+		t.Fatalf("CreateGroupRef: %v", err)
 	}
 	if got, err := f.Repository.FindGroupRefByGroupID(ctx, f.TenantID, f.GroupID); err != nil || got == nil || got.ScimID != groupRef.ScimID {
 		t.Fatalf("FindGroupRefByGroupID = (%+v, %v)", got, err)
+	}
+	// 作成は既存の対応を拒み、別の利用者や Group へ付け替えない。
+	recreatedUser := &scimports.ScimUserRef{TenantID: f.TenantID, ScimID: userRef.ScimID, UserID: f.UserID, SourceTokenID: "another-token"}
+	testing_invariants.RequireCreateKeepsExisting(t, recreatedUser,
+		func(ref *scimports.ScimUserRef) error { return f.Repository.CreateUserRef(ctx, ref) },
+		func() (*scimports.ScimUserRef, error) {
+			return f.Repository.FindUserRefByScimID(ctx, f.TenantID, userRef.ScimID)
+		})
+	if err := f.Repository.CreateGroupRef(ctx, groupRef); err == nil {
+		t.Fatal("既存の Group の対応の CreateGroupRef に成功した")
 	}
 	if err := f.Repository.DeleteUserRef(ctx, f.TenantID, userRef.ScimID); err != nil {
 		t.Fatalf("DeleteUserRef: %v", err)

@@ -28,8 +28,6 @@ type ServiceProviderAdministration interface {
 	CreateForApplication(ctx context.Context, in CreateApplicationServiceProviderInput) error
 	// Update は指定した項目だけを変える。SP がなければ ErrServiceProviderNotFound を返す。
 	Update(ctx context.Context, in UpdateServiceProviderInput) error
-	// BindApplication は、カタログの作成後に保存側の関連付けを同期する。SP がなければ何もしない。
-	BindApplication(ctx context.Context, tenantID, entityID, applicationID string) error
 	// DeleteForApplication は、カタログが所有する SP を Application の削除の後に消す。
 	DeleteForApplication(ctx context.Context, tenantID, entityID string) error
 }

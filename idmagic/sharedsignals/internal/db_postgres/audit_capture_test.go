@@ -15,7 +15,7 @@ func captureFixture(t *testing.T, auditTypes []string) (*SsfStreamRepository, *S
 	streams := &SsfStreamRepository{Pool: db}
 	stream := newStream(t, seedTenant(t, db).ID, ssdomain.SsfStreamDirectionTransmit)
 	stream.AuditEventTypes = auditTypes
-	if err := streams.Save(context.Background(), stream); err != nil {
+	if err := streams.Create(context.Background(), stream); err != nil {
 		t.Fatal(err)
 	}
 	return streams, &SecurityEventDeliveryRepository{Pool: db}, stream

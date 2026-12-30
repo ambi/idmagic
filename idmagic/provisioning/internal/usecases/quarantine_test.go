@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -53,7 +55,7 @@ func TestExecuteTask_QuarantineStopsEveryOperationBeforeClient(t *testing.T) {
 			if err := conn.Quarantine("unavailable", clock.Now()); err != nil {
 				t.Fatal(err)
 			}
-			if err := connections.Update(ctx, conn, nil); err != nil {
+			if err := testing_connections.Put(ctx, connections, conn); err != nil {
 				t.Fatal(err)
 			}
 			built := false
@@ -110,7 +112,7 @@ func TestProvisioningTaskHandler_QuarantineSaveFailureIsReturned(t *testing.T) {
 	if err := conn.Quarantine("unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	saveError := errors.New("storage unavailable")

@@ -43,7 +43,12 @@ func (r *OAuth2ClientRepository) Update(ctx context.Context, tenantID, clientID 
 		if updated == nil {
 			return nil, bound.Delete(ctx, tenantID, clientID)
 		}
-		if err := bound.Save(ctx, updated); err != nil {
+		if current == nil {
+			err = bound.Create(ctx, updated)
+		} else {
+			err = bound.replaceLocked(ctx, updated)
+		}
+		if err != nil {
 			return nil, err
 		}
 		return bound.FindByID(ctx, tenantID, clientID)
@@ -233,42 +238,72 @@ func (r *OAuth2ClientRepository) InsertClientMetadataDocument(ctx context.Contex
 	return err
 }
 
-func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2Client) error {
-	if err := c.Validate(); err != nil {
+func (r *OAuth2ClientRepository) Create(ctx context.Context, c *oauthdomain.OAuth2Client) error {
+	params, err := clientParams(c)
+	if err != nil {
 		return err
+	}
+	return oauth2pg.New(r.Pool).CreateClient(ctx, params)
+}
+
+// replaceLocked は、Update が固定して読み直した行を c で置き換える。
+func (r *OAuth2ClientRepository) replaceLocked(ctx context.Context, c *oauthdomain.OAuth2Client) error {
+	p, err := clientParams(c)
+	if err != nil {
+		return err
+	}
+	return oauth2pg.New(r.Pool).UpdateClient(ctx, oauth2pg.UpdateClientParams{
+		TenantID: p.TenantID, ClientID: p.ClientID, ClientSecretHash: p.ClientSecretHash, ClientName: p.ClientName,
+		ClientType: p.ClientType, RedirectUris: p.RedirectUris, GrantTypes: p.GrantTypes, ResponseTypes: p.ResponseTypes,
+		TokenEndpointAuthMethod: p.TokenEndpointAuthMethod, Scope: p.Scope, JwksUri: p.JwksUri, Jwks: p.Jwks,
+		TlsClientAuthSubjectDn: p.TlsClientAuthSubjectDn, IDTokenSignedResponseAlg: p.IDTokenSignedResponseAlg,
+		RequirePushedAuthorizationRequests: p.RequirePushedAuthorizationRequests, RequirePkce: p.RequirePkce,
+		DpopBoundAccessTokens: p.DpopBoundAccessTokens, FapiProfile: p.FapiProfile,
+		BackchannelLogoutUri: p.BackchannelLogoutUri, BackchannelLogoutSessionRequired: p.BackchannelLogoutSessionRequired,
+		FrontchannelLogoutUri: p.FrontchannelLogoutUri, FrontchannelLogoutSessionRequired: p.FrontchannelLogoutSessionRequired,
+		FirstParty: p.FirstParty, ClaimPolicy: p.ClaimPolicy, McpEntitlementResourceIds: p.McpEntitlementResourceIds,
+		PostLogoutRedirectUris: p.PostLogoutRedirectUris, UpdatedAt: p.UpdatedAt,
+	})
+}
+
+// clientParams は、保存の境界で c を検証し、列の値にする。
+func clientParams(c *oauthdomain.OAuth2Client) (oauth2pg.CreateClientParams, error) {
+	var none oauth2pg.CreateClientParams
+	if err := c.Validate(); err != nil {
+		return none, err
 	}
 	redirectURIs, err := json.Marshal(c.RedirectURIs)
 	if err != nil {
-		return err
+		return none, err
 	}
 	// 新しいバージョンは常に配列を書き、移行 SQL が NULL の行だけを旧バージョンの行として扱えるようにする。
 	postLogoutRedirectURIs, err := json.Marshal(nonNilStrings(c.PostLogoutRedirectURIs))
 	if err != nil {
-		return err
+		return none, err
 	}
 	grantTypes, err := json.Marshal(c.GrantTypes)
 	if err != nil {
-		return err
+		return none, err
 	}
 	responseTypes, err := json.Marshal(c.ResponseTypes)
 	if err != nil {
-		return err
+		return none, err
 	}
 	var jwks []byte
 	if c.JWKS != nil {
 		jwks, err = json.Marshal(c.JWKS)
 		if err != nil {
-			return err
+			return none, err
 		}
 	}
 	var claimPolicy []byte
 	if c.ClaimPolicy != nil {
 		claimPolicy, err = json.Marshal(c.ClaimPolicy)
 		if err != nil {
-			return err
+			return none, err
 		}
 	}
-	return oauth2pg.New(r.Pool).UpsertClient(ctx, oauth2pg.UpsertClientParams{
+	return oauth2pg.CreateClientParams{
 		TenantID:                           c.TenantID,
 		ClientID:                           c.ClientID,
 		ClientSecretHash:                   textOrNil(c.ClientSecretHash),
@@ -298,7 +333,7 @@ func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2
 		McpEntitlementResourceIds:          nonNilStrings(c.McpEntitlementResourceIDs),
 		PostLogoutRedirectUris:             postLogoutRedirectURIs,
 		MetadataDocument:                   c.MetadataDocument,
-	})
+	}, nil
 }
 
 func nonNilStrings(values []string) []string {
@@ -346,7 +381,7 @@ func (r *OAuth2ClientRepository) ListClientSecretCredentials(ctx context.Context
 	return credentials, nil
 }
 
-func (r *OAuth2ClientRepository) SaveClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error {
+func (r *OAuth2ClientRepository) CreateClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error {
 	return oauth2pg.New(r.Pool).InsertClientSecretCredential(ctx, oauth2pg.InsertClientSecretCredentialParams{
 		ID: credential.ID, ClientID: credential.ClientID, SecretHash: credential.SecretHash,
 		CreatedAt: credential.CreatedAt, ExpiresAt: timestamptzOrNil(credential.ExpiresAt), RevokedAt: timestamptzOrNil(credential.RevokedAt),
@@ -396,9 +431,12 @@ func (r *OAuth2ClientRepository) IssueClientSecretCredential(ctx context.Context
 	return tx.Commit(ctx)
 }
 
-func (r *OAuth2ClientRepository) UpdateClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error {
-	return oauth2pg.New(r.Pool).UpdateClientSecretCredential(ctx, oauth2pg.UpdateClientSecretCredentialParams{
-		ID: credential.ID, ClientID: credential.ClientID,
-		ExpiresAt: timestamptzOrNil(credential.ExpiresAt), RevokedAt: timestamptzOrNil(credential.RevokedAt),
-	})
+func (r *OAuth2ClientRepository) RevokeClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error) {
+	rows, err := oauth2pg.New(r.Pool).RevokeClientSecretCredential(ctx, oauth2pg.RevokeClientSecretCredentialParams{ID: id, ClientID: clientID, RevokedAt: timestamptzOrNil(&at)})
+	return rows == 1, err
+}
+
+func (r *OAuth2ClientRepository) ExpireClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error) {
+	rows, err := oauth2pg.New(r.Pool).ExpireClientSecretCredential(ctx, oauth2pg.ExpireClientSecretCredentialParams{ID: id, ClientID: clientID, ExpiresAt: timestamptzOrNil(&at)})
+	return rows == 1, err
 }

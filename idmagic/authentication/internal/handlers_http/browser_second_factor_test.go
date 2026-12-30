@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/fxamacker/cbor/v2"
 	"github.com/labstack/echo/v5"
 
@@ -54,7 +56,7 @@ func newSecondFactorServer(t *testing.T) *secondFactorServer {
 	ctx := testing_tenant.Default(t.Context())
 	now := time.Now().UTC()
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: pgstore.ID("user_alice"), PreferredUsername: "alice",
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -124,7 +126,7 @@ func TestBrowserWebAuthnHTTPContractsVerifyAssertionAndCompletePendingSession(t 
 		t.Fatal(err)
 	}
 	id := base64.RawURLEncoding.EncodeToString([]byte("browser-contract-credential"))
-	if err := server.module.WebAuthnCredentialRepo.Save(server.ctx, &webauthndomain.WebAuthnCredential{
+	if err := server.module.WebAuthnCredentialRepo.Create(server.ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: id, UserID: pgstore.ID("user_alice"), PublicKey: base64.RawURLEncoding.EncodeToString(publicKey),
 		SignCount: 7, CreatedAt: time.Now().UTC(), Transports: []string{"internal"},
 	}); err != nil {

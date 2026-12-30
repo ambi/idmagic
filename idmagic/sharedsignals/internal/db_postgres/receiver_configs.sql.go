@@ -11,17 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deleteSsfReceiverConfig = `-- name: DeleteSsfReceiverConfig :exec
-DELETE FROM ssf_receiver_configs WHERE tenant_id=$1 AND stream_id=$2
+const createSsfReceiverConfig = `-- name: CreateSsfReceiverConfig :exec
+INSERT INTO ssf_receiver_configs (stream_id,tenant_id,trusted_issuer,jwks_uri,jwks,accepted_audiences)
+VALUES ($1,$2,$3,$4,$5,$6)
 `
 
-type DeleteSsfReceiverConfigParams struct {
-	TenantID string
-	StreamID string
+type CreateSsfReceiverConfigParams struct {
+	StreamID          string
+	TenantID          string
+	TrustedIssuer     string
+	JwksUri           pgtype.Text
+	Jwks              []byte
+	AcceptedAudiences []byte
 }
 
-func (q *Queries) DeleteSsfReceiverConfig(ctx context.Context, arg DeleteSsfReceiverConfigParams) error {
-	_, err := q.db.Exec(ctx, deleteSsfReceiverConfig, arg.TenantID, arg.StreamID)
+func (q *Queries) CreateSsfReceiverConfig(ctx context.Context, arg CreateSsfReceiverConfigParams) error {
+	_, err := q.db.Exec(ctx, createSsfReceiverConfig,
+		arg.StreamID,
+		arg.TenantID,
+		arg.TrustedIssuer,
+		arg.JwksUri,
+		arg.Jwks,
+		arg.AcceptedAudiences,
+	)
 	return err
 }
 
@@ -47,33 +59,4 @@ func (q *Queries) FindSsfReceiverConfigByStream(ctx context.Context, arg FindSsf
 		&i.AcceptedAudiences,
 	)
 	return &i, err
-}
-
-const saveSsfReceiverConfig = `-- name: SaveSsfReceiverConfig :exec
-INSERT INTO ssf_receiver_configs (stream_id,tenant_id,trusted_issuer,jwks_uri,jwks,accepted_audiences)
-VALUES ($1,$2,$3,$4,$5,$6)
-ON CONFLICT (stream_id) DO UPDATE SET
- trusted_issuer=EXCLUDED.trusted_issuer,jwks_uri=EXCLUDED.jwks_uri,jwks=EXCLUDED.jwks,
- accepted_audiences=EXCLUDED.accepted_audiences
-`
-
-type SaveSsfReceiverConfigParams struct {
-	StreamID          string
-	TenantID          string
-	TrustedIssuer     string
-	JwksUri           pgtype.Text
-	Jwks              []byte
-	AcceptedAudiences []byte
-}
-
-func (q *Queries) SaveSsfReceiverConfig(ctx context.Context, arg SaveSsfReceiverConfigParams) error {
-	_, err := q.db.Exec(ctx, saveSsfReceiverConfig,
-		arg.StreamID,
-		arg.TenantID,
-		arg.TrustedIssuer,
-		arg.JwksUri,
-		arg.Jwks,
-		arg.AcceptedAudiences,
-	)
-	return err
 }

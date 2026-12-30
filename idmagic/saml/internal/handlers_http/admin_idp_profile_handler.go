@@ -138,7 +138,7 @@ func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
 		if err := d.FederationSigner.Provision(idpProfileSigningContext(c, profile.ProfileID), now); err != nil {
 			return r.Status503(c, contract.Problem("key_store_unavailable", "The signing key provider could not create the profile's signing key."))
 		}
-		err := d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile)
+		err := d.IDPProfileRepo.CreateIDPProfile(c.Request().Context(), profile)
 		if body, ok := invalidIDPProfile(err); ok {
 			return r.Status400(c, body)
 		}
@@ -171,15 +171,9 @@ func (d Deps) handleUpdateIDPProfile(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	profile, err := d.IDPProfileRepo.FindIDPProfileByID(c.Request().Context(), support.RequestTenantID(c), c.Param("profile_id"))
-	if err != nil {
-		return err
-	}
-	if profile == nil {
-		return r.Status404(c, contract.Problem("not_found", "The SAML identity provider profile does not exist."))
-	}
-	profile.Name, profile.Mode, profile.UpdatedAt = strings.TrimSpace(req.Name), req.Mode, clock.Now()
-	err = d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile)
+	profile, err := d.IDPProfileRepo.UpdateIDPProfile(c.Request().Context(), support.RequestTenantID(c), c.Param("profile_id"), func(profile *samldomain.SamlIdentityProviderProfile) {
+		profile.Name, profile.Mode, profile.UpdatedAt = strings.TrimSpace(req.Name), req.Mode, clock.Now()
+	})
 	if body, ok := invalidIDPProfile(err); ok {
 		return r.Status400(c, body)
 	}
@@ -188,6 +182,9 @@ func (d Deps) handleUpdateIDPProfile(c *echo.Context) error {
 	}
 	if err != nil {
 		return err
+	}
+	if profile == nil {
+		return r.Status404(c, contract.Problem("not_found", "The SAML identity provider profile does not exist."))
 	}
 	counts, err := d.profileBindingCounts(c)
 	if err != nil {

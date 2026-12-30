@@ -64,14 +64,14 @@ func seedApplicationOrder(t *testing.T, s *stack.Stack, applicationIDs ...string
 	adminID := s.FixtureAdminID(stack.OtherRealm)
 	now := time.Now().UTC()
 	for _, applicationID := range applicationIDs {
-		if err := s.Applications.Save(ctx, &appdomain.Application{
+		if err := s.Applications.Create(ctx, &appdomain.Application{
 			TenantID: tenantID, ID: applicationID, Name: applicationID,
 			Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 			LaunchURL: "https://" + applicationID + ".example", CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed application: %v", err)
 		}
-		if err := s.ApplicationAssignments.Save(ctx, &appdomain.ApplicationAssignment{
+		if err := s.ApplicationAssignments.Replace(ctx, &appdomain.ApplicationAssignment{
 			TenantID: tenantID, ApplicationID: applicationID,
 			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: adminID,
 			Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
@@ -79,7 +79,7 @@ func seedApplicationOrder(t *testing.T, s *stack.Stack, applicationIDs ...string
 			t.Fatalf("seed assignment: %v", err)
 		}
 	}
-	if err := s.ApplicationOrderings.Save(ctx, &appdomain.ApplicationOrdering{
+	if err := s.ApplicationOrderings.Replace(ctx, &appdomain.ApplicationOrdering{
 		UserID: adminID, ApplicationIDs: applicationIDs, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed ordering: %v", err)

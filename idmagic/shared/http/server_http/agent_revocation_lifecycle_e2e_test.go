@@ -18,6 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -54,7 +58,7 @@ func newAgentRevocationFixtureWith(t *testing.T, extra []stack.Option, agentIDs 
 	options := append([]stack.Option{stack.WithOAuth2Clients(), stack.WithTokenIssuance(), stack.WithApiTokens(), stack.WithAgentRevocation()}, extra...)
 	s := stack.New(t, options...)
 	now := time.Now().UTC()
-	if err := s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	if err := testing_oauth2.PutMcpResourceServer(context.Background(), s.McpResourceServers, &oauthdomain.McpResourceServer{
 		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: agentRevocationResourceID, Resource: agentRevocationResource,
 		Name: "agent revocation", Scopes: []string{"tools:read", "tools:write"}, State: oauthdomain.McpResourceServerActive,
 		CreatedAt: now, UpdatedAt: now,
@@ -79,7 +83,7 @@ func (f *agentRevocationFixture) seedAgent(t *testing.T, agentID string) {
 	t.Helper()
 	f.seedClient(t, agentID)
 	now := time.Now().UTC()
-	if err := f.s.Agents.Save(context.Background(), &agentdomain.Agent{
+	if err := testing_put.Agent(context.Background(), f.s.Agents, &agentdomain.Agent{
 		ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stack.UserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -94,7 +98,7 @@ func (f *agentRevocationFixture) seedClient(t *testing.T, agentID string) {
 	clientID := agentClientID(agentID)
 	credential := testing_clientauth.NewPrivateKeyJWT(t, clientID)
 	f.credentials[clientID] = credential
-	if err := f.s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(context.Background(), f.s.Clients, &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID,
 		ClientType:               spec.ClientConfidential,
 		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials, spec.GrantTokenExchange},
@@ -194,7 +198,7 @@ func (f *agentRevocationFixture) requireResourceDPoP(t *testing.T) {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
 	server.DPoPRequired = new(true)
-	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(t.Context(), f.s.McpResourceServers, server); err != nil {
 		t.Fatal(err)
 	}
 }

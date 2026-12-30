@@ -84,7 +84,7 @@ func TestRevokeTokensBySidRevokesAllFamiliesAndClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	genA.Record.TenantID = pgstore.DefaultTenant
-	if err := store.Save(ctx, genA.Record); err != nil {
+	if err := store.Create(ctx, genA.Record); err != nil {
 		t.Fatal(err)
 	}
 	genB, err := oauthdomain.GenerateInitialRefreshToken("client-b", pgstore.ID("user-1"), []string{"openid"}, nil, &sid, nil, time.Now(), entropy.Crypto())
@@ -92,7 +92,7 @@ func TestRevokeTokensBySidRevokesAllFamiliesAndClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	genB.Record.TenantID = pgstore.DefaultTenant
-	if err := store.Save(ctx, genB.Record); err != nil {
+	if err := store.Create(ctx, genB.Record); err != nil {
 		t.Fatal(err)
 	}
 	genOther, err := oauthdomain.GenerateInitialRefreshToken("client-a", pgstore.ID("user-2"), []string{"openid"}, nil, &otherSid, nil, time.Now(), entropy.Crypto())
@@ -100,7 +100,7 @@ func TestRevokeTokensBySidRevokesAllFamiliesAndClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	genOther.Record.TenantID = pgstore.DefaultTenant
-	if err := store.Save(ctx, genOther.Record); err != nil {
+	if err := store.Create(ctx, genOther.Record); err != nil {
 		t.Fatal(err)
 	}
 

@@ -31,14 +31,14 @@ func (q *Queries) ExistsReceivedSecurityEventByJTI(ctx context.Context, arg Exis
 	return exists, err
 }
 
-const saveReceivedSecurityEvent = `-- name: SaveReceivedSecurityEvent :exec
+const recordReceivedSecurityEvent = `-- name: RecordReceivedSecurityEvent :execrows
 INSERT INTO received_security_events (id,tenant_id,stream_id,set_jti,event_type,subject,
  verification_result,received_at,reflected_at)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 ON CONFLICT (stream_id, set_jti) DO NOTHING
 `
 
-type SaveReceivedSecurityEventParams struct {
+type RecordReceivedSecurityEventParams struct {
 	ID                 string
 	TenantID           string
 	StreamID           string
@@ -50,8 +50,8 @@ type SaveReceivedSecurityEventParams struct {
 	ReflectedAt        pgtype.Timestamptz
 }
 
-func (q *Queries) SaveReceivedSecurityEvent(ctx context.Context, arg SaveReceivedSecurityEventParams) error {
-	_, err := q.db.Exec(ctx, saveReceivedSecurityEvent,
+func (q *Queries) RecordReceivedSecurityEvent(ctx context.Context, arg RecordReceivedSecurityEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordReceivedSecurityEvent,
 		arg.ID,
 		arg.TenantID,
 		arg.StreamID,
@@ -62,5 +62,8 @@ func (q *Queries) SaveReceivedSecurityEvent(ctx context.Context, arg SaveReceive
 		arg.ReceivedAt,
 		arg.ReflectedAt,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

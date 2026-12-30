@@ -5,6 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/application"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -26,7 +28,7 @@ func linkedModule(t *testing.T, clientIDs ...string) application.Module {
 	clients := oauth2.NewPostgresModule(db).ClientRepo
 	now := pgtest.Now()
 	for _, id := range clientIDs {
-		if err := clients.Save(t.Context(), &oauthdomain.OAuth2Client{
+		if err := testing_oauth2.PutClient(t.Context(), clients, &oauthdomain.OAuth2Client{
 			TenantID: tenancydomain.DefaultTenantID, ClientID: id, ClientType: spec.ClientConfidential,
 			GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,

@@ -28,12 +28,12 @@ type failFirstDelegationSave struct {
 	failed bool
 }
 
-func (r *failFirstDelegationSave) SaveAgentDelegation(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+func (r *failFirstDelegationSave) GrantAgentDelegation(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
 	if !r.failed {
 		r.failed = true
 		return errConsentSave
 	}
-	return r.ConsentRepository.SaveAgentDelegation(ctx, tenantID, c)
+	return r.ConsentRepository.GrantAgentDelegation(ctx, tenantID, c)
 }
 
 //spec:covers REQ-TENANCY-050: 保存に失敗した Agent への代行の付与は consents の使用量を残さず、保存できた付与は一つ残す。

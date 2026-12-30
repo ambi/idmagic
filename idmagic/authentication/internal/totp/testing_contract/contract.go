@@ -32,7 +32,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	secret, label := "JBSWY3DPEHPK3PXP", "Authenticator"
 	factor := &totpdomain.MfaFactor{UserID: f.UserID, Type: spec.MfaFactorTOTP, Secret: &secret, Label: &label, CreatedAt: f.Now}
-	if err := f.Repository.Save(ctx, factor); err != nil {
+	if err := f.Repository.Create(ctx, factor); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP)
@@ -43,9 +43,10 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListBySub = (%+v, %v), want one factor", list, err)
 	}
-	testing_invariants.RequireRejected(t, *factor,
-		func(m *totpdomain.MfaFactor) error { return f.Repository.Save(ctx, m) },
-		func() (*totpdomain.MfaFactor, error) { return f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP) })
+	testing_invariants.RequireRejected(t, *factor, func(m *totpdomain.MfaFactor) error { return f.Repository.Create(ctx, m) }, func() (*totpdomain.MfaFactor, error) { return f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP) })
+	recreated := *factor
+	recreated.Secret = new("KRSXG5CTMVRXEZLU")
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(m *totpdomain.MfaFactor) error { return f.Repository.Create(ctx, m) }, func() (*totpdomain.MfaFactor, error) { return f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP) })
 	consumeStepOnce(ctx, t, f, secret)
 	if err := f.Repository.Delete(ctx, f.UserID, spec.MfaFactorTOTP); err != nil {
 		t.Fatalf("Delete: %v", err)
@@ -57,7 +58,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("Find after Delete = (%+v, %v)", got, err)
 	}
 	// 利用者の匿名化は、利用者のすべての要素を消す。
-	if err := f.Repository.Save(ctx, factor); err != nil {
+	if err := f.Repository.Create(ctx, factor); err != nil {
 		t.Fatalf("Save again: %v", err)
 	}
 	if err := f.Repository.DeleteAllForSub(ctx, f.UserID); err != nil {

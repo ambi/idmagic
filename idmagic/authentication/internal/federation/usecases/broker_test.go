@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
@@ -102,7 +104,7 @@ func TestCompleteJITRequiresPolicyAndProvisioner(t *testing.T) {
 	connection.JITProvisioning = true
 	deps.ProvisionUser = func(ctx context.Context, claims federationdomain.NormalizedClaims, now time.Time) (*userdomain.User, error) {
 		user := activeUser("jit-user", claims.Email, now)
-		return user, users.Save(ctx, user)
+		return user, testing_put.User(ctx, users, user)
 	}
 	completion, err := federationusecases.CompleteIdentity(
 		testing_tenant.Default(context.Background()), deps, connection, federationdomain.FederatedLoginAttempt{}, claims, now,
@@ -227,7 +229,7 @@ func brokerFixture(t *testing.T) (
 		ClaimMapping:  federationdomain.ClaimMapping{Subject: "sub", Username: "email"},
 		LinkingPolicy: federationdomain.LinkingNone,
 	}
-	if err := repos.Connections.Save(t.Context(), &connection); err != nil {
+	if err := repos.Connections.Create(t.Context(), &connection); err != nil {
 		t.Fatal(err)
 	}
 	return federationusecases.BrokerDeps{
@@ -247,7 +249,7 @@ func activeUser(id, email string, now time.Time) *userdomain.User {
 
 func saveUser(t *testing.T, repo userports.UserRepository, user *userdomain.User) {
 	t.Helper()
-	if err := repo.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), repo, user); err != nil {
 		t.Fatal(err)
 	}
 }

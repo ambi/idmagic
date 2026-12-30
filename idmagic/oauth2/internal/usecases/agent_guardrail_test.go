@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -62,12 +64,12 @@ func newGuardrailFixture(t *testing.T) *guardrailFixture {
 	ctx := testing_tenant.Default(context.Background())
 	module := idmanagement.NewPostgresModule(pgstore.DB(t))
 	for _, id := range []string{pgstore.ID("alice"), pgstore.ID("bob")} {
-		if err := module.UserRepo.Save(ctx, &userdomain.User{ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "x", CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := testing_put.User(ctx, module.UserRepo, &userdomain.User{ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "x", CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, id := range []string{pgstore.ID("a1"), pgstore.ID("a2")} {
-		if err := module.AgentRepo.Save(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("alice"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := testing_put.Agent(ctx, module.AgentRepo, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("alice"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}

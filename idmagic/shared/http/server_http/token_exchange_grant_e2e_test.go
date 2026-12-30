@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -58,7 +60,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	// 交換先として登録していない、別の登録済みのリソースである。
 	other := *server
 	other.ID, other.Resource = "00000000-0000-4000-8000-000000000320", exchangeOtherDownstream
-	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(ctx, f.s.McpResourceServers, &other); err != nil {
 		t.Fatal(err)
 	}
 	f.agentKey, f.agentJWK, _ = tpDPoPKey(t)

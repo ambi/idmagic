@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -26,7 +28,7 @@ func newRecoveryDeps(t *testing.T) (recoveryusecases.RecoveryCodesDeps, *[]spec.
 	t.Helper()
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Date(2026, 7, 8, 12, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(testing_tenant.Default(context.Background()), &userdomain.User{
+	if err := testing_put.User(testing_tenant.Default(context.Background()), userRepo, &userdomain.User{
 		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

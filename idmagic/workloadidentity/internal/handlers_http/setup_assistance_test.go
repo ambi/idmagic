@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -36,7 +38,7 @@ func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 		if id == "admin" {
 			roles = []string{"admin"}
 		}
-		if err := idm.UserRepo.Save(testing_tenant.Default(t.Context()), &userdomain.User{ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := testing_put.User(testing_tenant.Default(t.Context()), idm.UserRepo, &userdomain.User{ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}

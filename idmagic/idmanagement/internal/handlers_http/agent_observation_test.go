@@ -86,7 +86,7 @@ func (f *observationFixture) request(t *testing.T, token, method, path string, b
 
 func (f *observationFixture) saveAgent(t *testing.T, id, tenantID string, createdAt time.Time) {
 	t.Helper()
-	if err := f.agents.Save(context.Background(), &agentdomain.Agent{
+	if err := f.agents.Create(context.Background(), &agentdomain.Agent{
 		ID: pgstore.ID(id), TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: idmRefusalAdmin, Status: idmdomain.AgentStatusActive, CreatedAt: createdAt, UpdatedAt: createdAt,
 	}); err != nil {

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
@@ -19,7 +21,7 @@ import (
 func newOrderingDeps(t *testing.T) appusecases.AssignmentDeps {
 	t.Helper()
 	// 並び順は利用者の行を親にもつ。
-	if err := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo, &userdomain.User{
 		ID: rows.ID("alice"), TenantID: rows.ID("acme"), PreferredUsername: "alice", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)

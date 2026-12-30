@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -42,7 +46,7 @@ func newAccessControlServer(t *testing.T, s accessControlServer) *echo.Echo {
 	for id, realm := range map[string]string{
 		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, rows.ID("acme"): "acme", rows.ID("globex"): "globex",
 	} {
-		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
+		if err := testing_tenant.Put(context.Background(), tenants.TenantRepo, &tenancydomain.Tenant{
 			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive,
 			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {
@@ -83,7 +87,7 @@ func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
 func newRolePolicyServer(t *testing.T, user *userdomain.User) *echo.Echo {
 	t.Helper()
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	if err := users.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), users, user); err != nil {
 		t.Fatal(err)
 	}
 	return newAccessControlServer(t, accessControlServer{

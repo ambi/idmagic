@@ -29,7 +29,7 @@ func TestApprovalRequestClaimUseHasOneWinner(t *testing.T) {
 		ID: id, ClientID: client.ClientID, UserID: user.ID, Scopes: []string{"openid"}, State: spec.ApprovalPending,
 		AuthReqIDHash: id, IntervalSeconds: 5, RequestedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
-	if err := store.Save(ctx, rec); err != nil {
+	if err := store.Create(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
 	if claimed, recorded, err := store.ClaimUse(ctx, id, approvaldomain.ApprovalUse{KeyHash: "early", ClaimedAt: now}, now); err != nil || recorded || claimed != nil {

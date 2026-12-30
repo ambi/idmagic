@@ -32,7 +32,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.Preferences.Save(ctx, prefs); err != nil {
+		if err := f.Preferences.Replace(ctx, prefs); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		got, err := f.Preferences.Find(ctx, f.UserID)

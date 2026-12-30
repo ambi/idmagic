@@ -42,6 +42,7 @@ type Querier interface {
 	ListUnenqueuedProvisioningTasks(ctx context.Context, arg ListUnenqueuedProvisioningTasksParams) ([]*ProvisioningTask, error)
 	// インクリメンタル同期が User ごとに読む、確定していないか失敗したプロビジョニングタスク。
 	ListUnsettledProvisioningTasksByConnection(ctx context.Context, arg ListUnsettledProvisioningTasksByConnectionParams) ([]*ProvisioningTask, error)
+	LockProvisioningConnection(ctx context.Context, arg LockProvisioningConnectionParams) (string, error)
 	// 予約の遷移とプロビジョニングタスクの挿入を一文で行い、取消と競合したときにプロビジョニングタスクだけが残らないようにする。
 	// 結果は遷移した予約の件数（0 または 1）である。
 	MaterializeProvisioningScheduledDeprovision(ctx context.Context, arg MaterializeProvisioningScheduledDeprovisionParams) (int64, error)
@@ -50,7 +51,7 @@ type Querier interface {
 	TallyProvisioningFullResync(ctx context.Context, arg TallyProvisioningFullResyncParams) (*TallyProvisioningFullResyncRow, error)
 	UpdateProvisioningConnection(ctx context.Context, arg UpdateProvisioningConnectionParams) error
 	UpdateProvisioningConnectionWithSecret(ctx context.Context, arg UpdateProvisioningConnectionWithSecretParams) error
-	UpdateProvisioningTaskStatus(ctx context.Context, arg UpdateProvisioningTaskStatusParams) error
+	UpdateProvisioningTaskStatus(ctx context.Context, arg UpdateProvisioningTaskStatusParams) (int64, error)
 	UpsertRemoteResourceLink(ctx context.Context, arg UpsertRemoteResourceLinkParams) error
 }
 

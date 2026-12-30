@@ -46,20 +46,23 @@ var ErrEmailChangePayloadIncomplete = errors.New("email change payload has no ne
 type EmailChangeCommit struct {
 	Digest actiontoken.Digest
 	Now    time.Time
-	// User は新しいアドレスを反映した更新後の User である。
-	User *userdomain.User
+	// UserID は、アドレスを変える User である。
+	UserID string
+	// Change は、固定して読み直した User に新しいアドレスを反映する。
+	Change UserChange
 }
 
 // EmailChangeTokenStore は、メールアドレス変更のアクショントークンを保存し、
 // 使用済み化と作用を一つのトランザクションで確定する境界である。
 type EmailChangeTokenStore interface {
-	// Save は発行済みエンベロープを保存する。email_change 以外の用途は
+	// Create は発行済みエンベロープを保存する。最後に発行した一つだけが有効なので、同じ利用者の前のトークンは消す。email_change 以外の用途は
 	// actiontoken.ErrPurposeMismatch で拒否する。
-	Save(ctx context.Context, envelope actiontoken.Envelope) error
+	Create(ctx context.Context, envelope actiontoken.Envelope) error
 	// Find は未使用のエンベロープを読む。状態は変えない。
 	Find(ctx context.Context, digest actiontoken.Digest) (*actiontoken.Envelope, error)
 	// ConsumeAndApply はトークンを使用済みにし、同じトランザクションで User を確定する。
 	// 未使用の行が無ければ actiontoken.ErrAlreadyConsumed を返し、作用が失敗すれば
 	// 全体を巻き戻してトークンを未使用のまま残す。
-	ConsumeAndApply(ctx context.Context, commit EmailChangeCommit) error
+	// User がないか削除済みのときも actiontoken.ErrAlreadyConsumed を返す。
+	ConsumeAndApply(ctx context.Context, commit EmailChangeCommit) (*userdomain.User, error)
 }

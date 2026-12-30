@@ -195,7 +195,7 @@ func authorizeForKnownRedirectURI(
 	if err := req.Validate(); err != nil {
 		return nil, NewOAuthError("invalid_request", err.Error())
 	}
-	if err := deps.RequestStore.Save(ctx, req); err != nil {
+	if err := deps.RequestStore.Create(ctx, req); err != nil {
 		return nil, err
 	}
 	return &AuthorizeRequestOutput{Request: req, Client: client}, nil
