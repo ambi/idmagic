@@ -28,6 +28,7 @@
 
 - 管理者が `PendingDeletion` でない User の削除を予約したとき、IdManagement は、User を `PendingDeletion` にし、`UserSoftDeleted` を発行し、その User が所有する `Active` の Agent を無効化する。
 - 管理者がすでに `PendingDeletion` の User の削除を予約した場合、IdManagement は、成功を返し、イベントを発行しない。
+- 削除の予約の途中で、その User への別の変更が確定したとき、IdManagement は、確定した変更を保ち、確定した後の状態で受け付けるかを判断する。
 - **判断**：削除のデフォルトを予約にして、誤操作を猶予期間の間に取り消せるようにする。
 
 ### REQ-IDMANAGEMENT-048 User の削除の予約は記録を残し、理由とともに下流へ削除として通知する
@@ -57,6 +58,7 @@
 - `PendingDeletion` になった時刻を記録していない User では、管理者が User を復元したとき、IdManagement は、時刻によらず User を `Active` に戻す。
 - 管理 API の応答で `PendingDeletion` の User を返すとき、IdManagement は、`PendingDeletion` になった時刻に猶予期間を加えた時刻を `purge_after` として返す。
 - 管理者が User を復元したとき、IdManagement は、User の再有効化として下流のプロビジョニングへ通知する。
+- 復元の途中で、その User への別の変更が確定したとき、IdManagement は、確定した変更を保ち、確定した後の状態で受け付けるかを判断する。
 - 猶予期間を過ぎた User の復元を要求された場合、IdManagement は、409 と `restore_grace_expired` で拒否する。
 - `PendingDeletion` でない User の復元を要求された場合、IdManagement は、409 と `not_pending_deletion` で拒否する。
 - **例**：EX-IDMANAGEMENT-049-01、EX-IDMANAGEMENT-049-02、EX-IDMANAGEMENT-049-03
