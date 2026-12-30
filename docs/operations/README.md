@@ -10,12 +10,7 @@
 | [保守](maintenance.md) | 定期作業、更新、キャパシティ確認、廃止と引渡し |
 | [設定リファレンス](configuration.md) | プロセスごとの起動時の環境変数、デフォルト値、検証規則。コードから生成する |
 | [経路の優先度リファレンス](route-priority.md) | 流入制御が飽和時に拒否する順序と、経路ごとの優先度クラス。コードから生成する |
-| [運用手順](../runbooks/) | 人が手で実行する運用作業と障害対応の手順。作業一つにつき一つ置く |
-| [Kerberos の導入](../runbooks/kerberos-setup.md) | AD の信頼、ブラウザー設定、導入確認と鍵の更新 |
-| [IP の情報のデータの配置](../runbooks/ip-intelligence.md) | サインインのリスクが使う MMDB と Tor の出口の一覧の選択、取得、更新と確認 |
-| [Entra のドメインフェデレーションの導入](../runbooks/entra-domain-federation.md) | Graph PowerShell による適用、読み戻した登録値の照合、端末と SSO の確認 |
-| [MCP ゲートウェイの導入と運用](../runbooks/mcp-gateway.md) | セルフホスト型の構成の選択、配置、上流へ直接届かないことの確認、監査の突き合わせと障害対応 |
-| [ログイン連携型 MCP Gateway の導入と運用](../runbooks/login-connected-mcp-gateway.md) | OIDC の段階のクレーム、Cloudflare のポータルと SCIM、ContextForge のチームへの対応付け |
+| [運用手順](../runbooks/) | 人が手で実行する導入、運用作業、障害対応の手順。作業一つにつき一つ置く。アラートの `runbook_url` もここを指す |
 
 ## 関連する一次情報
 
@@ -26,6 +21,3 @@
 | 監視、ログ、トレースの設計 | [オブザーバビリティ設計](../design/observability/README.md) |
 | デプロイと後退の段取り | [リリース](../development/release.md) |
 | 要件を満たしたと判断する証拠 | [要件の群ごとの証拠](../development/testing-requirements.md#要件の群ごとの証拠) |
-
-警報が `runbook_url` で指す手順は[運用手順](../runbooks/)にある。
-恒久対策が規則になったときは、対策の記録ではなく、その規則を扱う一次情報文書または仕様へ反映する。

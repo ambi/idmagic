@@ -22,6 +22,7 @@ SPA とゲートウェイはサーバーと同じリリースで提供する。
 | [管理コンソールのリソース操作](features/admin-console.md) | 一覧の件数と更新、専用の作成画面と資格情報の入力、システムコンソールのテナントの詳細、変更画面、確認 |
 
 画面は `idmagic/frontend/src/features/`、HTTP の変換は `idmagic/frontend/src/api/`、辞書とロケールの解決は `idmagic/frontend/src/lib/`、中継設定は `idmagic/frontend/Caddyfile` と `idmagic/frontend/vite.config.ts` にある。
+
 System から配置を移した要件と例は、既存の `REQ-SYSTEM-*` と `EX-SYSTEM-*` を維持する。
 混在する画面と API の経路の保証、および中継の照合は、System の [API の境界](../system/features/api-boundary.md)を一次情報とする。
 

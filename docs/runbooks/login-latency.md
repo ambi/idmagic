@@ -8,15 +8,15 @@
 
 1. **パスワード検証そのものを疑う。** ログインは Argon2id の計算を含み、**これは意図的に高価である**（`idmagic/shared/security` の `passwords_argon2id`）。パラメーターを上げる変更が直前に入っていないか確認する。上げたなら、遅いのは障害ではなく設定の帰結である。
 
-2. **スロットルの直列化。** ログインスロットルは共有カウンターを `SELECT ... FOR UPDATE` で直列化して更新する（[ランタイムアーキテクチャ](../design/architecture/runtime.md)）。同一アカウントまたは同一 IP へ試行が集中すると、このレコードがボトルネックになる。
+2. **スロットルの直列化。** ログインスロットルは共有カウンターを `SELECT ... FOR UPDATE` で直列化して更新する。同一アカウントまたは同一 IP へ試行が集中すると、このレコードがボトルネックになる。
 
    ```promql
    sum by (policy, outcome) (rate(authn_login_throttle_total[5m]))
    ```
 
-   `outcome="limited"` が跳ねているなら、遅さの原因は攻撃側の負荷である。[ログインスロットルの発動率](login-throttle-hit-ratio.md) へ移る。
+   `outcome="throttled"` が跳ねているなら、遅さの原因は攻撃側の負荷である。[ログインスロットルの発動率](login-throttle-hit-ratio.md) へ移る。
 
-3. **MFA の経路。** TOTP は DataKeys の DEK で復号したシードを使う。提供元がネットワーク越し（OpenBao）なら、その往復が加わる。`GET /api/admin/data-keys/health` で到達性を確認する。
+3. **MFA の経路。** TOTP は DataKeys の DEK で復号したシードを使う。提供元がネットワーク越し（OpenBao）なら、その往復が加わる。`GET /api/admin/v1/data-keys/health` で到達性を確認する。
 
 4. **PostgreSQL の接続枠。** 待ちが遅延として現れる。[サイジング計算式](../design/performance/capacity.md#サイジング計算式) の接続予算を確認する。
 
@@ -32,4 +32,4 @@ p99 が 10 分間 300 ms を下回ることを確認する。代表テナント�
 
 ## エスカレーション
 
-30 分以内に軽減できなければ SEV-2 を宣言する。`/token` のアラートが同時に出ているなら SEV-1 とする。
+30 分以内に軽減できなければ、[重要の水準](../operations/service-management.md#宣言の水準)を宣言する。`/token` のアラートが同時に出ているなら、重大とする。

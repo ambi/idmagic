@@ -24,8 +24,10 @@ CSV の本体はジョブに置かず、テナント単位の不変な成果物�
 成功するとダウンロードできる `succeeded` になる。
 生成は一試行であり、失敗すると不完全なファイルをダウンロードできない `failed` で終わる。
 終わる前は `canceled` で取り消せる。
+
 `succeeded` は保持期限を過ぎると、参照時に `expired` として返す。
 この導出ではイベントを発行せず、ファイル本体の物理削除は保持期限のバッチが別に行う。
+
 保持期限の 30 日は、Jobs のデフォルトの記録の保持期間に合わせた。
 
 <!-- spec:state-machine idmagic/idmanagement/testdata/DataExportLifecycle.statemachine.json -->

@@ -4,6 +4,7 @@
 
 HTTP Negotiate の Kerberos チケットを検証し、明示的な対応または AD の取り込みで対応する既存 User のセッションを作る。
 チケットの検証と対応付けは Authentication が、WS-Federation の要求と Assertion の発行は WsFederation が担当する。
+
 LDAP 同期は Sourcing が担当する。
 NTLM、WS-Trust の `windowstransport`、Hybrid Join と Entra Seamless SSO は扱わない。
 
@@ -12,8 +13,10 @@ NTLM、WS-Trust の `windowstransport`、Hybrid Join と Entra Seamless SSO は�
 運用管理者は、テナント ID、Kerberos realm、HTTP の SPN、keytab のファイル、TLS 終端証明書、社内 CIDR と、principal の名前から内部 User ID への対応を設定する。
 同じ realm と SPN の組を複数のテナントに設定しない。
 realm と明示的な対応の principal の名前は、大文字と小文字を変換せずに完全一致で比較する。
+
 信頼ファイルに `directory_connector_id` を設定すると、その realm の AD から取り込んだ User を、検証済みチケットの PAC の利用者 SID と取り込み元の `objectSid` で対応付ける。
 明示的な対応があればそちらを優先する。
+
 メールアドレスやユーザー名からの自動リンクと、新しい User の作成は行わない。
 
 利用開始には、AD 管理者がサービスアカウントと HTTP の SPN を登録し、そのサービス鍵を持つ keytab を API にデプロイする必要がある。
@@ -65,13 +68,18 @@ realm と明示的な対応の principal の名前は、大文字と小文字を
 ## セキュリティ上の考慮
 
 TLS の終端証明書を設定し、`tls-server-end-point` の channel binding を必須とする。
+
 チケットの暗号方式は AES に限る。
 RC4-HMAC は RFC 8429 が非推奨とし、AD の KDC もデフォルトで AES に限るため、再び許す設定は設けない。
+
 出口の公開 IP は自動試行の条件だけに使い、本人確認やドメイン参加の証拠として扱わない。
 ブラウザーが許可するサービス名を GPO などで設定する必要があり、非対応の端末にチャレンジを送ると OS の資格情報ダイアログが出る場合がある。
+
 keytab のサービス鍵を持つ者はチケットを偽造できるため、読み取り権限を API プロセスだけに限り、ログと管理 API に内容を出さない。
+
 明示的な対応付けは AD アカウントの削除と名前の再利用の前に失効させる。
 SID による対応付けでは、AD の変更を同期するまで既存の User の状態が残る。
+
 サービス鍵を使う PAC の署名検証を信頼し、KDC の鍵を API にデプロイしない。
 
 ## 実現方式

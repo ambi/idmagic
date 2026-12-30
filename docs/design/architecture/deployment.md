@@ -52,8 +52,6 @@
 
 汎用 Kubernetes の dev は縮小した API を試す構成で、prod は API の HPA、frontend と worker の冗長性、レーンごとの worker と中断予算を保つ構成である。
 最小 Autopilot は費用比較の条件であり、専用 overlay は作成していない。
-既存 overlay のレプリカ、要求量、HPA、PDB、レーン設定はそれぞれの用途に合わせて維持する。
-dev と prod はそれぞれ 22 リソースの描画とスキーマ検査を通過した。
 
 ### 単一ホストの配置
 
@@ -75,12 +73,9 @@ API と PostgreSQL にホストへの公開ポートはない。
 VM の永続ディスクに DB、Caddy の証明書、外部から配置したマスター鍵を置く。
 初期化は `idmagic-seed` の bootstrap を明示的に実行し、デモ用の初期データは常設しない。
 
-キャパシティ算出の設計入力である[想定ワークロード](../performance/capacity.md#想定ワークロード)とは別の概念である。
-前者は想定する負荷、デプロイプロファイルは構成要素の置き場所を指す。
-
 ### 構成要素の配置先
 
-構成ファイルがまだ無い配置は、末尾に（仮）と書く。
+構成ファイルがまだない配置は、末尾に（仮）と書く。
 
 | 構成要素 | ローカル Docker Compose | 汎用 Kubernetes | Google Cloud |
 | --- | --- | --- | --- |
@@ -93,12 +88,9 @@ VM の永続ディスクに DB、Caddy の証明書、外部から配置した�
 | `psqldef` | `schema` サービス | リリースパイプラインが起動する Job（仮） | 汎用 Kubernetes と同じ（仮） |
 | PostgreSQL | `postgres` サービス | [CloudNativePG のクラスター](../infrastructure/platform.md#汎用-kubernetes)（仮） | Cloud SQL for PostgreSQL |
 
-seed の実行単位はバックエンドのイメージに含める。
-
 ### プロファイルごとの構成
 
-各図の破線の要素は（仮）であり、構成ファイルがまだ無い。
-プロファイルの図は、通信、基盤からの制御、未作成の構成要素を一図で区別するため、flowchart を使う。
+各図の破線の要素は（仮）である。
 
 #### ローカル Docker Compose
 
@@ -169,7 +161,7 @@ flowchart TB
 #### Google Cloud
 
 汎用 Kubernetes の構成を GKE Autopilot で動かし、エッジ、データベース、シークレット、鍵をマネージドサービスに任せる。
-構成ファイルがまだ無いため、この構成は全体が（仮）である。
+構成ファイルがまだないため、この構成は全体が（仮）である。
 
 ```mermaid
 flowchart TB

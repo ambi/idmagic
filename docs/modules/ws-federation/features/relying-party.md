@@ -15,8 +15,10 @@
 `EntraFederationProfile` は、WS-Fed の RP のための定型設定である。
 Entra はどのドメインの要求でも、自身の識別子 `urn:federation:MicrosoftOnline` を `wtrealm` と `AppliesTo` に使う。
 そのため IdMagic は、要求の `wtrealm` ではなく受けたエンドポイントで連携を区別する。
+
 Microsoft Entra ID の Application がそれぞれ、`wtrealm` と audience を `urn:federation:MicrosoftOnline` とする `WsFedRelyingParty` を一つ持ち、その中に Entra のテナント ID と、構成したドメインごとの IssuerUri を持つ。
 受動、能動、MEX、サインアウトの各エンドポイントは、アプリの ID を経路に含む。
+
 一つの Entra のテナントは IdMagic のテナントの中で一つのアプリだけに対応し、ドメインと IssuerUri はアプリをまたいで重ならない。
 
 | 要素 | 内容 |
@@ -35,8 +37,10 @@ Assertion の発行者は、利用者の UPN のドメインに最も長く一�
 
 必須のクレームは定型設定で固定し、フェイルクローズで扱う。
 `entra_immutable_id` は、sourceAnchor の属性を公開できるときだけ公開できる。
+
 sourceAnchor の値の重なりは、属性が `unique` なので IdManagement が書き込みの時点で拒否する。
 空の値と `@` を含む値は ImmutableID として使えない。
+
 設定の時点では、フェデレーションするドメインの利用者の欠けた値と使えない値を拒否し、発行の時点では、属性の定義が守られていないか対象の利用者の値が使えなければクレームの発行を拒否する。
 
 - **判断**：値を変換しないのは、Entra Connect が sourceAnchor を immutableId と同じものとし、文字列でない属性（objectGUID）は同期の側で base64 に符号化し、文字列の属性はそのまま使うからである。値をそのまま使えば、保存した値の一意性が ImmutableID の一意性になり、同じ ImmutableID の別の表記が重なりを逃れることがない。
@@ -211,14 +215,17 @@ Entra 側では原因を特定しにくいので、サインインの失敗が�
 
 IdMagic は、Microsoft Entra hybrid join の即時の登録に要る `windowstransport` を提供しない（[判断](../decisions.md#ws-trust-の能動的な対応を-usernamemixed-の-issue-だけに絞る)）。
 フェデレーションしたドメインの端末は、Entra Connect による同期の後の登録（sync join）で Hybrid Join を終える。
+
 sync join には、Windows 10 1803 以降の端末であることと、Entra Connect が対象の OU のコンピューターとデフォルトの端末の属性を同期することが要る（[Microsoft Entra hybrid join の手動構成](https://learn.microsoft.com/en-us/entra/identity/devices/hybrid-join-manual)）。
 端末の最初の登録の試みは失敗し、Entra Connect がコンピューターの `userCertificate` を同期した後の試みで登録が終わる（[Okta の Hybrid Join の説明](https://help.okta.com/en-us/content/topics/provisioning/azure/haad-join/about-haad.htm)が同じ流れを示す）ので、構成の直後に登録が終わらなくても障害ではない。
+
 登録が終わらない場合は、Entra Connect の同期の範囲と、端末の `dsregcmd /status` の結果を確かめる。
 
 ### Graph PowerShell の手順
 
 IdMagic は Entra へ書き込まず、Graph の資格情報を持たない。
 Entra を変える操作と読む操作は、管理者が自分の権限で Microsoft Graph PowerShell（`Microsoft.Graph.Identity.DirectoryManagement`）から行い、IdMagic はその手順の文字列を返すか表示する。
+
 Graph のクライアントを IdMagic に置く自動の方式は、[Microsoft Graph による自動化の issue（#78）](https://github.com/ambi/idmagic/issues/78)で検討する。
 手順の値は、ドメイン、IssuerUri、エンドポイント、証明書など IdMagic が保存した値と期待値だけから作り、PowerShell の単一引用符のリテラルに埋める（曲がった引用符も二重にする）。
 
@@ -234,6 +241,7 @@ Graph のクライアントを IdMagic に置く自動の方式は、[Microsoft 
 
 Managed への切り替えの権限と cmdlet は、Microsoft の [federation から cloud authentication への移行](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/migrate-from-federation-to-cloud-authentication)の「Convert domains from federated to managed」に合わせる。
 同じ資料は、変換に最大 60 分かかることと、PHS か PTA の準備を先に済ませることを求める。
+
 以前の IdP の構成の復元は、`backup` のファイルの値で `Update-MgDomainFederationConfiguration` を実行する手順を運用手順書で説明し、IdMagic はスクリプトを生成しない。
 戻す値は管理者が保存した構成と Entra の状態に依存し、IdMagic は実行の結果を読み戻しでしか確かめられないからである。
 
@@ -264,5 +272,6 @@ Managed への変換は反映に最大 60 分かかり、その間の探索は I
 共有 XML 鍵の準備を管理 API で行うと、メタデータは現在と次の証明書を公開し、Entra の構成結果と Graph PowerShell のコマンドは `SigningCertificate` と `NextSigningCertificate` を返す。
 管理者はこの共有鍵を使うすべてのフェデレーション済みドメインへ次の証明書を登録する。
 Graph の登録値を読み直して一致を確認してから、SigningKeys の確認付きの切り替えを行う。
+
 登録が終わるまで現在の署名鍵は変わらず、切り替えの時刻から旧証明書を 7 日の間メタデータに残す。
 Entra の自動更新の時期に依存せず、管理者が登録を確認する。

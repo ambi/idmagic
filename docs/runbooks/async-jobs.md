@@ -1,62 +1,43 @@
 # 非同期ジョブの運用手順書
 
-## 概要
+## 着手条件
 
-IdMagic の長時間処理（利用者の一括取り込み、動的グループの再計算、データ暗号鍵の再暗号化など）は、PostgreSQL 上の永続キューに積まれ、`idmagic-worker` プロセスが取り出して実行します。API プロセスはジョブを投入するだけで実行せず、`worker` はジョブを実行するだけで HTTP を提供しません。
+`JobsLatencySensitiveClaimLatencyHigh`、`JobsFailureRatioBudgetBurn`、`JobsLatencySensitiveQueueDepthHigh` が発火したとき、またはジョブの滞留、失敗、取り消しの依頼に対応するときに使う。
 
-キューへ仕事を積む HTTP のエンドポイントはありません。管理 API が提供するのは参照と取り消しだけです。再試行、再実行、強制完了は提供しません。いずれも副作用をもう一度起こす操作であり、ハンドラーが保証する冪等性の外側から引き金を引くことになるためです。
+長時間の処理は PostgreSQL 上の永続キューに積まれ、`idmagic-worker` が取り出して実行する。
+API プロセスはジョブを投入するだけで実行しない。
+管理 API が提供するのは参照と取り消しだけであり、再試行、再実行、強制完了はない。
+ハンドラーが保証する冪等性の外から、副作用をもう一度起こさないためである。
 
 ## 実行レーン
 
-ジョブの種別（`JobKind`）は、登録の時点でちょうど 1 つの実行レーンに固定されます。投入する側はレーンを選べません。
+ジョブの種別（`JobKind`）ごとに、実行レーンが一つに決まっている。
 
 | レーン | 用途 |
-|---|---|
+| --- | --- |
 | `latency_sensitive` | 遅延がそのまま利用者の待ち時間になる配信処理 |
-| `default` | 上のどちらでもない処理 |
+| `default` | ほかの二つに当たらない処理 |
 | `bulk` | 長時間かつ大量の処理。一括取り込みや再暗号化 |
 
-本番では `infra/k8s/base/worker.yaml` が定義する `idmagic-worker-{latency-sensitive,default,bulk}` の 3 つの Deployment を並べ、それぞれ `JOB_WORKER_LANES` で 1 レーンに固定します。
-レーンが保証する隔離と順序の扱いは[Jobs の内部設計](../modules/jobs/features/queue.md#実現方式)で定めます。
+汎用 Kubernetes の構成は、レーンごとの Deployment `idmagic-worker-{latency-sensitive,default,bulk}` を並べ、それぞれ `JOB_WORKER_LANES` で一つのレーンに固定する。
+レーンが保証する隔離と順序の扱いは [Jobs の内部設計](../modules/jobs/features/queue.md#実現方式)が、環境変数の意味とデフォルト値は[設定リファレンス](../operations/configuration.md)が定める。
 
-## worker の起動と設定
+## 最初に確認すること
 
-`worker` は次の環境変数で調整します。デフォルト値と完全な一覧は [設定リファレンス](../operations/configuration.md) に記載されています。
+`worker` は、API プロセスとは別の管理専用のリスナーで `/metrics` を公開する。
 
-| 変数 | 意味 |
-|---|---|
-| `JOB_WORKER_LANES` | このプロセスが取得するレーン。本番は 1 つだけ指定します |
-| `JOB_WORKER_CONCURRENCY` | レーンごとの並行実行数。レーン別の上書きもできます |
-| `JOB_POLL_INTERVAL` | 取得を試みる間隔 |
-| `JOB_LEASE_DURATION` | 取得したジョブに対して保持するリースの長さ |
-| `JOB_BACKOFF_BASE` / `JOB_BACKOFF_CAP` | 失敗後の再試行までの待ち時間と、その上限 |
-| `DRAIN_GRACE_PERIOD_SECONDS` | SIGTERM を受けてから実行中のジョブを待つ秒数 |
+| 指標 | 読み方 |
+| --- | --- |
+| `jobs_queue_depth{lane,status}` | レーンごとの滞留（`queued`）と実行中（`running`）の件数 |
+| `jobs_claim_latency_seconds{lane}` | `run_at` を過ぎてから取得されるまでの待ち時間 |
+| `jobs_duration_seconds{lane,outcome}` | ハンドラーが一回の試行に要した時間 |
+| `jobs_outcome_total{lane,outcome}` | 確定した成否の件数。`outcome="failed"` は配信不能の件数 |
+| `jobs_retry_total{lane}` | 再試行へ戻した回数 |
 
-Kubernetes への適用は `mise run deploy-k8s` で行います。
+待ち時間が長く実行時間が短ければ、実行枠が足りない。
+逆なら、処理そのものかその依存先が遅い。
 
-## スケール
-
-レーンごとに独立した Deployment なので、滞留しているレーンだけを増やします。
-
-```
-kubectl scale deployment/idmagic-worker-bulk --replicas=6
-```
-
-同時実行数を増やす方法もありますが、まずレプリカ数で調整してください。並行数を上げるとプロセスあたりのデータベース接続も増え、滞留の原因がデータベース側にある場合は事態を悪化させます。
-
-滞留しているレーンは `jobs_queue_depth{status="queued"}` で判断します。実行中の件数は同じ指標の `status="running"` です。
-
-## 停止と退避
-
-SIGTERM または SIGINT を受けると、`worker` は新しいジョブの取得をやめ、実行中のハンドラーが終わるのを `DRAIN_GRACE_PERIOD_SECONDS` まで待ちます。猶予を過ぎると、実行中のジョブを残したまま終了します。
-
-このとき残ったジョブは失われません。リースが自然に期限切れになると、別の `worker` が同じジョブを取り直します。**明示的な再投入はしないでください。** 停止処理の打ち切りとハンドラーの完了は競合しうるので、再投入は二重実行の余地を作ります。
-
-Kubernetes の `terminationGracePeriodSeconds` は `DRAIN_GRACE_PERIOD_SECONDS` より長くしてください。逆だと、退避の途中で SIGKILL が届きます。
-
-## ジョブを確認する
-
-管理コンソールの「ジョブ」画面、または管理 API で確認します。
+個々のジョブは、管理コンソールの「ジョブ」画面か管理 API で確認する。
 
 ```
 GET  /api/admin/v1/jobs?status=failed&lane=bulk
@@ -64,46 +45,51 @@ GET  /api/admin/v1/jobs/{job_id}
 POST /api/admin/v1/jobs/{job_id}/cancel
 ```
 
-参照には `jobs:read`、取り消しには `jobs:cancel` のスコープが必要です。ブラウザーのセッションで呼ぶ場合は `admin` ロールを要します。
+参照には `jobs:read`、取り消しには `jobs:cancel` のスコープが要る。ブラウザーのセッションで呼ぶ場合は `admin` ロールが要る。
+参照できるのは自テナントのジョブだけである。`system_admin` ロールを持つ利用者が制御面（default）テナントの経路から `all_tenants=true` を指定した場合だけ、全テナントを横断できる。
 
-参照できるのは自テナントのジョブだけです。全テナント横断は、`system_admin` ロールを持つ利用者が制御面（default）テナントの経路から `all_tenants=true` を明示した場合に限られます。
+応答は `params`、`result`、`dedup_key` を含まない。ハンドラーへの入力は、投入した機能の画面か、その機能が残す監査イベントで確かめる。
 
-**レスポンスには `params`、`result`、`dedup_key` は含まれません。** どれも投入したモジュールが意味を決める不透明な値で、Jobs は中身を検証しません。検証していない値を管理画面へ流すと、個人情報が混ざっていないことを主張できないまま公開することになります。ハンドラーへの入力そのものを見る必要がある場合は、投入した機能の側の画面か、その機能が残す監査イベントを見てください。
+## 滞留しているレーンを増やす
+
+滞留しているレーンの Deployment だけを増やす。
+
+```
+kubectl scale deployment/idmagic-worker-bulk --replicas=6
+```
+
+レーンの並行数（`JOB_WORKER_CONCURRENCY`）より先に、レプリカ数で調整する。
+どちらもデータベース接続を増やすので、滞留の原因がデータベースにあるときは増やさず、[サイジング計算式](../design/performance/capacity.md#サイジング計算式)の接続予算を先に確かめる。
 
 ## 失敗したジョブを調べる
 
-1. **配信不能を洗い出す。** 一覧を `status=failed` で絞ります。ここに並ぶのは、試行上限に達して確定したものだけです。再試行の途中で一時的に失敗しているジョブは `queued` のまま、`run_at` が未来に置かれています。
-2. **失敗理由を読む。** 詳細画面の `error` に、ハンドラーが最後に報告した内容が入ります。`attempts` と `max_attempts` から、何回試して確定したかが分かります。
-3. **範囲を判断する。** 同じ `kind` の失敗が一斉に増えているなら、そのハンドラーが依存する外部（SCIM の宛先、SMTP、鍵の提供元）を先に疑います。単発なら、その 1 件の入力を疑います。
-4. **監査ログを引く。** ジョブの id で監査イベントを検索すると、`JobStarted` / `JobFailed` / `JobRetried` の連なりが読めます。`JobFailed` は試行ごとの理由を保持します。
-5. **再実行が必要なら、投入元からやり直す。** 管理 API に再試行はありません。取り込みなら取り込みをもう一度実行する、というように、その仕事を要求した業務操作の側から投入し直してください。冪等性は `dedup_key` とハンドラー自身が担保します。
+1. 一覧を `status=failed` で絞る。並ぶのは、試行の上限に達して確定したものだけである。再試行を待つジョブは `queued` のまま、`run_at` が未来になっている。
+2. 詳細の `error` で、ハンドラーが最後に報告した理由を読む。`attempts` と `max_attempts` で、何回試して確定したかが分かる。
+3. 同じ `kind` の失敗が一斉に増えているなら、そのハンドラーが依存する外部（SCIM の宛先、SMTP、鍵の提供元）を先に調べる。単発なら、その一件の入力を調べる。
+4. ジョブの ID で監査イベントを検索し、`JobStarted`、`JobFailed`、`JobRetried` の並びを読む。`JobFailed` は試行ごとの理由を持つ。配信不能の確定は、`worker` のログにも `jobs: job dead-lettered` として `job_id`、`tenant_id`、`kind`、`lane`、`attempts` とともに残る。
+5. 再実行が必要なら、取り込みをもう一度実行するなど、その仕事を要求した業務操作からやり直す。冪等性は `dedup_key` とハンドラーが担保する。
 
 ## ジョブを取り消す
 
-終端に達していない（`queued` または `running` の）ジョブだけを取り消せます。
+取り消せるのは、`queued` または `running` のジョブだけである。
+すでに終わったジョブの取り消しは `409` になる。
 
-実行中のジョブを取り消しても、**ハンドラーはその場では止まりません。** 取り消しがリースを外すので、次のハートビートか完了報告が失敗し、ハンドラー自身が処理をやめます。したがって、取り消しから実際に処理が止まるまでには最大でハートビート 1 回分の間隔があります。**すでに確定した副作用は元に戻りません。** 半分だけ書き込まれた状態が残りうることを前提に、取り消した後の整合性は投入元の機能の側で確認してください。
+実行中のジョブを取り消しても、ハンドラーはその場では止まらない。
+取り消しがリースを外し、次のハートビートか完了報告が失敗した時点で、ハンドラーが処理をやめる。
+**すでに確定した副作用は元に戻らない。** 取り消した後の整合性は、投入元の機能の側で確かめる。
 
-すでに終端に達したジョブの取り消しは、成功として黙認せず `409` で拒否します。止めるよう頼んだ運用者にとって、すでに終わっていたのか止まったのかは別の事実だからです。
+## worker を止める
 
-## 監視
+`worker` は SIGTERM または SIGINT を受けると新しいジョブの取得をやめ、実行中のハンドラーを `DRAIN_GRACE_PERIOD_SECONDS` まで待って終了する。
+Kubernetes の `terminationGracePeriodSeconds` は、これより長くする。短いと、待っている途中で SIGKILL が届く。
 
-`worker` は API プロセスとは別の `/metrics` を公開します（管理専用のリスナー）。
+終わらなかったジョブは、リースが切れた後に別の `worker` が取り直す。
+**手で再投入しない。** 止めた処理の完了と競合し、二重に実行されるおそれがある。
 
-| 指標 | 読み方 |
-|---|---|
-| `jobs_queue_depth{lane,status}` | レーンごとの滞留（`queued`）と実行中（`running`）の件数 |
-| `jobs_claim_latency_seconds{lane}` | `run_at` を過ぎてから取得されるまでの待ち時間 |
-| `jobs_duration_seconds{lane,outcome}` | ハンドラーが 1 回の試行に要した時間 |
-| `jobs_outcome_total{lane,outcome}` | 確定した成否の件数。`outcome="failed"` は配信不能の件数 |
-| `jobs_retry_total{lane}` | 再試行へ戻した回数 |
+## 確認
 
-待ち時間と実行時間は別の指標です。片方だけを見ても、遅いのが滞留なのか処理そのものなのかを分けられません。待ち時間が長く実行時間が短ければ実行枠が足りず、逆なら処理そのものかその依存先が遅い、という読み方をします。
+発火したアラートが解消し、`jobs_queue_depth{status="queued"}` が発火前の水準へ戻ることを確かめる。
+失敗を直した場合は、投入元からやり直した操作が `succeeded` になることを確かめる。
 
-ラベルに `tenant_id` や `job_id` は載りません。値の種類に上限がないためです。個々のジョブを追うときはメトリクスではなく、構造化ログと管理 API を使ってください。配信不能の確定は `jobs: job dead-lettered` として `job_id`、`tenant_id`、`kind`、`lane`、`attempts` とともにログに残ります。
-
-デフォルトのアラートは `infra/k8s/monitoring/prometheus-rule.yaml` にあります。`latency_sensitive` の取得遅延、失敗率、滞留件数を見ています。
-
-## 保持期間
-
-ジョブの記録は 30 日で削除されます。それより古い失敗を追う必要がある場合は、ジョブそのものではなく監査イベント（追記のみ、デフォルトで 365 日保持。[監査の記録の保持](../modules/audit/features/event-retention.md)）を参照してください。
+ジョブの記録を期限で消す処理はない。
+監査イベントは[監査の記録の保持](../modules/audit/features/event-retention.md)に従って消える。

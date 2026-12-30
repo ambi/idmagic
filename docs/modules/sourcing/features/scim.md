@@ -37,6 +37,7 @@ User のレスポンスは、正規のメールアドレスがある場合だけ
 
 スキーマの Discovery では、実装した範囲だけを広告する。
 Group のメンバーシップは、直接所属する User だけを表し、Group の間の入れ子は保存しない。
+
 Enterprise 拡張は `employeeNumber`、`department`、`manager` の三つの属性だけに対応し、`costCenter`、`division`、`organization` は対象外とする。
 PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise 拡張の URN で修飾した完全なパスの両方を受け付ける。
 
@@ -214,6 +215,7 @@ User の変更では、すべてのメールアドレスの要素を検証した
 
 `active` を `false` にする変更と、`DELETE /Users/{id}` による削除の予約は、User を直接保存せず、`UserLifecycle` のポートを通して IdManagement の User の操作で行う。
 管理 API で止めたときと同じイベント、記憶済みの端末の失効、下流への通知、所有する Agent の無効化が伴う。
+
 User と Group の作成と属性変更、Group の所属変更と削除は、`IdentityWrites` を通して IdManagement の `SourceCommands` へ渡す。
 属性の解析と SCIM の ID の解決は Sourcing が行い、一意性、使用量、イベントと下流通知は既存の管理操作と共有する。
 組み立て地点の `sourcingdeps` が両者を結ぶ。

@@ -17,11 +17,14 @@
 | MCP Gateway | `mcpgateway/cmd/idmagic-mcp-gateway` | 既存の MCP サーバーの手前で要求を解釈し、トークンと規則が許す要求だけを転送する | 設定ファイルの構成は永続の状態を持たない。管理の構成と上流 OAuth の構成は、ゲートウェイ専用の PostgreSQL に設定と暗号化した資格情報を置く。IdMagic のデータベースに接続しない |
 
 API は複数のモジュールを一つのプロセスに組み立てる。
+Worker と Batch は、長時間処理や再試行を HTTP リクエストから分離する。
+
 Directory Connector は IdMagic の運用者ではなく利用者が配置し、仕様は [Directory Connector の実行環境](../../modules/directory-connector/features/runtime.md)が定める。
+
 MCP Gateway の仕様は [MCP Gateway の実行環境](../../modules/mcp-gateway/features/runtime.md)と [MCP Gateway の管理](../../modules/mcp-gateway/features/management.md)が定める。
 利用者が配置するセルフホスト型と、IdMagic の運用者が複数テナントの構成で配置するマネージド型は、同じ実行単位である。
+
 どちらも API とは別のプロセスで動き、公開ホスト、DB、鍵を共用しないので、止めても API のログイン、トークンの発行、管理画面は動く。
-Worker と Batch は、長時間処理や再試行を HTTP リクエストから分離する。
 
 ## 実行単位が実装する機能
 
@@ -103,10 +106,14 @@ Seed は、環境ごとの初期データを宣言したマニフェストを読
 次の Container 図は、デプロイ先に依存しないサーバー側と利用者側の実行単位と通信を示す。
 Container は Docker のコンテナではなく、個別に起動する実行単位を指す。
 エッジでの TLS 終端、スケジューラー、スキーマ適用、初期投入の起動順は、[デプロイメントアーキテクチャの共通トポロジー](deployment.md#共通トポロジー)が扱う。
+
 Directory Connector は利用者が、MCP Gateway は利用者か IdMagic の運用者が配置し、どちらも IdMagic の公開 HTTP エンドポイントだけを呼び出す。
+
 MCP クライアントとの TLS 接続は MCP Gateway の前段で終端し、MCP サーバーには MCP Gateway からだけ到達できるようにする。
 利用者の Envoy を執行の位置にする構成では、MCP Gateway は `ext_authz` の判定だけを返し、MCP サーバーへは Envoy からだけ到達できるようにする。
+
 MCP Gateway に下流の設定があれば、許可した呼び出しごとに IdMagic のトークンエンドポイントで下流宛のトークンを得て、自身の鍵で束縛して MCP サーバーへ渡す。
+
 各 CLI の通信の詳細は、それぞれの実行環境の文書が定める。
 
 ```mermaid
@@ -189,9 +196,11 @@ C4Container
 外部クライアントと上流の IdP は公開 HTTP エンドポイントへ到達し、API と Worker は PostgreSQL を共有する。
 
 Directory Connector は、TLS で保護した LDAP 接続で利用者側のディレクトリを読み、公開入口を通じて Connector API へ登録、接続報告、User の差分を送る。
+
 MCP クライアントは公開入口からトークンを取得し、MCP Gateway の前段の TLS 終端を経由して MCP Gateway へ要求を送る。
 MCP Gateway は、公開入口から取得した公開鍵でトークンを手元で検証し、許可した要求だけを MCP サーバーへ転送する。
 人の承認と下流へのトークン交換を使う呼び出しだけが、公開入口へ要求を送る。
+
 Directory Connector と MCP Gateway は、IdMagic の PostgreSQL へ直接接続しない。
 
 モジュール間の同期処理は、公開されたポートを共通の起動処理の組み立て地点で接続する。監査とセキュリティ通知に渡すドメインイベントは同じ組み立て地点の単一の配信点を通り、発行側と消費側を直接依存させない。公開するイベント語彙と互換性は [バックエンド設計](../application/backend.md#モジュール間イベント) で定める。

@@ -20,8 +20,10 @@
 ### ProvisioningTaskLifecycle
 
 `ProvisioningTask.status` の状態遷移を表す。`pending` で作成し、ディスパッチャーが Jobs の `Job` を関連付けると `in_flight` に遷移する。Jobs 側で再試行している間は `in_flight` のまま保持し、`succeeded` または `dead_letter` で終了する。
+
 実行開始時に隔離または無効を観測した場合は、前の `job_id` を保った `pending` に戻し、有効かつ非隔離へ戻った後の再投入を待つ。
 管理者が `dead_letter` のタスクを再試行すると、同じタスクを `job_id` のない `pending` に戻す。
+
 遷移の表の管理者による再試行、隔離による保留、無効化による保留は遷移の契機の名前であり、ドメインイベントとしては発行しない。
 
 <!-- spec:state-machine idmagic/provisioning/testdata/ProvisioningTaskLifecycle.statemachine.json -->
@@ -118,7 +120,9 @@
 保留は関連付けたジョブの一致を条件にタスクを pending に戻し、前の job_id を記録する。
 次の関連付けも、走査時に読んだ前の job_id と保存済みの値の一致を条件とし、遅れて関連付ける worker による古いジョブへの巻き戻しを防ぐ。
 走査の索引は前の job_id の有無で絞らず、保留も pending の走査対象に含める。
+
 次の投入ではタスクの冪等キーに前の job_id を添えた重複排除キーを使う。
 解除と前のジョブの完了が競合しても、実行中の古いジョブへ再び関連付けないためである。
+
 前のジョブは保留の保存後に完了し、プロビジョニングの成功や失敗として扱わない。
 保留後に worker が停止して古いジョブを再実行しても、タスクの状態と job_id の照合で何もせず完了できる。

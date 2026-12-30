@@ -104,9 +104,11 @@
 ## セキュリティ上の考慮
 
 本人はアカウントのポータルから個別に、あるいは一括で失効でき、その操作自体がステップアップ認証の対象である。
+
 保持するのは、デバイスの識別子と時刻、User-Agent から導いたブラウザーと OS の系統だけのラベル（例：`Chrome / macOS`）である。
 生の User-Agent も IP も cookie の平文も保存しない。
 一覧で自分の端末を見分けるのに要る粒度はそこまでで、それ以上は失効の判断に寄与せず、漏れたときの被害だけが増えるからである。
+
 監査のイベント（`TrustedDeviceRegistered`、`TrustedDeviceRevoked`）も同じ粒度に留める。
 
 ## 実現方式
@@ -116,6 +118,7 @@
 cookie には `selector.verifier` を入れ、サーバーは `selector` と `SHA-256(verifier)` だけを保存する。
 `selector` は一意なのでレコードを 1 件だけ引け、`verifier` のハッシュは定数時間で比べる。
 全レコードを走査して総当たりの時間差を晒すことも、cookie の平文を保存することもない。
+
 cookie は realm ごとの名前とパスを使う既存の部品で発行するので、あるテナントで記憶した端末が、別のテナントのログインへ持ち込まれることはない。
 属性は `HttpOnly`、`SameSite=Lax`、発行者が HTTPS なら `Secure` とする。
 
@@ -135,6 +138,7 @@ User の停止を担う IdManagement も、Authentication の失効操作を呼�
 `trusted_devices` も `authentication_sessions` と同じ理由で、通常の[`tenant_id` の保持区分](../../../design/data/database.md#tenant_id-の保持区分)の例外として `tenant_id` を保持する。
 このレコードを引く鍵は不透明な cookie の `selector` であり、ログインのたびにテナントの境界を確かめる条件が、`users` への結合ではなくレコードそのものに要るからである。
 親が全体で一意なので、外部キーは `users(id)` への単一のカラムとする。
+
 `verifier_hash` は SHA-256 の 16 進である。
 索引は `(tenant_id, user_id, last_used_at DESC)` の部分索引 1 本で、本人の一覧と一括の失効の両方を賄う。
 

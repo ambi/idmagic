@@ -31,7 +31,9 @@
 
 ### JobLifecycle
 
-`worker` が取得すると `queued` から `running` へ遷移する。実行に失敗した場合、`attempts` が `max_attempts` 未満ならバックオフを伴って `queued` に戻り、上限に達していれば配信不能を表す `failed` へ遷移する。リースを持つ `worker` が止まり、リースの期限を過ぎた `running` のジョブは、別の `worker` が取得し直す。`succeeded`、`failed`、`canceled` は不可逆の終端状態である。
+`worker` が取得すると `queued` から `running` へ遷移する。実行に失敗した場合、`attempts` が `max_attempts` 未満ならバックオフを伴って `queued` に戻り、上限に達していれば配信不能を表す `failed` へ遷移する。
+
+リースを持つ `worker` が止まり、リースの期限を過ぎた `running` のジョブは、別の `worker` が取得し直す。`succeeded`、`failed`、`canceled` は不可逆の終端状態である。
 
 <!-- spec:state-machine idmagic/jobs/testdata/JobLifecycle.statemachine.json -->
 
@@ -145,10 +147,12 @@
 
 各レーンは、独自の並行数の上限を持つ独立した実行ループを備え、空いている実行枠の数だけジョブを一括で取得して、ハンドラーを並行に実行する（デフォルトは 4 枠）。
 1 つのプロセスで複数のレーンの実行ループを同時に起動することもでき、これは `JOB_WORKER_LANES` が未設定の場合の互換の動作である。
+
 本番のデフォルトは、一つのレーンの実行ループだけを持つ専用の Deployment を並べる構成であり、`infra/k8s/base/worker.yaml` が `idmagic-worker-{latency-sensitive,default,bulk}` の三つを定義する。
 
 実行ループは、空き枠があれば自分のレーンを定期的にポーリングし、実行の時刻に達した `queued` のジョブと、リースの切れた `running` のジョブを取得する。
 PostgreSQL では `FOR UPDATE SKIP LOCKED` を同じ文の `running` への更新と組み合わせるので、二つの `worker` が同じジョブに有効なリースを同時に持つことはない。
+
 実行中のハンドラーは、リースの期間の 3 分の 1 ごとにハートビートを送る。
 ポーリングを採る理由は、[永続キューの設計判断](../decisions.md#永続キューを-postgresql-に置き-for-update-skip-locked-でリースする)に記す。
 
@@ -157,6 +161,7 @@ PostgreSQL では `FOR UPDATE SKIP LOCKED` を同じ文の `running` への更�
 ### 信頼性
 
 失敗したジョブは、指数的に後ろ倒しした `run_at` とともに `queued` へ戻り、`max_attempts` に達すると `failed` として確定する。
+
 取得の間隔、プロセスの中の並行度、リース、再試行の間隔はプロセス全体の設定である（`JOB_POLL_INTERVAL`、`JOB_WORKER_CONCURRENCY`、`JOB_LEASE_DURATION`、`JOB_BACKOFF_BASE`、`JOB_BACKOFF_CAP`）。
 `JobKind` ごとの品質の制御も、利用側ごとの順序や流量の制限も提供しない。
 
