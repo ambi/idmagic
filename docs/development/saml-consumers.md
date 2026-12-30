@@ -24,15 +24,12 @@ mise run test-saml-consumers
 
 SAML の Response、Assertion、Single Logout の出力を変えたときと、リリースの前に手で実行する。
 CI のゲートには入れていない。
-既知の違反を一つ抱えている間は、ゲートにしても通過の意味が薄いためである。
-既知の違反がなくなったら、CI での実行を検討し直す。
 
 ## 判定の選び方
 
 SP には node-saml を使う。
 署名の検証は xml-crypto で、Go の `goxmldsig` と正規化と署名の実装を共有しない。
 passport-saml の中身として Node の SP で広く使われ、Bun で Docker なしに動く。
-SimpleSAMLphp（PHP）も試したが、PHP の SP は今後の利用が広がらないと見て採らなかった。
 
 各項目の期待は node-saml の判定ではなく一次資料の文面から書き、項目ごとに節を示す。
 拒否を期待する項目は拒否の理由も照合する。

@@ -7,17 +7,17 @@
 | 表記 | 指すもの |
 | --- | --- |
 | `issue-42` | 手元に保存した issue または起票用の下書き。置き場所の `open/`、`closed/`、`drafts/` で `issue-42-*.md` を探す |
-| リモート issue の識別子 | 設定した管理先の issue。例として GitHub の `#42` や、プロジェクトキーを含む `OPS-42` がある |
-| issue の URL | URL が指す issue。設定と異なる管理先を参照するときも使う |
+| リモート issue の識別子 | リモートの管理先の issue。例として GitHub の `#42` や、プロジェクトキーを含む `OPS-42` がある |
+| issue の URL | URL が指す issue。ほかの管理先を参照するときも使う |
 
-数字だけを渡された場合は、依頼の中に記録先の指定があれば補う。曖昧ならローカル番号かリモートの管理先の番号かを確かめる。起票して削除した下書きは、以後リモート issue の識別子か URL で参照する。ファイルに `issue-url` があれば、その URL を現在の更新先とする。リモートの管理先の設定が変わっても、既存のリンクは対応する新しい URL を確認してから書き換える。
+数字だけを渡された場合は、依頼の中に記録先の指定があれば補う。曖昧ならローカル番号かリモートの管理先の番号かを確かめる。起票して削除した下書きは、以後リモート issue の識別子か URL で参照する。ファイルに `issue-url` があれば、その URL を現在の更新先とする。リモートの管理先が変わっても、既存のリンクは対応する新しい URL を確認してから書き換える。
 同じ番号のファイルが複数見つかったら、更新を止めて候補を示す。
 
-置き場所は開発プロセスの設定に従う。Git を使う場合は主作業ツリーのプロジェクトルートを起点とし、追加の worktree からも同じディレクトリを使う。主作業ツリーは `git worktree list --porcelain` の先頭で確認できる。Git を使わない場合は作業を始めたプロジェクトルートを使う。
+置き場所はプロジェクトルートの `issues/` とし、`.gitignore` に加えて Git では追跡しない。Git を使う場合は主作業ツリーのプロジェクトルートを起点とし、追加の worktree からも同じディレクトリを使う。主作業ツリーは `git worktree list --porcelain` の先頭で確認できる。Git を使わない場合は作業を始めたプロジェクトルートを使う。
 
 ## 登録と重複探し
 
-タイトルの一覧を見たいときは `rg --hidden --no-ignore --with-filename -g 'issue-*.md' '^title:' <置き場所>` を使う。主題の語に替えれば本文も検索できる。重複を探すときは判断記録も読み、同じ成果や対象の重なりは `new-issue` の手順 1 と 3 で扱う。吸収によって不要になる未起票の記録は、引き継ぎ先の番号か URL を書いて[取りやめる](#状態を変える)。
+タイトルの一覧を見たいときは `rg --hidden --no-ignore --with-filename -g 'issue-*.md' '^title:' <置き場所>` を使う。主題の語に替えれば本文も検索できる。同じ成果や対象の重なりは `new-issue` の手順 1 と 3 で扱う。吸収によって不要になる未起票の記録は、引き継ぎ先の番号か URL を書いて[取りやめる](#状態を変える)。
 
 新しいファイル名は `issue-<番号>-<英語の短い概要>.md` とする。概要は `add-ci-checks` のように小文字とハイフンで書き、正式なタイトルは `title` に書く。手元で進める issue は `open/`、リモート起票用に保存する下書きは `drafts/` に作る。
 
@@ -43,9 +43,9 @@
 [`scripts/local-issues.sh`](../scripts/local-issues.sh) で手元の記録を調べる。別の置き場所を調べる場合は、サブコマンドの前に `-d <置き場所>` を渡す。
 
 ```sh
-mise run local-issues -- ready     # 着手できる issue
-mise run local-issues -- show 42   # 親子と依存
-mise run local-issues -- check     # 形式の検査
+sh <new-issue のディレクトリ>/scripts/local-issues.sh ready     # 着手できる issue
+sh <new-issue のディレクトリ>/scripts/local-issues.sh show 42   # 親子と依存
+sh <new-issue のディレクトリ>/scripts/local-issues.sh check     # 形式の検査
 ```
 
 記録を登録した後と、`status`、`parent`、`blocked-by` を変えた後は `check` を実行し、今回の操作で生じた問題を直す。
@@ -61,23 +61,19 @@ mise run local-issues -- check     # 形式の検査
 
 起票用の下書きは `drafts/` に置き、[起票と引き継ぎ](#起票と引き継ぎ)で削除する。起票せずに取りやめた下書きは同じ場所に残し、理由や引き継ぎ先を本文に書く。起票前に手元で進める方針へ切り替える場合は、[ロックを取って](#採番と移動のロック)現在の記録を番号で探し直し、`publish-to` を外して `open/` に属する状態にし、同じ番号とファイル名で移す。既存のローカル issue から作った下書きなら、そのローカル issue に戻る。
 
-## Git での扱い
-
-[開発プロセスの設定](../../../../docs/development/settings.md)に従う。
-
 ## ファイルの書式
 
 ```markdown
 ---
 title: CI の検査を手元からも実行できるようにする
-labels: [kind:tooling, group:development-process, priority:p2, risk:low]
+labels: [kind:tooling, priority:p2, risk:low]
 status: ready
 parent: issue-12
 blocked-by: [issue-41, https://github.com/example/project/issues/42]
 ---
 ```
 
-本文は[issue の本文の形式](issue-body.md)を使う。親子の関係は子の `parent` に書く。子と blocking は[一覧と検査](#一覧と検査)のコマンドで求める。`parent` と `blocked-by` にはローカル番号かリモート issue URL を使い、関係がなければ省く。ラベルは[issue の分類](../../../../docs/development/settings.md#issue-の分類)から選ぶ。
+本文は[issue の本文の形式](issue-body.md)を使う。親子の関係は子の `parent` にだけ書き、親の本文には子の番号を並べない。子と blocking は[一覧と検査](#一覧と検査)のコマンドで求める。`parent` と `blocked-by` にはローカル番号かリモート issue URL を使い、関係がなければ省く。ラベルは、リモート issue と同じ語彙から選ぶ。
 
 | `status` | 意味 |
 | --- | --- |

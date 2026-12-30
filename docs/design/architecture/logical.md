@@ -16,7 +16,7 @@ IdMagic は、リポジトリのルートの `go.mod` が定める一つの Go �
 
 モジュールの分割とは別に、同じ実装のまま API の Deployment を用途別の種別へ分けるかどうかという軸がある。こちらは [System の設計判断](../../modules/system/decisions.md#api-のプレーンを分けない)が扱う。
 
-コードの依存方向、公開範囲、配置は[バックエンド設計](../application/backend.md)で、境界を選ぶ手順とモジュールを評価する規則は[設計ガイドライン](../application/design-guidelines.md)で定める。
+コードの依存方向、公開範囲、配置は[バックエンド設計](../application/backend.md)で、境界を選ぶ手順とモジュールを評価する規則は[アプリケーション設計](../application/README.md)で定める。
 論理単位をプロセスへ割り当てる方法は[ランタイムアーキテクチャ](runtime.md)で定める。
 画面は利用者の操作単位で分け、その構成は[フロントエンド設計](../application/frontend.md#機能スライスとモジュールの対応)で定める。
 

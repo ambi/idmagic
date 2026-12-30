@@ -15,7 +15,7 @@
 | 設計領域 | 文書 | 内容 |
 | --- | --- | --- |
 | アーキテクチャ設計 | [architecture/](architecture/README.md#アーキテクチャ設計) | 制約、解決戦略、システム境界、論理構成、実行構成、配置、アーキテクチャ上の判断、リスクと技術的負債 |
-| アプリケーション設計 | [application/](application/README.md#アプリケーション設計) | API ガイドライン、設計ガイドライン、バックエンド設計、フロントエンド設計、ユーザーインターフェース設計 |
+| アプリケーション設計 | [application/](application/README.md#アプリケーション設計) | API ガイドライン、バックエンド設計、フロントエンド設計、ユーザーインターフェース設計 |
 | データ設計 | [data/](data/README.md#データ設計) | データの正、整合性、保存、移行、廃棄 |
 | インフラストラクチャ設計 | [infrastructure/](infrastructure/README.md#インフラストラクチャ設計) | コンピューティング、ストレージ、ネットワーク |
 | セキュリティ設計 | [security/](security/README.md#セキュリティ設計) | 資産、信頼境界、セキュリティ制御、脅威モデル |
@@ -68,4 +68,4 @@
 | ロードシェディング順序 | 飽和時に優先度の低い経路から受け付けを落とす順序 | [キャパシティ設計](performance/capacity.md#ロードシェディング順序) |
 | アドミッションコントロール | 過負荷時にハンドラーの手前で受け付けを止める仕組み | [アドミッションコントロールの設計](../modules/system/features/admission-control.md#実現方式) |
 | オブザーバビリティ | メトリクス、ログ、トレースと、それらの相関 | [オブザーバビリティ設計](observability/) |
-| ガイドライン | 設計時に参照する判断基準 | [API ガイドライン](application/api-guidelines.md)、[設計ガイドライン](application/design-guidelines.md) |
+| ガイドライン | 設計時に参照する判断基準 | [API ガイドライン](application/api-guidelines.md)、[型、依存、作用、失敗の基準](application/README.md) |

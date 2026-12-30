@@ -40,7 +40,7 @@ export const TERMINOLOGY_RULES: readonly TerminologyRule[] = [
   { term: '実行時アーキテクチャ', adopt: '「ランタイムアーキテクチャ」' },
   { term: 'API 規則', adopt: '「API ガイドライン」' },
   { term: 'API規則', adopt: '「API ガイドライン」' },
-  { term: '設計規則', adopt: '「設計ガイドライン」' },
+  { term: '設計規則', adopt: '「モジュールの設計」' },
   { term: '観測可能性', adopt: '「オブザーバビリティ」' },
   { term: '基盤設計', adopt: '「プラットフォーム設計」' },
   {

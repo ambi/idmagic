@@ -142,7 +142,7 @@ func (s *gatewaySweep) send(method, path string, p testing_invalidinput.Probe) *
 	return serve(s.server, r)
 }
 
-// 外部入力だけが原因のサーバーの障害は不具合である。担保するルールは docs/development/coding-style.md の
+// 外部入力だけが原因のサーバーの障害は不具合である。担保するルールは docs/development/trust-boundaries.md の
 // 「外部入力の扱い」。管理 API の経路と本文は公開契約から取るので、操作を足せば自動で対象になる。
 func TestGatewayInvalidInputNeverCausesServerErrors(t *testing.T) {
 	t.Parallel()

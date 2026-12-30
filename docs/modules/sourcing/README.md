@@ -10,7 +10,7 @@ Directory Connector へのパスワード照合の配送も所有し、取り込
 AD の利用者 SID は Connector の対応に保存し、認証用には指定された Active な Connector で一意に対応する User ID の検索を公開する。
 
 サーバー内の取り込み経路は、永続的な関連付けを持つ外部の権威があるかどうかで、このモジュールの担当を判断する。
-別々に配布される実行単位の配置は、先に[境界を選ぶ判断手順](../../design/application/design-guidelines.md#境界を選ぶ判断手順)の D9 で判断する。
+別々に配布される実行単位の配置は、先に[モジュールをサービスへ分けない判断とその例外](../../design/architecture/decisions.md#adr-arch-002)で判断する。
 利用者の閉域で動く Connector の実行環境、LDAP の読み取りと属性の対応付けは、サーバー側の取り込みを担当する Sourcing から分け、[DirectoryConnector](../directory-connector/README.md) が担当する。
 
 取り込んだ User と Group は [IdManagement](../identity-management/README.md) の操作で更新する。

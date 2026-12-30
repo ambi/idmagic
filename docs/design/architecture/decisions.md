@@ -99,7 +99,7 @@ API、ワーカー、バッチは同じ実装を共有し、モジュールの�
 
 モジュール間の呼び出しは関数呼び出しで済み、一つのトランザクションで複数のモジュールの状態を確定できる。
 その代わり、境界はコンパイラーではなく `mise run check-boundaries` の検査で保つ必要がある。
-利用者の環境へ別に配布する実行単位（Directory Connector、MCP Gateway）は、この判断の例外として公開 HTTP 契約で結ぶ（[境界を選ぶ判断手順](../application/design-guidelines.md#境界を選ぶ判断手順)の D9）。
+利用者の環境へ別に配布する実行単位（Directory Connector、MCP Gateway）は、この判断の例外として公開 HTTP 契約で結ぶ（[境界を選ぶ判断手順](../../development/module-boundaries.md#境界を選ぶ判断手順)の D9）。
 
 独立したデータ所有、担当チーム、デプロイの周期、サービス目標のいずれかを必要とするモジュールが現れたら見直す。
 
@@ -121,7 +121,7 @@ API、ワーカー、バッチは同じ実装を共有し、モジュールの�
 
 設計と実装の単位を Module に統一し、Bounded Context との二重の分類は行わない。
 モデルを使う範囲は、各モジュールの設計で説明する。
-依存は[バックエンド設計の共通規則](../application/backend.md#モジュール間の依存規則)で検査し、[モジュール間でのモデルの扱い](../application/design-guidelines.md#モジュール間でのモデルの扱い)は別に判断する。
+依存は[バックエンド設計の共通規則](../application/backend.md#モジュール間の依存規則)で検査し、[モジュール間でのモデルの扱い](../../development/module-boundaries.md#モジュール間でのモデルの扱い)は別に判断する。
 個別の import を許す一覧は持たない。
 
 ### 検討した代替案
@@ -732,4 +732,4 @@ SQL の誤りを、ユースケース、HTTP、画面のテストで見つけら
 
 ### 関連する要件
 
-[テスト用 PostgreSQL の共有](../../development/testing.md#テスト用-postgresql-の共有)、[PostgreSQL アダプターの契約](../../development/testing.md#postgresql-アダプターの契約)。
+[テスト用 PostgreSQL の共有](../../development/testing-postgresql.md#テスト用-postgresql-の共有)、[PostgreSQL アダプターの契約](../../development/testing-postgresql.md#postgresql-アダプターの契約)。

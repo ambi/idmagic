@@ -57,8 +57,8 @@ major update では公式 migration guide と release notes を読み、コン�
 必要な互換修正は同じ更新単位へ含める。
 検査を通すために lint、型検査、テスト、脆弱性検査を弱めたり、警告を一括抑制したりしない。
 
-外部 API、利用者から見える振る舞い、認証、データ形式が変わる場合は `work-on-issue` の[実装前の仕様の確認](../work-on-issue/references/software-change.md#実装前の仕様の確認)を先に行う。
-境界、技術、ランタイム構成、設計ガイドラインが変わる場合は [変更に伴う文書の更新](../work-on-issue/references/software-change.md#変更に伴う文書の更新)も行う。
+外部 API、利用者から見える振る舞い、認証、データ形式が変わる場合は、[開発ワークフロー](../../../docs/development/workflow.md)に従って仕様を先に変える。
+境界、技術、ランタイム構成、設計ガイドラインが変わる場合は、該当する設計文書も直す。
 依存側の破壊的変更がプロダクトの意味を変えない限り、既存の契約を保つ互換修正を選ぶ。
 
 ## 各段階と全体を検証する
@@ -83,6 +83,6 @@ Go は `lint-go` と `test-go`、frontend は `verify-ui`、MCP Gateway の管�
 
 更新した項目と互換修正、すでに最新版だった項目、見送った項目と理由、実行した検証、残るリスクを報告する。
 すべての更新面を分類するまで「すべて最新版」とは報告しない。
-必要な検証がすべて成功したら、利用者がコミットしないよう明示した場合を除き、`work-on-issue` の[コミットの手順](../work-on-issue/references/commit.md)に従って更新と互換修正を Conventional Commits としてコミットする。
+必要な検証がすべて成功したら、利用者がコミットしないよう明示した場合を除き、`end-work` の[コミットの手順](../end-work/references/commit.md)に従って更新と互換修正を Conventional Commits としてコミットする。
 利用者の既存変更と検証未完了の変更はコミットへ含めない。
 push は利用者が明示した場合だけ行う。

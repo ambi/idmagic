@@ -9,18 +9,18 @@
 ## Pull Request に求めること
 
 - 一つの意味上の変更につき一つの GitHub issue を起票する。判断の要らない小さな直しは issue なしの Pull Request でよい。
-- Pull Request の説明には、要約、仕様影響、証拠、検証を書く。説明は issue と同じ言語で書く。
-- 仕様先行、生成と証拠は[開発サイクル](docs/development/workflow.md#開発サイクル)と[証拠の要件](docs/development/workflow.md#証拠の要件)に従う。
-- コードを書くときとレビューするときは、[コーディングスタイル](docs/development/coding-style.md#使い方)の七つの視点で判断する。
+- Pull Request の説明には、要約、仕様影響、検証、残したことを書く。説明は issue と同じ言語で書く。
+- 仕様先行、生成と証拠は[開発サイクル](docs/development/workflow.md#開発サイクル)と[リスクに応じた証拠](docs/development/workflow.md#リスクに応じた証拠)に従う。
+- コードを書くときとレビューするときは、[コーディングスタイル](docs/development/coding-style.md#観点)の観点で判断する。
 - コミットメッセージは Conventional Commits に従い、件名も本文も英語で書く。
 
 文書とコードの言語は [文章の言語](docs/development/writing-language.md) が定めます。同じ内容を 2 つの言語で書かないでください。
 
 ## 検証
 
-Pull Request を出す前に、[最終検査の選択](docs/development/workflow.md#最終検査の選択)に従って、実際の差分と影響範囲に必要な検査を通してください。
+Pull Request を出す前に、[最終検査の選択](docs/development/verification.md#最終検査の選択)に従って、実際の差分と影響範囲に必要な検査を通してください。
 
-CI の必須検査は [.github/workflows/idmagic-ci.yaml](.github/workflows/idmagic-ci.yaml)、手元の実行順序は[検証の進め方](docs/development/workflow.md#検証の進め方)が定めます。
+CI の必須検査は [.github/workflows/idmagic-ci.yaml](.github/workflows/idmagic-ci.yaml)、手元の実行順序は[検証の進め方](docs/development/verification.md)が定めます。
 
 ## 脆弱性の報告
 

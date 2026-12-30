@@ -21,4 +21,4 @@
 TypeSpec の所有元は compiler の source location、OpenAPI の名前は `spec/` 以下、Go の import root は `go.mod` から得る。
 
 検証結果は `.verification/` に生成し、手で編集または Git へ登録しない。
-結果の区分、照会、代替証拠の記法は[テスト方針](../docs/development/testing.md#検証結果の区分)が定める。
+結果の区分、照会、代替証拠の記法は[検証結果の区分](../docs/development/testing-results.md#検証結果の区分)が定める。
