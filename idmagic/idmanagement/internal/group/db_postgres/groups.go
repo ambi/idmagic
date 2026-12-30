@@ -182,6 +182,9 @@ func (r *GroupRepository) FindByID(ctx context.Context, tenantID, id string) (*g
 }
 
 func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) error {
+	if err := group.Validate(); err != nil {
+		return err
+	}
 	roles := group.Roles
 	if roles == nil {
 		roles = []string{}
@@ -280,6 +283,9 @@ func (r *GroupRepository) ListMembersByGroup(ctx context.Context, tenantID, grou
 			version := row.RuleVersion.Int64
 			member.RuleVersion = &version
 		}
+		if err := member.Validate(); err != nil {
+			return nil, err
+		}
 		out = append(out, member)
 	}
 	return out, nil
@@ -340,6 +346,9 @@ func (r *GroupRepository) SetRoleDelegation(ctx context.Context, tenantID, group
 }
 
 func (r *GroupRepository) AddMember(ctx context.Context, member *groupdomain.GroupMember) (bool, error) {
+	if err := member.Validate(); err != nil {
+		return false, err
+	}
 	n, err := New(r.Pool).AddGroupMember(ctx, AddGroupMemberParams{
 		GroupID: member.GroupID, UserID: member.UserID, Source: string(member.Source.Effective()), RuleVersion: int8OrNil(member.RuleVersion), CreatedAt: member.CreatedAt,
 	})
@@ -377,7 +386,7 @@ func (r *GroupRepository) FindDynamicRule(ctx context.Context, tenantID, groupID
 	if err := json.Unmarshal(row.ReferencedAttributes, &rule.ReferencedAttributes); err != nil {
 		return nil, err
 	}
-	return &rule, nil
+	return &rule, rule.Validate()
 }
 
 func (r *GroupRepository) ListDynamicRules(ctx context.Context, tenantID string) ([]*groupdomain.DynamicGroupRule, error) {
@@ -399,6 +408,9 @@ func (r *GroupRepository) ListDynamicRules(ctx context.Context, tenantID string)
 }
 
 func (r *GroupRepository) SaveDynamicRule(ctx context.Context, rule *groupdomain.DynamicGroupRule) error {
+	if err := rule.Validate(); err != nil {
+		return err
+	}
 	refs, err := json.Marshal(rule.ReferencedAttributes)
 	if err != nil {
 		return err

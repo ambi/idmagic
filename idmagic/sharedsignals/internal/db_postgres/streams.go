@@ -64,6 +64,9 @@ func (r *SsfStreamRepository) FindByID(ctx context.Context, tenantID, id string)
 }
 
 func (r *SsfStreamRepository) Save(ctx context.Context, s *ssdomain.SsfStream) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
 	eventTypes := s.EventTypes
 	if eventTypes == nil {
 		eventTypes = []ssdomain.CaepEventType{}

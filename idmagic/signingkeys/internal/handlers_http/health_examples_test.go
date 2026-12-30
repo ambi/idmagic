@@ -238,7 +238,7 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddMember(t.Context(), &groupdomain.GroupMember{
-		GroupID: rows.ID("ops"), UserID: rows.ID("tenant-operator"), Source: groupdomain.MembershipSourceManual,
+		GroupID: rows.ID("ops"), UserID: rows.ID("tenant-operator"), Source: groupdomain.MembershipSourceManual, CreatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}

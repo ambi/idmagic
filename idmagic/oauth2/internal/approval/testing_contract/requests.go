@@ -9,6 +9,7 @@ import (
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	approvalports "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -72,13 +73,15 @@ func findApproval(t *testing.T, f ApprovalFixture, id string) *approvaldomain.Ap
 
 // approvalRoundTrip は、ID と auth_req_id のどちらで引いても保存したすべての項目を読み戻すことを確かめる。承認の画面は
 // 読み出した要求のクライアント、Agent、スコープ、認可詳細、バインディングメッセージ、ツールを利用者へ示し、
-// トークンの発行と評価は状態、時刻、使用権で判定する。
+// トークンの発行と評価は状態、時刻、使用権で判定する。auth_req_id を持つ要求とリソースサーバーが起票した要求は
+// 項目が両立しないので、経路ごとに確かめる。
 //
 //spec:covers REQ-OAUTH2-041, REQ-OAUTH2-093: 承認リクエストが利用者へ示す項目と、発行と評価の判定に使う項目を、ID と auth_req_id のどちらから引いてもすべて読み戻すこと。
 func approvalRoundTrip(t *testing.T, f ApprovalFixture) {
 	t.Helper()
 	now := contractNow()
 	agent, message, server, digest := f.NewID(), "Pay 100 JPY", "mcp-contract", "digest-contract"
+	const byContext = "保存は文脈のテナントを記録するので、入力の値を使わない"
 	polled, decided, consumed := now.Add(time.Second), now.Add(2*time.Second), now.Add(3*time.Second)
 	full := newApproval(f, f.UserID, now)
 	full.ToolName, full.AgentID, full.BindingMessage = "transfer", &agent, &message
@@ -86,11 +89,24 @@ func approvalRoundTrip(t *testing.T, f ApprovalFixture) {
 		Type: "payment_initiation", Locations: []string{"https://rs.example.test"}, Actions: []string{"initiate"},
 		Datatypes: []string{"account"}, Identifier: "payment-1", Privileges: []string{"admin"}, Fields: map[string]any{"currency": "JPY"},
 	}}
-	full.State, full.Initiator, full.ResourceServerID, full.OperationDigest = spec.ApprovalConsumed, approvaldomain.InitiatedByResourceServer, &server, &digest
+	full.State, full.Initiator = spec.ApprovalConsumed, approvaldomain.InitiatedByClientBackchannel
 	full.LastPolledAt, full.DecidedAt, full.ConsumedAt = &polled, &decided, &consumed
 	full.Use = &approvaldomain.ApprovalUse{KeyHash: "key-contract", ClaimedAt: consumed}
-	testing_roundtrip.RequireFullyPopulated(t, *full,
-		testing_roundtrip.Except("TenantID", "保存は文脈のテナントを記録するので、入力の値を使わない"))
+	started := *full
+	started.ID, started.Initiator, started.ResourceServerID, started.OperationDigest = f.NewID(), approvaldomain.InitiatedByResourceServer, &server, &digest
+	started.AuthReqIDHash, started.IntervalSeconds = "", 0
+	const byBackchannel, byServer = "リソースサーバーの起票だけが持つ", "auth_req_id で待つ要求だけが持つ"
+	testing_roundtrip.RequireFullyPopulated(t, *full, testing_roundtrip.Except("TenantID", byContext),
+		testing_roundtrip.Except("ResourceServerID", byBackchannel), testing_roundtrip.Except("OperationDigest", byBackchannel))
+	testing_roundtrip.RequireFullyPopulated(t, started, testing_roundtrip.Except("TenantID", byContext),
+		testing_roundtrip.Except("AuthReqIDHash", byServer), testing_roundtrip.Except("IntervalSeconds", byServer))
+	saveApproval(t, f, &started)
+	if got := findApproval(t, f, started.ID); got == nil {
+		t.Fatal("リソースサーバーが起票した要求を ID で読めない")
+	} else {
+		started.TenantID = got.TenantID
+		testing_roundtrip.AssertEqual(t, started, *got)
+	}
 	saveApproval(t, f, full)
 	got := findApproval(t, f, full.ID)
 	if got == nil {
@@ -103,6 +119,11 @@ func approvalRoundTrip(t *testing.T, f ApprovalFixture) {
 		t.Fatalf("FindByAuthReqIDHash = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	for _, valid := range []approvaldomain.ApprovalRequest{*full, started} {
+		testing_invariants.RequireRejected(t, valid,
+			func(rec *approvaldomain.ApprovalRequest) error { return f.Store.Save(f.Context, rec) },
+			func() (*approvaldomain.ApprovalRequest, error) { return findApproval(t, f, valid.ID), nil })
+	}
 }
 
 // approvalTenant は、別のテナントの文脈から要求を引けず、変えられないことを確かめる。承認ストアは文脈のテナントで絞り、

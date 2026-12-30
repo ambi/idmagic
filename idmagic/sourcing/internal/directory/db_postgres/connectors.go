@@ -146,7 +146,7 @@ func toDomain(row *DirectoryConnector) (directorydomain.Connector, error) {
 			return directorydomain.Connector{}, err
 		}
 	}
-	return connector, nil
+	return connector, connector.Thresholds.Validate()
 }
 
 func encodeKey(key map[string]any) ([]byte, error) {

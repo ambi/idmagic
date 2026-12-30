@@ -8,6 +8,7 @@ import (
 
 	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -64,6 +65,11 @@ func Run(t *testing.T, newFixture NewFixture) {
 			if leaked, err := f.Repository.FindActive(ctx, f.TenantB, f.UserID, f.Now); err != nil || leaked != nil {
 				t.Fatalf("other tenant FindActive = (%+v, %v)", leaked, err)
 			}
+			testing_invariants.RequireRejected(t, *bypass,
+				func(b *mfadomain.MfaEnrollmentBypass) error { return f.Repository.Save(ctx, b) },
+				func() (*mfadomain.MfaEnrollmentBypass, error) {
+					return f.Repository.FindActive(ctx, f.TenantA, f.UserID, f.Now)
+				})
 			changed, err := tc.act(ctx, f.Repository, f)
 			if err != nil || changed == nil || tc.field(changed) == nil {
 				t.Fatalf("first transition = (%+v, %v)", changed, err)

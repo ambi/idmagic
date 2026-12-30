@@ -47,7 +47,7 @@ func TestAgentObservationValidateBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			observation := validObservation(now)
 			tc.change(&observation)
-			if err := observation.Validate(now); (err == nil) != tc.valid {
+			if err := observation.ValidateAt(now); (err == nil) != tc.valid {
 				t.Fatalf("err=%v, valid=%v", err, tc.valid)
 			}
 		})

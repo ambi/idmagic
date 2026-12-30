@@ -27,7 +27,7 @@ func samlServiceProviderFromRow(row *SamlServiceProvider) (*samldomain.SamlServi
 	if err := json.Unmarshal(row.ClaimPolicy, &sp.ClaimPolicy); err != nil {
 		return nil, err
 	}
-	return &sp, nil
+	return &sp, sp.Validate()
 }
 
 func (r *SamlServiceProviderRepository) FindByEntityID(ctx context.Context, tenantID, entityID string) (*samldomain.SamlServiceProvider, error) {
@@ -60,6 +60,9 @@ func (r *SamlServiceProviderRepository) ListAll(ctx context.Context, tenantID st
 func (r *SamlServiceProviderRepository) Save(ctx context.Context, sp *samldomain.SamlServiceProvider) error {
 	if sp == nil {
 		return errors.New("saml service provider is required")
+	}
+	if err := sp.Validate(); err != nil {
+		return err
 	}
 	acsURLs := sp.ACSURLs
 	if acsURLs == nil {
@@ -100,7 +103,11 @@ func (r *SamlServiceProviderRepository) Save(ctx context.Context, sp *samldomain
 	if err != nil {
 		return err
 	}
-	if err := samlIDPProfileFromRow(profileRow).Validate(int(otherBindings + 1)); err != nil {
+	profile, err := samlIDPProfileFromRow(profileRow)
+	if err != nil {
+		return err
+	}
+	if err := profile.ValidateBindings(int(otherBindings + 1)); err != nil {
 		return err
 	}
 	if err := q.UpsertSamlServiceProvider(ctx, UpsertSamlServiceProviderParams{

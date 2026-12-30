@@ -64,6 +64,9 @@ func (r *AgentWorkloadBindingRepository) FindByID(ctx context.Context, tenantID,
 }
 
 func (r *AgentWorkloadBindingRepository) Save(ctx context.Context, b *workloaddomain.AgentWorkloadBinding) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
 	// 作成したばかりで更新のない行は、作成の時刻を更新の時刻として記録する。
 	updatedAt := b.CreatedAt
 	if b.UpdatedAt != nil {

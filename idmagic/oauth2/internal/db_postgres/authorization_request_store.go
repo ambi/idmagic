@@ -26,6 +26,9 @@ var errAuthorizationRequestNotFound = errors.New("authorization request not foun
 
 func (s *AuthorizationRequestStore) Save(ctx context.Context, req *oauthdomain.AuthorizationRequest) error {
 	req.TenantID = tenantports.TenantID(ctx)
+	if err := req.Validate(); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -53,7 +56,7 @@ func (s *AuthorizationRequestStore) Find(ctx context.Context, id string) (*oauth
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, err
 	}
-	return &req, nil
+	return &req, req.Validate()
 }
 
 // mutate は tx 内で行をロックし、payload を読み出して change を適用し書き戻す。
@@ -77,6 +80,9 @@ func (s *AuthorizationRequestStore) mutate(ctx context.Context, id string, chang
 		return err
 	}
 	if err := change(&req); err != nil {
+		return err
+	}
+	if err := req.Validate(); err != nil {
 		return err
 	}
 	next, err := json.Marshal(&req)

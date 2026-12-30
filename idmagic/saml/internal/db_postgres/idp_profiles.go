@@ -12,12 +12,13 @@ import (
 
 type SamlIdentityProviderProfileRepository struct{ Pool sharedpg.DB }
 
-func samlIDPProfileFromRow(row *SamlIdentityProviderProfile) *samldomain.SamlIdentityProviderProfile {
-	return &samldomain.SamlIdentityProviderProfile{
+func samlIDPProfileFromRow(row *SamlIdentityProviderProfile) (*samldomain.SamlIdentityProviderProfile, error) {
+	profile := &samldomain.SamlIdentityProviderProfile{
 		TenantID: row.TenantID, ProfileID: row.ProfileID, Name: row.Name,
 		Mode: samldomain.IDPProfileMode(row.Mode), IsDefault: row.IsDefault,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
+	return profile, profile.Validate()
 }
 
 func (r *SamlIdentityProviderProfileRepository) EnsureDefaultIDPProfile(ctx context.Context, tenantID string, now time.Time) (*samldomain.SamlIdentityProviderProfile, error) {
@@ -25,7 +26,7 @@ func (r *SamlIdentityProviderProfileRepository) EnsureDefaultIDPProfile(ctx cont
 	if err != nil {
 		return nil, err
 	}
-	return samlIDPProfileFromRow(row), nil
+	return samlIDPProfileFromRow(row)
 }
 
 func (r *SamlIdentityProviderProfileRepository) FindIDPProfileByID(ctx context.Context, tenantID, profileID string) (*samldomain.SamlIdentityProviderProfile, error) {
@@ -36,7 +37,7 @@ func (r *SamlIdentityProviderProfileRepository) FindIDPProfileByID(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	return samlIDPProfileFromRow(row), nil
+	return samlIDPProfileFromRow(row)
 }
 
 func (r *SamlIdentityProviderProfileRepository) ListIDPProfilesByTenant(ctx context.Context, tenantID string, now time.Time) ([]*samldomain.SamlIdentityProviderProfile, error) {
@@ -49,7 +50,11 @@ func (r *SamlIdentityProviderProfileRepository) ListIDPProfilesByTenant(ctx cont
 	}
 	out := make([]*samldomain.SamlIdentityProviderProfile, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, samlIDPProfileFromRow(row))
+		profile, err := samlIDPProfileFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, profile)
 	}
 	return out, nil
 }
@@ -57,6 +62,9 @@ func (r *SamlIdentityProviderProfileRepository) ListIDPProfilesByTenant(ctx cont
 func (r *SamlIdentityProviderProfileRepository) SaveIDPProfile(ctx context.Context, profile *samldomain.SamlIdentityProviderProfile) error {
 	if profile == nil || profile.UpdatedAt.IsZero() {
 		return samldomain.ErrInvalidIDPProfile
+	}
+	if err := profile.Validate(); err != nil {
+		return err
 	}
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -89,7 +97,7 @@ func (r *SamlIdentityProviderProfileRepository) SaveIDPProfile(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	if err := profile.Validate(int(count)); err != nil {
+	if err := profile.ValidateBindings(int(count)); err != nil {
 		return err
 	}
 	if existing != nil {

@@ -9,6 +9,7 @@ import (
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -99,6 +100,9 @@ func runRoundTrip(t *testing.T, f Fixture) {
 		testing_roundtrip.Except("LastSeenAt", "保存は利用の時刻を保存した時刻にし、以後は Touch だけが進める"),
 		testing_roundtrip.Except("RevokedAt", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"),
 		testing_roundtrip.Except("RevokeReason", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"))
+	testing_invariants.RequireRejected(t, *full,
+		func(s *sessiondomain.LoginSession) error { return f.Store.Save(ctx, s) },
+		func() (*sessiondomain.LoginSession, error) { return f.Store.FindOwned(ctx, full.ID, f.UserID) })
 	runSaveKeepsRevocation(t, f)
 	runSaveKeepsSignInRisk(t, f)
 	runSavesEveryPendingPurpose(t, f)

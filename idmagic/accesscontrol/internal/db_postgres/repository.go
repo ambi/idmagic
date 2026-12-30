@@ -91,12 +91,16 @@ func (r *RelationTupleRepository) List(ctx context.Context, tenantID string, fil
 	}
 	out := make([]accessdomain.RelationTuple, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, accessdomain.RelationTuple{
+		tuple := accessdomain.RelationTuple{
 			Resource: accessdomain.ObjectRef{Type: row.ResourceType, ID: row.ResourceID},
 			Relation: row.Relation,
 			Subject:  accessdomain.SubjectRef{Type: row.SubjectType, ID: row.SubjectID, Relation: row.SubjectRelation},
 			Scopes:   row.Scopes,
-		})
+		}
+		if err := tuple.Validate(); err != nil {
+			return nil, err
+		}
+		out = append(out, tuple)
 	}
 	return out, nil
 }

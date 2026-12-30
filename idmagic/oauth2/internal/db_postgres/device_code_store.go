@@ -26,11 +26,14 @@ func deviceFromPayload(payload []byte, state string) (*oauthdomain.DeviceAuthori
 		return nil, err
 	}
 	rec.State = spec.DeviceCodeFlowState(state)
-	return &rec, nil
+	return &rec, rec.Validate()
 }
 
 func upsertDeviceCode(ctx context.Context, queries *Queries, rec *oauthdomain.DeviceAuthorization) error {
 	rec.TenantID = tenantports.TenantID(ctx)
+	if err := rec.Validate(); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(rec)
 	if err != nil {
 		return err

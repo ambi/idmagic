@@ -9,6 +9,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -32,6 +33,9 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || got == nil || got.Name != f.Agent.Name {
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
+	testing_invariants.RequireRejected(t, *f.Agent,
+		func(a *agentdomain.Agent) error { return f.Repository.Save(ctx, a) },
+		func() (*agentdomain.Agent, error) { return f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID) })
 	// 確認の要求は本文の Agent の ID をそのまま渡す。urn 形式は PostgreSQL の uuid 型が
 	// 受け付けないので、照会の失敗ではなく存在しない Agent として返す。
 	for _, prefix := range []string{"urn:uuid:", "URN:UUID:"} {
@@ -46,9 +50,22 @@ func Run(t *testing.T, newFixture NewFixture) {
 	// Client ID Metadata Document のクライアントは、URL を client_id に使う。
 	const urlClientID = "https://client.example/metadata.json"
 	f.SeedClient(t, urlClientID)
-	if added, err := f.Repository.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: f.Agent.ID, ClientID: urlClientID, CreatedAt: f.Agent.CreatedAt}); err != nil || !added {
+	binding := agentdomain.AgentCredentialBinding{AgentID: f.Agent.ID, ClientID: urlClientID, CreatedAt: f.Agent.CreatedAt}
+	if added, err := f.Repository.AddBinding(ctx, &binding); err != nil || !added {
 		t.Fatalf("AddBinding(URL client) = (%v, %v)", added, err)
 	}
+	testing_invariants.RequireRejected(t, binding,
+		func(b *agentdomain.AgentCredentialBinding) error {
+			_, err := f.Repository.AddBinding(ctx, b)
+			return err
+		},
+		func() (*agentdomain.AgentCredentialBinding, error) {
+			got, err := f.Repository.ListBindings(ctx, f.TenantID, f.Agent.ID)
+			if err != nil || len(got) != 1 {
+				return nil, err
+			}
+			return got[0], nil
+		})
 	if bound, err := f.Repository.FindByClientID(ctx, f.TenantID, urlClientID); err != nil || bound == nil || bound.ID != f.Agent.ID {
 		t.Fatalf("FindByClientID(URL client) = (%+v, %v), want the bound agent", bound, err)
 	}

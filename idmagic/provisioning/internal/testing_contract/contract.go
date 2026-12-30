@@ -10,6 +10,7 @@ import (
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -62,6 +63,15 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if secret, err := f.Connections.CredentialSecret(ctx, f.TenantA, f.Application); err != nil || secret != "secret-1" {
 		t.Fatalf("CredentialSecret = (%q, %v)", secret, err)
 	}
+	load := func() (*provisioningdomain.ProvisioningConnection, error) {
+		return f.Connections.Find(ctx, f.TenantA, f.Application)
+	}
+	testing_invariants.RequireRejected(t, *connection,
+		func(c *provisioningdomain.ProvisioningConnection) error {
+			return f.Connections.Register(ctx, c, "secret-1")
+		}, load)
+	testing_invariants.RequireRejected(t, *connection,
+		func(c *provisioningdomain.ProvisioningConnection) error { return f.Connections.Update(ctx, c, nil) }, load)
 	connection.BaseURL += "/updated"
 	if err := f.Connections.Update(ctx, connection, nil); err != nil {
 		t.Fatalf("Update without secret: %v", err)

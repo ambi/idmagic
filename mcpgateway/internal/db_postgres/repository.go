@@ -40,11 +40,14 @@ func (r Repository) Find(ctx context.Context) (mcpgatewaydomain.Settings, int64,
 	if err := json.Unmarshal(row.Document, &settings); err != nil {
 		return settings, 0, fmt.Errorf("decode gateway settings: %w", err)
 	}
-	return settings, row.Version, nil
+	return settings, row.Version, settings.Validate()
 }
 
 // Save は、保存済みの版が version のままなら設定を置き換え、新しい版を返す。
 func (r Repository) Save(ctx context.Context, settings mcpgatewaydomain.Settings, version int64, actor string, now time.Time) (int64, error) {
+	if err := settings.Validate(); err != nil {
+		return 0, err
+	}
 	document, err := json.Marshal(settings)
 	if err != nil {
 		return 0, err

@@ -8,6 +8,8 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -35,7 +37,7 @@ func RunCrossAppAccess(t *testing.T, fixture CrossAppAccessFixture) {
 	issue := &oauthdomain.CrossAppAccessIssuePolicy{
 		TenantID: fixture.TenantA, ID: issueID, ClientID: "client", Audience: "https://as.example/",
 		RelyingPartyClientID: "rp", TargetClientID: "target", Resources: []string{"https://r.example/"},
-		Scopes: []string{"read"}, AuthorizationDetailTypes: []string{"payment"}, ReleaseEmail: true, CreatedAt: fixture.Now,
+		Scopes: []string{"read"}, AuthorizationDetailTypes: []string{spec.ApprovedOperationDetailType}, ReleaseEmail: true, CreatedAt: fixture.Now,
 	}
 	if err := repo.CreateIssuePolicy(ctx, issue); err != nil {
 		t.Fatalf("CreateIssuePolicy: %v", err)
@@ -46,6 +48,11 @@ func RunCrossAppAccess(t *testing.T, fixture CrossAppAccessFixture) {
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *issue)
 	testing_roundtrip.AssertEqual(t, *issue, *found)
+	testing_invariants.RequireRejected(t, *issue,
+		func(p *oauthdomain.CrossAppAccessIssuePolicy) error { return repo.CreateIssuePolicy(ctx, p) },
+		func() (*oauthdomain.CrossAppAccessIssuePolicy, error) {
+			return repo.FindIssuePolicy(ctx, fixture.TenantA, issueID)
+		})
 	duplicate := *issue
 	duplicate.ID = issueDupID
 	if err := repo.CreateIssuePolicy(ctx, &duplicate); !errors.Is(err, oauthports.ErrCrossAppAccessPolicyExists) {
@@ -89,6 +96,11 @@ func RunCrossAppAccess(t *testing.T, fixture CrossAppAccessFixture) {
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *redeem)
 	testing_roundtrip.AssertEqual(t, *redeem, *foundRedeem)
+	testing_invariants.RequireRejected(t, *redeem,
+		func(p *oauthdomain.CrossAppAccessRedeemPolicy) error { return repo.CreateRedeemPolicy(ctx, p) },
+		func() (*oauthdomain.CrossAppAccessRedeemPolicy, error) {
+			return repo.FindRedeemPolicy(ctx, fixture.TenantA, redeemID)
+		})
 	if found, err := repo.FindRedeemPolicyFor(ctx, fixture.TenantA, "idp", "client"); err != nil || found == nil || found.ID != redeemID {
 		t.Fatalf("FindRedeemPolicyFor = (%+v, %v)", found, err)
 	}

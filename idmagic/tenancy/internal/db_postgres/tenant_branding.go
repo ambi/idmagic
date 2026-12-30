@@ -29,7 +29,7 @@ func brandingFromRow(row *TenantBranding, err error) (*tenancydomain.TenantBrand
 	if err != nil {
 		return nil, err
 	}
-	return &tenancydomain.TenantBranding{
+	branding := &tenancydomain.TenantBranding{
 		TenantID:         row.TenantID,
 		ProductName:      row.ProductName.String,
 		LogoObjectKey:    row.LogoObjectKey.String,
@@ -46,10 +46,14 @@ func brandingFromRow(row *TenantBranding, err error) (*tenancydomain.TenantBrand
 		},
 		CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt,
-	}, nil
+	}
+	return branding, branding.Validate()
 }
 
 func (r *TenantBrandingRepository) Save(ctx context.Context, branding *tenancydomain.TenantBranding) error {
+	if err := branding.Validate(); err != nil {
+		return err
+	}
 	_, err := r.Update(ctx, branding.TenantID, func(_ *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
 		return branding, nil
 	})
@@ -91,6 +95,9 @@ func (r *TenantBrandingRepository) Update(ctx context.Context, tenantID string, 
 }
 
 func saveBranding(ctx context.Context, q *Queries, branding *tenancydomain.TenantBranding) error {
+	if err := branding.Validate(); err != nil {
+		return err
+	}
 	return q.SaveTenantBranding(ctx, SaveTenantBrandingParams{
 		TenantID:         branding.TenantID,
 		ProductName:      textOrNil(branding.ProductName),

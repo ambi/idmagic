@@ -267,8 +267,8 @@ func (r *IdentityRepository) Create(ctx context.Context, identity *federationdom
 	return err
 }
 
-func mapIdentity(row *FederatedIdentity) *federationdomain.FederatedIdentity {
-	return &federationdomain.FederatedIdentity{
+func mapIdentity(row *FederatedIdentity) (*federationdomain.FederatedIdentity, error) {
+	identity := &federationdomain.FederatedIdentity{
 		TenantID:        row.TenantID,
 		ProviderID:      row.ProviderID,
 		ExternalSubject: row.ExternalSubject,
@@ -276,6 +276,7 @@ func mapIdentity(row *FederatedIdentity) *federationdomain.FederatedIdentity {
 		LinkedAt:        row.LinkedAt,
 		LastLoginAt:     fromTimestamptz(row.LastLoginAt),
 	}
+	return identity, identity.Validate()
 }
 
 func (r *IdentityRepository) FindBySubject(ctx context.Context, tenantID, providerID, subject string) (*federationdomain.FederatedIdentity, error) {
@@ -290,7 +291,7 @@ func (r *IdentityRepository) FindBySubject(ctx context.Context, tenantID, provid
 	if err != nil {
 		return nil, err
 	}
-	return mapIdentity(row), nil
+	return mapIdentity(row)
 }
 
 func (r *IdentityRepository) FindByUserProvider(ctx context.Context, tenantID, providerID, userID string) (*federationdomain.FederatedIdentity, error) {
@@ -305,7 +306,7 @@ func (r *IdentityRepository) FindByUserProvider(ctx context.Context, tenantID, p
 	if err != nil {
 		return nil, err
 	}
-	return mapIdentity(row), nil
+	return mapIdentity(row)
 }
 
 func (r *IdentityRepository) ListByUser(ctx context.Context, tenantID, userID string) ([]*federationdomain.FederatedIdentity, error) {
@@ -318,7 +319,11 @@ func (r *IdentityRepository) ListByUser(ctx context.Context, tenantID, userID st
 	}
 	out := make([]*federationdomain.FederatedIdentity, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, mapIdentity(row))
+		identity, err := mapIdentity(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, identity)
 	}
 	return out, nil
 }

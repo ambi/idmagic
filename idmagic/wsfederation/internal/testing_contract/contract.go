@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
 )
@@ -45,6 +46,11 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got.UsernameTokenIdentifier == nil || *got.UsernameTokenIdentifier != *rp.UsernameTokenIdentifier {
 		t.Fatalf("identifier round trip: %+v", got.UsernameTokenIdentifier)
 	}
+	testing_invariants.RequireRejected(t, *rp,
+		func(r *wsfeddomain.WsFedRelyingParty) error { return f.Repository.Save(ctx, r) },
+		func() (*wsfeddomain.WsFedRelyingParty, error) {
+			return f.Repository.FindByWtrealm(ctx, f.TenantA, rp.Wtrealm)
+		})
 	if leaked, err := f.Repository.FindByWtrealm(ctx, f.TenantB, rp.Wtrealm); err != nil || leaked != nil {
 		t.Fatalf("other tenant FindByWtrealm = (%+v, %v)", leaked, err)
 	}
@@ -206,6 +212,18 @@ func RunEntra(t *testing.T, newFixture func(t *testing.T) EntraFixture) {
 		got.EntraProfile.Domains[0].EntraTenantID != tenantX || got.UsernameTokenIdentifier == nil || got.UsernameTokenIdentifier.AttributeKey != "ad_upn" || got.UsernameTokenIdentifier.ConnectorID != "directory" {
 		t.Fatalf("FindEntra after UpdateEntra = (%+v, %v), want contoso.com with the tenant of A", got, err)
 	}
+	saved, err := f.Repository.FindEntra(ctx, f.TenantA, appA)
+	if err != nil || saved == nil {
+		t.Fatalf("FindEntra = (%+v, %v)", saved, err)
+	}
+	testing_invariants.RequireRejected(t, *saved,
+		func(broken *wsfeddomain.WsFedRelyingParty) error {
+			return f.Repository.UpdateEntra(ctx, f.TenantA, appA, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+				*rp = *broken
+				return wsfedports.RelyingPartySaved, nil
+			})
+		},
+		func() (*wsfeddomain.WsFedRelyingParty, error) { return f.Repository.FindEntra(ctx, f.TenantA, appA) })
 	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appB); err != nil || got == nil || len(got.EntraProfile.Domains) != 0 || got.UsernameTokenIdentifier != nil {
 		t.Fatalf("application B after updating A = (%+v, %v), want unchanged", got, err)
 	}

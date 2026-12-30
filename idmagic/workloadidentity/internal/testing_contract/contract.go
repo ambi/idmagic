@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadports "github.com/ambi/idmagic/idmagic/workloadidentity/internal/ports"
 )
@@ -41,6 +42,11 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || found == nil || found.Issuer != bundle.Issuer || len(found.AcceptedAudiences) != 1 {
 		t.Fatalf("FindByID = (%+v, %v)", found, err)
 	}
+	testing_invariants.RequireRejected(t, *bundle,
+		func(b *workloaddomain.WorkloadTrustBundle) error { return f.TrustBundles.Save(ctx, b) },
+		func() (*workloaddomain.WorkloadTrustBundle, error) {
+			return f.TrustBundles.FindByID(ctx, f.TenantA, f.BundleID)
+		})
 	byIssuer, err := f.TrustBundles.FindByIssuer(ctx, f.TenantA, bundle.Issuer)
 	if err != nil || byIssuer == nil || byIssuer.ID != f.BundleID {
 		t.Fatalf("FindByIssuer = (%+v, %v)", byIssuer, err)

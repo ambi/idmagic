@@ -209,6 +209,9 @@ func (r *AgentRepository) Update(
 }
 
 func writeAgent(ctx context.Context, db DBTX, agent *agentdomain.Agent) error {
+	if err := agent.Validate(); err != nil {
+		return err
+	}
 	var owners [2]pgtype.UUID
 	for i, id := range []string{agent.OwnerUserID, agent.OwnerGroupID} {
 		if id == "" {
@@ -248,12 +251,19 @@ func (r *AgentRepository) ListBindings(ctx context.Context, tenantID, agentID st
 	}
 	out := make([]*agentdomain.AgentCredentialBinding, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, &agentdomain.AgentCredentialBinding{AgentID: row.AgentID, ClientID: row.ClientID, CreatedAt: row.CreatedAt})
+		binding := &agentdomain.AgentCredentialBinding{AgentID: row.AgentID, ClientID: row.ClientID, CreatedAt: row.CreatedAt}
+		if err := binding.Validate(); err != nil {
+			return nil, err
+		}
+		out = append(out, binding)
 	}
 	return out, nil
 }
 
 func (r *AgentRepository) AddBinding(ctx context.Context, binding *agentdomain.AgentCredentialBinding) (bool, error) {
+	if err := binding.Validate(); err != nil {
+		return false, err
+	}
 	n, err := New(r.Pool).AddAgentBinding(ctx, AddAgentBindingParams{
 		AgentID: binding.AgentID, ClientID: binding.ClientID, CreatedAt: binding.CreatedAt,
 	})

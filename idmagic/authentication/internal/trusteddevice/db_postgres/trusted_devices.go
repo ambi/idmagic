@@ -31,7 +31,7 @@ func (r *TrustedDeviceRepository) FindBySelector(
 	if err != nil {
 		return nil, err
 	}
-	return toDomain(row), nil
+	return toDomain(row)
 }
 
 func (r *TrustedDeviceRepository) FindByID(
@@ -50,7 +50,7 @@ func (r *TrustedDeviceRepository) FindByID(
 	if err != nil {
 		return nil, err
 	}
-	return toDomain(row), nil
+	return toDomain(row)
 }
 
 func (r *TrustedDeviceRepository) ListActiveByUser(
@@ -69,12 +69,19 @@ func (r *TrustedDeviceRepository) ListActiveByUser(
 	}
 	out := make([]*trusteddevicedomain.TrustedDevice, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toDomain(row))
+		device, err := toDomain(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, device)
 	}
 	return out, nil
 }
 
 func (r *TrustedDeviceRepository) Save(ctx context.Context, device *trusteddevicedomain.TrustedDevice) error {
+	if err := device.Validate(); err != nil {
+		return err
+	}
 	return r.queries().UpsertTrustedDevice(ctx, UpsertTrustedDeviceParams{
 		ID: device.ID, TenantID: device.TenantID, UserID: device.UserID,
 		Selector: device.Selector, VerifierHash: device.VerifierHash,
@@ -85,6 +92,9 @@ func (r *TrustedDeviceRepository) Save(ctx context.Context, device *trusteddevic
 }
 
 func (r *TrustedDeviceRepository) SaveRotation(ctx context.Context, device *trusteddevicedomain.TrustedDevice) (bool, error) {
+	if err := device.Validate(); err != nil {
+		return false, err
+	}
 	saved, err := r.queries().SaveTrustedDeviceRotation(ctx, SaveTrustedDeviceRotationParams{
 		TenantID: device.TenantID, UserID: device.UserID, ID: device.ID,
 		VerifierHash: device.VerifierHash, LastUsedAt: device.LastUsedAt,
@@ -93,6 +103,9 @@ func (r *TrustedDeviceRepository) SaveRotation(ctx context.Context, device *trus
 }
 
 func (r *TrustedDeviceRepository) SaveRevocation(ctx context.Context, device *trusteddevicedomain.TrustedDevice) (bool, error) {
+	if err := device.Validate(); err != nil {
+		return false, err
+	}
 	saved, err := r.queries().SaveTrustedDeviceRevocation(ctx, SaveTrustedDeviceRevocationParams{
 		TenantID: device.TenantID, UserID: device.UserID, ID: device.ID,
 		RevokedAt: timestamptzOrNil(device.RevokedAt), RevokeReason: revokeReasonOrNil(device.RevokeReason),
@@ -121,7 +134,11 @@ func (r *TrustedDeviceRepository) RevokeAllForUser(
 	}
 	out := make([]*trusteddevicedomain.TrustedDevice, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toDomain(row))
+		device, err := toDomain(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, device)
 	}
 	return out, nil
 }
@@ -133,9 +150,9 @@ func (r *TrustedDeviceRepository) DeleteAllForSub(ctx context.Context, userID st
 	return r.queries().DeleteTrustedDevicesForSub(ctx, userID)
 }
 
-func toDomain(row *TrustedDevice) *trusteddevicedomain.TrustedDevice {
+func toDomain(row *TrustedDevice) (*trusteddevicedomain.TrustedDevice, error) {
 	if row == nil {
-		return nil
+		return nil, nil
 	}
 	device := &trusteddevicedomain.TrustedDevice{
 		ID: row.ID, TenantID: row.TenantID, UserID: row.UserID,
@@ -147,7 +164,7 @@ func toDomain(row *TrustedDevice) *trusteddevicedomain.TrustedDevice {
 		reason := spec.TrustedDeviceRevokeReason(row.RevokeReason.String)
 		device.RevokeReason = &reason
 	}
-	return device
+	return device, device.Validate()
 }
 
 func textOrNil(value string) pgtype.Text {

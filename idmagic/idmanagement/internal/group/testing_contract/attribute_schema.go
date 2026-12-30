@@ -9,6 +9,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -50,6 +51,17 @@ func RunAttributeSchema(t *testing.T, newFixture func(*testing.T) SchemaFixture)
 		t.Fatalf("FindByTenant = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *schema, *got)
+	testing_invariants.RequireRejected(t, *schema,
+		func(s *groupdomain.TenantGroupAttributeSchema) error { return f.Schemas.Save(ctx, s) },
+		func() (*groupdomain.TenantGroupAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
+	testing_invariants.RequireRejected(t, *schema,
+		func(s *groupdomain.TenantGroupAttributeSchema) error {
+			_, err := f.Schemas.Update(ctx, f.TenantA, func(*groupdomain.TenantGroupAttributeSchema) (*groupdomain.TenantGroupAttributeSchema, error) {
+				return s, nil
+			})
+			return err
+		},
+		func() (*groupdomain.TenantGroupAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
 	if leaked, err := f.Schemas.FindByTenant(ctx, f.TenantB); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの FindByTenant = (%+v, %v)", leaked, err)
 	}

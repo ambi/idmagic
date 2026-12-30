@@ -36,7 +36,7 @@ func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := m.TransmitterConfigRepo.Save(ctx, tenant, &ssdomain.SsfTransmitterConfig{
-		StreamID: streamID, DeliveryEndpoint: "https://receiver.example/events", MaxDeliveryAttempts: 8,
+		StreamID: streamID, DeliveryEndpoint: "https://receiver.example/events", Audience: "https://receiver.example", MaxDeliveryAttempts: 8,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -63,6 +63,9 @@ func (r *MfaFactorRepository) Find(
 }
 
 func (r *MfaFactorRepository) Save(ctx context.Context, factor *totpdomain.MfaFactor) error {
+	if err := factor.Validate(); err != nil {
+		return err
+	}
 	params := UpsertMfaFactorParams{
 		UserID:     factor.UserID,
 		Type:       string(factor.Type),

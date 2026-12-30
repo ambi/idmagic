@@ -8,6 +8,7 @@ import (
 
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -50,6 +51,17 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got, err := f.Repository.ListBySub(ctx, f.UserID); err != nil || len(got) != 1 || got[0].CodeHash != "hash-b" {
 		t.Fatalf("replaced codes = (%+v, %v)", got, err)
 	}
+	testing_invariants.RequireRejected(t, *codes[1],
+		func(c *recoverydomain.RecoveryCode) error {
+			return f.Repository.ReplaceAll(ctx, f.UserID, []*recoverydomain.RecoveryCode{c})
+		},
+		func() (*recoverydomain.RecoveryCode, error) {
+			got, err := f.Repository.ListBySub(ctx, f.UserID)
+			if err != nil || len(got) != 1 {
+				return nil, err
+			}
+			return got[0], nil
+		})
 	if err := f.Repository.DeleteAllForSub(ctx, f.UserID); err != nil {
 		t.Fatalf("DeleteAllForSub: %v", err)
 	}

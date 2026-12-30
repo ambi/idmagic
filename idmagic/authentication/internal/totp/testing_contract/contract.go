@@ -11,6 +11,7 @@ import (
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -42,6 +43,9 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListBySub = (%+v, %v), want one factor", list, err)
 	}
+	testing_invariants.RequireRejected(t, *factor,
+		func(m *totpdomain.MfaFactor) error { return f.Repository.Save(ctx, m) },
+		func() (*totpdomain.MfaFactor, error) { return f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP) })
 	consumeStepOnce(ctx, t, f, secret)
 	if err := f.Repository.Delete(ctx, f.UserID, spec.MfaFactorTOTP); err != nil {
 		t.Fatalf("Delete: %v", err)

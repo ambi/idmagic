@@ -71,7 +71,7 @@
 
 ### Example: EX-IDMANAGEMENT-052-01 管理者だけが読める属性
 
-- Given ユーザー "alice" は公開範囲 `admin_readable` の属性 `employee_number` と、`self_readable` の属性 `nickname` を持つ
+- Given ユーザー "alice" は公開範囲 `admin_readable` の属性 `internal_grade` と、`self_readable` の属性 `nickname` を持つ
 - When "alice" がアカウントデータをエクスポートする
 - Then プロフィールの属性は `nickname` だけを含む
 

@@ -246,7 +246,7 @@ func TestAccountDataExport(t *testing.T) {
 	clientName := "Client One"
 	if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName, ClientType: spec.ClientPublic,
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		GrantTypes: []spec.GrantType{spec.GrantDeviceCode}, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,8 @@ func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {
 	now := time.Now().UTC()
 	mustSave(t, oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "agent-client", ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
+		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
+		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
 	}))
 	if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
 		AgentID: agentID, ClientID: "agent-client", CreatedAt: now,

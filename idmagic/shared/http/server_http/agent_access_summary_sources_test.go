@@ -88,7 +88,8 @@ func summarySourceDeps(t *testing.T) Deps {
 	// 外部キーがあるので束縛先の行は作り、読み取りからは隠して「欠落した束縛先」にする。
 	mustSave(t, d.OAuth2.ClientRepo.Save(t.Context(), &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "missing-client", ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
+		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
+		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
 	}))
 	if _, err := d.IdManagement.AgentRepo.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: rows.ID("agent"), ClientID: "missing-client", CreatedAt: now}); err != nil {
 		t.Fatal(err)

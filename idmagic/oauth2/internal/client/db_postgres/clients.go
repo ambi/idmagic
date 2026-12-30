@@ -220,6 +220,9 @@ func textOrNil(s *string) pgtype.Text {
 }
 
 func (r *OAuth2ClientRepository) InsertClientMetadataDocument(ctx context.Context, c *oauthdomain.OAuth2Client) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	count, err := oauth2pg.New(r.Pool).InsertClientMetadataDocument(ctx, oauth2pg.InsertClientMetadataDocumentParams{
 		TenantID: c.TenantID, ClientID: c.ClientID, Scope: c.Scope,
 		IDTokenSignedResponseAlg: string(c.IDTokenSignedResponseAlg), CreatedAt: c.CreatedAt,
@@ -231,6 +234,9 @@ func (r *OAuth2ClientRepository) InsertClientMetadataDocument(ctx context.Contex
 }
 
 func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2Client) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	redirectURIs, err := json.Marshal(c.RedirectURIs)
 	if err != nil {
 		return err

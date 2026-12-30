@@ -30,11 +30,12 @@ func seedSupervisionAgent(t *testing.T, repo agentports.AgentRepository, id, cli
 	now, owner := time.Now().UTC(), pgstore.ID("owner_1")
 	pgstore.SeedUsers(t, kernel.DefaultTenantID, owner)
 	if err := repo.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
-		ID: id, TenantID: kernel.DefaultTenantID, Name: id, Kind: kind, OwnerUserID: owner,
+		ID: id, TenantID: kernel.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: owner,
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
+	pgstore.StoreAgentKind(t, id, string(kind))
 	if clientID != "" {
 		pgstore.SeedClients(t, kernel.DefaultTenantID, clientID)
 		if _, err := repo.AddBinding(testing_tenant.Default(context.Background()), &agentdomain.AgentCredentialBinding{

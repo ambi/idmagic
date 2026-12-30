@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadports "github.com/ambi/idmagic/idmagic/workloadidentity/internal/ports"
 )
@@ -25,12 +26,18 @@ func RunWAGAgentLinks(t *testing.T, f WAGAgentLinkFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Repository.Create(ctx, workloaddomain.WAGProvider{
+	links := workloaddomain.WAGProvider{
 		ID: f.ProviderID, TenantID: f.TenantA, Name: "links", Issuer: "https://links.example.test", Profile: workloaddomain.WAGProfileGeneric,
 		IdentityClaim: "sub", Enabled: true, Revision: 1,
-	}); err != nil {
+	}
+	if err := f.Repository.Create(ctx, links); err != nil {
 		t.Fatal(err)
 	}
+	load := func() (*workloaddomain.WAGProvider, error) { return f.Repository.Find(ctx, f.TenantA, f.ProviderID) }
+	testing_invariants.RequireRejected(t, links,
+		func(p *workloaddomain.WAGProvider) error { return f.Repository.Create(ctx, *p) }, load)
+	testing_invariants.RequireRejected(t, links,
+		func(p *workloaddomain.WAGProvider) error { _, err := f.Repository.Update(ctx, *p); return err }, load)
 	revision := func() int64 {
 		t.Helper()
 		provider, err := f.Repository.Find(ctx, f.TenantA, f.ProviderID)

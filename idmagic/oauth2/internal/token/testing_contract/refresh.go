@@ -10,6 +10,7 @@ import (
 	tokendomain "github.com/ambi/idmagic/idmagic/oauth2/internal/token/domain"
 	tokenports "github.com/ambi/idmagic/idmagic/oauth2/internal/token/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -134,6 +135,9 @@ func refreshRoundTrip(t *testing.T, f RefreshFixture) {
 		t.Fatal("全項目を埋めた記録を読めない")
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireRejected(t, *full,
+		func(r *tokendomain.RefreshTokenRecord) error { return f.Store.Save(context.Background(), r) },
+		func() (*tokendomain.RefreshTokenRecord, error) { return findRefresh(t, f, full.Hash), nil })
 }
 
 // refreshTenant は、読み出した記録が発行したテナントを持つことを確かめる。FindByHash はテナントで絞らずに引くので、

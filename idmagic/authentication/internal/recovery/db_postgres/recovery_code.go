@@ -20,12 +20,16 @@ func (r *RecoveryCodeRepository) ListBySub(ctx context.Context, sub string) ([]*
 	}
 	out := make([]*recoverydomain.RecoveryCode, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, &recoverydomain.RecoveryCode{
+		code := &recoverydomain.RecoveryCode{
 			UserID:      row.UserID,
 			CodeHash:    row.CodeHash,
 			GeneratedAt: row.GeneratedAt,
 			ConsumedAt:  timestamptzPtr(row.ConsumedAt),
-		})
+		}
+		if err := code.Validate(); err != nil {
+			return nil, err
+		}
+		out = append(out, code)
 	}
 	return out, nil
 }
@@ -37,6 +41,11 @@ func (r *RecoveryCodeRepository) ReplaceAll(
 	sub string,
 	codes []*recoverydomain.RecoveryCode,
 ) error {
+	for _, c := range codes {
+		if err := c.Validate(); err != nil {
+			return err
+		}
+	}
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return err

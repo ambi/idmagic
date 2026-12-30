@@ -40,12 +40,18 @@ var timeType = reflect.TypeFor[time.Time]()
 func AssertEqual[T any](tb testing.TB, want, got T, except ...Exempt) {
 	tb.Helper()
 	typ := reflect.TypeFor[T]()
-	skip := exemptPaths(tb, typ, except)
-	var diffs []string
-	compare(reflect.ValueOf(&want).Elem(), reflect.ValueOf(&got).Elem(), "", "", skip, &diffs)
-	if len(diffs) > 0 {
+	if diffs := diff(want, got, exemptPaths(tb, typ, except)); len(diffs) > 0 {
 		tb.Fatalf("読み戻した %s が保存した値と異なる:\n  %s", typ, strings.Join(diffs, "\n  "))
 	}
+}
+
+// Diff は、AssertEqual と同じ基準で異なる項目を返す。
+func Diff[T any](want, got T) []string { return diff(want, got, nil) }
+
+func diff[T any](want, got T, skip map[string]bool) []string {
+	var diffs []string
+	compare(reflect.ValueOf(&want).Elem(), reflect.ValueOf(&got).Elem(), "", "", skip, &diffs)
+	return diffs
 }
 
 // RequireFullyPopulated は、fixture のどの項目もゼロ値でないことを確かめる。

@@ -76,7 +76,7 @@ func newIDJAGIssueFixture(t *testing.T) *idJagIssueFixture {
 		TenantID: kernel.DefaultTenantID, ID: pgstore.ID("p1"), ClientID: "client", Audience: idJagAudience,
 		RelyingPartyClientID: "chat-rp", TargetClientID: "f53f191f9311af35",
 		Resources: []string{idJagResource}, Scopes: []string{"chat.read", "chat.history"},
-		AuthorizationDetailTypes: []string{"chat_read"},
+		AuthorizationDetailTypes: []string{spec.ApprovedOperationDetailType},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestIssueIDJAG_REQ_OAUTH2_066(t *testing.T) {
 	t.Run("scope and details are narrowed", func(t *testing.T) {
 		f := newIDJAGIssueFixture(t)
 		f.in.Scope = "chat.read admin"
-		f.in.AuthorizationDetails = []spec.AuthorizationDetail{{Type: "chat_read"}, {Type: "secret"}}
+		f.in.AuthorizationDetails = []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}, {Type: "secret"}}
 		res, err := f.issue()
 		if err != nil {
 			t.Fatal(err)
@@ -117,7 +117,7 @@ func TestIssueIDJAG_REQ_OAUTH2_066(t *testing.T) {
 			len(got.Resources) != 1 || got.Resources[0] != idJagResource || got.AuthTime != 100 || got.SenderConstraint != nil || got.Email != "" {
 			t.Fatalf("ID-JAG input = %+v", got)
 		}
-		if len(got.AuthorizationDetails) != 1 || got.AuthorizationDetails[0].Type != "chat_read" {
+		if len(got.AuthorizationDetails) != 1 || got.AuthorizationDetails[0].Type != spec.ApprovedOperationDetailType {
 			t.Fatalf("details = %+v", got.AuthorizationDetails)
 		}
 		issued, ok := f.events[len(f.events)-1].(*oauthdomain.IdJagIssued)

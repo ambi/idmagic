@@ -22,7 +22,7 @@ func agentGuardrailFromRow(tenantID, scopeKey string, limits []byte, updatedAt t
 	if err := json.Unmarshal(limits, &policy.AgentGuardrailLimits); err != nil {
 		return nil, err
 	}
-	return policy, nil
+	return policy, policy.Validate()
 }
 
 func (r *AgentGuardrailPolicyRepository) ListEffective(ctx context.Context, tenantID string, agentIDs []string) ([]*oauthdomain.AgentGuardrailPolicy, error) {
@@ -55,6 +55,9 @@ func (r *AgentGuardrailPolicyRepository) Find(ctx context.Context, tenantID, age
 }
 
 func (r *AgentGuardrailPolicyRepository) Save(ctx context.Context, policy *oauthdomain.AgentGuardrailPolicy, expectedVersion string) error {
+	if err := policy.Validate(); err != nil {
+		return err
+	}
 	limits, err := json.Marshal(policy.AgentGuardrailLimits)
 	if err != nil {
 		return err

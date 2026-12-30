@@ -15,6 +15,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/actiontoken"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 // Fixture provides one isolated set of persistence adapters and the
@@ -89,6 +90,9 @@ func runUserRepository(t *testing.T, newFixture NewFixture) {
 		if bySub.Email == nil || *bySub.Email != *stored.Email || !bySub.CreatedAt.Equal(f.Now) {
 			t.Fatalf("round trip lost fields: %+v", bySub)
 		}
+		testing_invariants.RequireRejected(t, *stored,
+			func(u *userdomain.User) error { return f.Users.Save(ctx, u) },
+			func() (*userdomain.User, error) { return f.Users.FindBySub(ctx, stored.ID) })
 		byUsername, err := f.Users.FindByUsername(ctx, f.TenantA, "alice")
 		if err != nil || byUsername == nil || byUsername.ID != stored.ID {
 			t.Fatalf("FindByUsername = (%+v, %v), want %s", byUsername, err, stored.ID)
@@ -668,6 +672,17 @@ func runTenantAttributeSchema(t *testing.T, newFixture NewFixture) {
 	if err != nil || got == nil || len(got.Attributes) != 1 || got.Attributes[0].Key != "region" {
 		t.Fatalf("FindByTenant = (%+v, %v), want round trip", got, err)
 	}
+	testing_invariants.RequireRejected(t, *want,
+		func(s *userdomain.TenantUserAttributeSchema) error { return f.Schemas.Save(ctx, s) },
+		func() (*userdomain.TenantUserAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
+	testing_invariants.RequireRejected(t, *want,
+		func(s *userdomain.TenantUserAttributeSchema) error {
+			_, err := f.Schemas.Update(ctx, f.TenantA, func(*userdomain.TenantUserAttributeSchema) (*userdomain.TenantUserAttributeSchema, error) {
+				return s, nil
+			})
+			return err
+		},
+		func() (*userdomain.TenantUserAttributeSchema, error) { return f.Schemas.FindByTenant(ctx, f.TenantA) })
 	got.Attributes[0].Key = "mutated"
 	again, err := f.Schemas.FindByTenant(ctx, f.TenantA)
 	if err != nil || again == nil || again.Attributes[0].Key != "region" {

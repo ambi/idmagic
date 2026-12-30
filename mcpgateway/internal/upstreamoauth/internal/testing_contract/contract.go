@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"
 )
@@ -99,6 +100,11 @@ func connectorContract(t *testing.T, f Fixture) {
 	if missing, err := f.Connectors.Find(ctx, f.TenantA, "not-a-uuid"); err != nil || missing != nil {
 		t.Fatalf("malformed id: %+v, %v", missing, err)
 	}
+	load := func() (*upstreamoauthdomain.Connector, error) { return f.Connectors.Find(ctx, f.TenantA, created.ID) }
+	testing_invariants.RequireRejected(t, *found,
+		func(c *upstreamoauthdomain.Connector) error { return f.Connectors.Create(ctx, c) }, load)
+	testing_invariants.RequireRejected(t, *found,
+		func(c *upstreamoauthdomain.Connector) error { return f.Connectors.Update(ctx, c) }, load)
 	stale := *found
 	found.Name = "c1 renamed"
 	if err := f.Connectors.Update(ctx, found); err != nil {

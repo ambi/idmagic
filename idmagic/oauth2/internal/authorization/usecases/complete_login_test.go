@@ -29,7 +29,7 @@ func TestCompleteLoginRequiresCompletedAuthenticationAndConsent(t *testing.T) {
 			req := &oauthdomain.AuthorizationRequest{
 				ID: "11111111-2222-4333-8444-555555555555", TenantID: tenancydomain.DefaultTenantID,
 				ClientID: "client-1", Scope: "openid", RedirectURI: "https://example.com/cb",
-				State: state, ExpiresAt: now.Add(10 * time.Minute),
+				ResponseType: spec.ResponseTypeCode, State: state, CreatedAt: now, ExpiresAt: now.Add(10 * time.Minute),
 			}
 			if state == spec.AuthFlowConsented {
 				sub := "user-1"
@@ -83,12 +83,16 @@ func TestCompleteLogin(t *testing.T) {
 			ClientID:            "client-1",
 			Scope:               "openid profile",
 			RedirectURI:         "https://example.com/cb",
+			ResponseType:        spec.ResponseTypeCode,
 			State:               spec.AuthFlowAuthenticated,
+			CreatedAt:           now,
 			ExpiresAt:           now.Add(10 * time.Minute),
 			CodeChallenge:       "challenge-value",
 			CodeChallengeMethod: "S256",
 		}
-		_ = requestStore.Save(ctx, req)
+		if err := requestStore.Save(ctx, req); err != nil {
+			t.Fatal(err)
+		}
 
 		in := CompleteLoginInput{
 			RequestID: reqID,
@@ -142,15 +146,18 @@ func TestCompleteLogin(t *testing.T) {
 
 	t.Run("MismatchedTenant", func(t *testing.T) {
 		req := &oauthdomain.AuthorizationRequest{
-			ID:        "33333333-3333-3333-3333-333333333333",
-			TenantID:  "another-tenant",
+			ID:       "33333333-3333-4333-8333-333333333333",
+			TenantID: "another-tenant",
+			ClientID: "client-1", RedirectURI: "https://example.com/cb", ResponseType: spec.ResponseTypeCode, CreatedAt: now,
 			State:     spec.AuthFlowReceived,
 			ExpiresAt: now.Add(10 * time.Minute),
 		}
-		_ = requestStore.Save(ctx, req)
+		if err := requestStore.Save(ctx, req); err != nil {
+			t.Fatal(err)
+		}
 
 		in := CompleteLoginInput{
-			RequestID: "33333333-3333-3333-3333-333333333333",
+			RequestID: "33333333-3333-4333-8333-333333333333",
 			Sub:       "user-1",
 			AuthTime:  now,
 		}
@@ -163,15 +170,18 @@ func TestCompleteLogin(t *testing.T) {
 
 	t.Run("RequestExpired", func(t *testing.T) {
 		req := &oauthdomain.AuthorizationRequest{
-			ID:        "44444444-4444-4444-4444-444444444444",
-			TenantID:  tenancydomain.DefaultTenantID,
+			ID:       "44444444-4444-4444-8444-444444444444",
+			TenantID: tenancydomain.DefaultTenantID,
+			ClientID: "client-1", RedirectURI: "https://example.com/cb", ResponseType: spec.ResponseTypeCode, CreatedAt: now,
 			State:     spec.AuthFlowReceived,
 			ExpiresAt: now.Add(-1 * time.Minute),
 		}
-		_ = requestStore.Save(ctx, req)
+		if err := requestStore.Save(ctx, req); err != nil {
+			t.Fatal(err)
+		}
 
 		in := CompleteLoginInput{
-			RequestID: "44444444-4444-4444-4444-444444444444",
+			RequestID: "44444444-4444-4444-8444-444444444444",
 			Sub:       "user-1",
 			AuthTime:  now,
 		}
@@ -182,7 +192,7 @@ func TestCompleteLogin(t *testing.T) {
 		}
 
 		// Expiredに遷移していることの確認
-		updated, _ := requestStore.Find(ctx, "44444444-4444-4444-4444-444444444444")
+		updated, _ := requestStore.Find(ctx, "44444444-4444-4444-8444-444444444444")
 		if updated.State != spec.AuthFlowExpired {
 			t.Errorf("expected state AuthFlowExpired, got %v", updated.State)
 		}
@@ -190,15 +200,18 @@ func TestCompleteLogin(t *testing.T) {
 
 	t.Run("AlreadyProcessedState", func(t *testing.T) {
 		req := &oauthdomain.AuthorizationRequest{
-			ID:        "55555555-5555-5555-5555-555555555555",
-			TenantID:  tenancydomain.DefaultTenantID,
+			ID:       "55555555-5555-4555-8555-555555555555",
+			TenantID: tenancydomain.DefaultTenantID,
+			ClientID: "client-1", RedirectURI: "https://example.com/cb", ResponseType: spec.ResponseTypeCode, CreatedAt: now,
 			State:     spec.AuthFlowCodeIssued,
 			ExpiresAt: now.Add(10 * time.Minute),
 		}
-		_ = requestStore.Save(ctx, req)
+		if err := requestStore.Save(ctx, req); err != nil {
+			t.Fatal(err)
+		}
 
 		in := CompleteLoginInput{
-			RequestID: "55555555-5555-5555-5555-555555555555",
+			RequestID: "55555555-5555-4555-8555-555555555555",
 			Sub:       "user-1",
 			AuthTime:  now,
 		}

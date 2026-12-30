@@ -20,23 +20,23 @@ import (
 // read では昇格列を payload に overlay して単文 CAS による payload の陳腐化を隠す。
 type AuthorizationCodeStore struct{ Pool sharedpg.DB }
 
-func codeFromPayload(payload []byte) (*oauthdomain.AuthorizationCodeRecord, error) {
+func codeFromPayload(payload []byte, state string, redeemedAt pgtype.Timestamptz, family, accessJTI pgtype.Text) (*oauthdomain.AuthorizationCodeRecord, error) {
 	var rec oauthdomain.AuthorizationCodeRecord
 	if err := json.Unmarshal(payload, &rec); err != nil {
 		return nil, err
 	}
-	return &rec, nil
-}
-
-func overlayCode(rec *oauthdomain.AuthorizationCodeRecord, state string, redeemedAt pgtype.Timestamptz, family, accessJTI pgtype.Text) {
 	rec.State = spec.AuthorizationCodeRecordState(state)
 	rec.RedeemedAt = timestamptzPtr(redeemedAt)
 	rec.IssuedFamilyID = textPtr(family)
 	rec.IssuedAccessJTI = textPtr(accessJTI)
+	return &rec, rec.Validate()
 }
 
 func (s *AuthorizationCodeStore) Save(ctx context.Context, code *oauthdomain.AuthorizationCodeRecord) error {
 	code.TenantID = tenantports.TenantID(ctx)
+	if err := code.Validate(); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(code)
 	if err != nil {
 		return err
@@ -64,12 +64,7 @@ func (s *AuthorizationCodeStore) Find(ctx context.Context, code string) (*oauthd
 	if err != nil {
 		return nil, err
 	}
-	rec, err := codeFromPayload(row.Payload)
-	if err != nil {
-		return nil, err
-	}
-	overlayCode(rec, row.State, row.RedeemedAt, row.IssuedFamilyID, row.IssuedAccessJti)
-	return rec, nil
+	return codeFromPayload(row.Payload, row.State, row.RedeemedAt, row.IssuedFamilyID, row.IssuedAccessJti)
 }
 
 func (s *AuthorizationCodeStore) Redeem(ctx context.Context, code string, now time.Time) (*oauthdomain.AuthorizationCodeRecord, error) {
@@ -84,12 +79,7 @@ func (s *AuthorizationCodeStore) Redeem(ctx context.Context, code string, now ti
 	if err != nil {
 		return nil, err
 	}
-	rec, err := codeFromPayload(row.Payload)
-	if err != nil {
-		return nil, err
-	}
-	overlayCode(rec, row.State, row.RedeemedAt, row.IssuedFamilyID, row.IssuedAccessJti)
-	return rec, nil
+	return codeFromPayload(row.Payload, row.State, row.RedeemedAt, row.IssuedFamilyID, row.IssuedAccessJti)
 }
 
 func (s *AuthorizationCodeStore) MarkExpired(ctx context.Context, code string) (*oauthdomain.AuthorizationCodeRecord, error) {
@@ -103,12 +93,7 @@ func (s *AuthorizationCodeStore) MarkExpired(ctx context.Context, code string) (
 	if err != nil {
 		return nil, err
 	}
-	rec, err := codeFromPayload(row.Payload)
-	if err != nil {
-		return nil, err
-	}
-	overlayCode(rec, row.State, row.RedeemedAt, row.IssuedFamilyID, row.IssuedAccessJti)
-	return rec, nil
+	return codeFromPayload(row.Payload, row.State, row.RedeemedAt, row.IssuedFamilyID, row.IssuedAccessJti)
 }
 
 func (s *AuthorizationCodeStore) LinkFamily(ctx context.Context, code, familyID string) error {

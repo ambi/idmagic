@@ -60,8 +60,10 @@ const (
 	apiTokenAdminSub   = "90b1b286-043f-4b76-92e4-23c74608f5ea"
 	apiTokenTargetSub  = "75a34976-ea1b-48da-a7ba-0c80731fc1db"
 	apiTokenRSClientID = "resource-server"
-	apiTokenRSSecret   = "resource-server-secret"
-	apiTokenOtherRealm = "acme"
+	// 登録した client_id は全テナントで一意なので、別のテナントには別の client_id で置く。
+	apiTokenOtherRSClientID = "acme-resource-server"
+	apiTokenRSSecret        = "resource-server-secret"
+	apiTokenOtherRealm      = "acme"
 	// テナントの ID は realm の名前と別に持つ。
 	apiTokenOtherTenantID = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a31"
 	apiTokenHostTenantID  = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a32"
@@ -132,14 +134,14 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 	}))
 
 	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
-	for _, tenantID := range []string{tenancydomain.DefaultTenantID, apiTokenOtherTenantID} {
+	for tenantID, clientID := range map[string]string{
+		tenancydomain.DefaultTenantID: apiTokenRSClientID, apiTokenOtherTenantID: apiTokenOtherRSClientID,
+	} {
 		secretHash := oauthdomain.HashClientSecret(apiTokenRSSecret)
 		mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenantID, ClientID: apiTokenRSClientID, ClientSecretHash: &secretHash,
+			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenantID, ClientID: clientID, ClientSecretHash: &secretHash,
 			ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 			GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: created, UpdatedAt: created,
-			// 発行した client_id は全テナントで一意なので、2 つ目のテナントには Client ID Metadata Document の写しを置く。
-			MetadataDocument: tenantID != tenancydomain.DefaultTenantID,
 		}))
 	}
 
@@ -329,7 +331,11 @@ func (s *apiTokenStack) postForm(t *testing.T, path string, form url.Values, bas
 	request := httptest.NewRequest(http.MethodPost, apiTokenIssuer+path, strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if basicAuth {
-		request.SetBasicAuth(apiTokenRSClientID, apiTokenRSSecret)
+		clientID := apiTokenRSClientID
+		if strings.HasPrefix(path, "/realms/"+apiTokenOtherRealm+"/") {
+			clientID = apiTokenOtherRSClientID
+		}
+		request.SetBasicAuth(clientID, apiTokenRSSecret)
 	}
 	return s.do(request)
 }

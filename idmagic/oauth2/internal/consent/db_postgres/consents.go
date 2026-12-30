@@ -76,7 +76,7 @@ func consentFromRow(row consentRow) (*oauthdomain.Consent, error) {
 	if c.RevokedAt != nil {
 		c.State = oauthdomain.ConsentRevoked
 	}
-	return c, nil
+	return c, c.Validate()
 }
 
 func consentsFromRows[R any](rows []*R, toRow func(*R) consentRow) ([]*oauthdomain.Consent, error) {
@@ -176,6 +176,9 @@ func (r *ConsentRepository) ListPageBefore(ctx context.Context, tenantID, before
 }
 
 func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	scopes, err := json.Marshal(c.Scopes)
 	if err != nil {
 		return err
@@ -307,6 +310,9 @@ func (r *ConsentRepository) ListAgentDelegationPageBefore(ctx context.Context, t
 }
 
 func (r *ConsentRepository) SaveAgentDelegation(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	scopes, err := json.Marshal(c.Scopes)
 	if err != nil {
 		return err

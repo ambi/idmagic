@@ -26,7 +26,7 @@ func approvalFromPayload(payload []byte, state string, interval pgtype.Int4, las
 	rec.State = spec.ApprovalRequestState(state)
 	rec.IntervalSeconds = int(interval.Int32)
 	rec.LastPolledAt = timestamptzPtr(lastPolledAt)
-	return &rec, nil
+	return &rec, rec.Validate()
 }
 
 func (s *ApprovalRequestStore) Save(ctx context.Context, rec *approvaldomain.ApprovalRequest) error {
@@ -36,6 +36,9 @@ func (s *ApprovalRequestStore) Save(ctx context.Context, rec *approvaldomain.App
 
 // writeApprovalRequest は記録を書く。CIBA だけが持つ auth_req_id と間隔は、評価の起票では NULL にする。
 func writeApprovalRequest(ctx context.Context, q *Queries, rec *approvaldomain.ApprovalRequest) error {
+	if err := rec.Validate(); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(rec)
 	if err != nil {
 		return err

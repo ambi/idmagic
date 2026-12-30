@@ -13,6 +13,7 @@ import (
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 )
@@ -114,6 +115,9 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindAll にクライアントがない: %+v", all)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *all[index], applicationID)
+	testing_invariants.RequireRejected(t, *full,
+		func(c *oauthdomain.OAuth2Client) error { return f.Repository.Save(context.Background(), c) },
+		func() (*oauthdomain.OAuth2Client, error) { return find(t, f, f.TenantID, full.ClientID), nil })
 }
 
 //spec:covers REQ-OAUTH2-118, REQ-APPLICATION-007: 同じ URL の許可とスコープ上限はテナントごとに独立している。
@@ -133,6 +137,11 @@ func metadataDocumentIsolation(t *testing.T, f Fixture) {
 		if err := f.Repository.InsertClientMetadataDocument(t.Context(), c); !errors.Is(err, clientports.ErrClientAlreadyRegistered) {
 			t.Fatalf("duplicate error=%v", err)
 		}
+		testing_invariants.RequireRejected(t, *c,
+			func(c *oauthdomain.OAuth2Client) error {
+				return f.Repository.InsertClientMetadataDocument(t.Context(), c)
+			},
+			func() (*oauthdomain.OAuth2Client, error) { return find(t, f, tenant, url), nil })
 	}
 	for _, tenant := range []string{f.TenantID, f.OtherTenantID} {
 		got := find(t, f, tenant, url)

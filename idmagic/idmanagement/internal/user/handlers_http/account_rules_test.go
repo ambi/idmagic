@@ -7,6 +7,7 @@ package handlers_http_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -34,8 +35,9 @@ type accountRulesServer struct {
 	events *[]spec.DomainEvent
 }
 
-// newAccountRulesServer は管理者用の属性 `employee_number`（admin_readable、本人は編集不可）を
-// テナントのスキーマに定義し、それと組み込みの `nickname` を持つ利用者を置く。
+// newAccountRulesServer は、本人が読めない属性 `internal_grade`（admin_readable）と `internal_note`
+// （private）をテナントのスキーマに定義し、それらと組み込みの `nickname`、本人が編集できない組み込みの
+// `employee_number` を持つ利用者を置く。
 func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User) {
 	t.Helper()
 	ctx := context.Background()
@@ -43,6 +45,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	user.Attributes = map[string]userdomain.AttributeValue{
 		"nickname":        {Type: idmdomain.AttributeTypeString, String: new("davey")},
 		"employee_number": {Type: idmdomain.AttributeTypeString, String: new("E-100")},
+		"internal_grade":  {Type: idmdomain.AttributeTypeString, String: new("G4")},
 		"internal_note":   {Type: idmdomain.AttributeTypeString, String: new("internal")},
 	}
 	users := pgstore.NewUserRepository(t)
@@ -52,7 +55,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
-			{Key: "employee_number", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable, PII: true},
+			{Key: "internal_grade", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable, PII: true},
 			{Key: "internal_note", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate},
 		},
 		CreatedAt: now, UpdatedAt: now,
@@ -192,13 +195,14 @@ func TestAccountDataExportOmitsAttributesTheUserCannotRead(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"employee_number", "internal_note"} {
+	for _, key := range []string{"internal_grade", "internal_note"} {
 		if _, leaked := body.Profile.Attributes[key]; leaked {
 			t.Fatalf("本人が読めない %s がエクスポートに含まれた: %+v", key, body.Profile.Attributes)
 		}
 	}
-	if _, ok := body.Profile.Attributes["nickname"]; !ok || len(body.Profile.Attributes) != 1 {
-		t.Fatalf("attributes=%+v, want only nickname", body.Profile.Attributes)
+	keys := slices.Sorted(maps.Keys(body.Profile.Attributes))
+	if !slices.Equal(keys, []string{"employee_number", "nickname"}) {
+		t.Fatalf("attributes=%+v, want only employee_number and nickname", body.Profile.Attributes)
 	}
 }
 

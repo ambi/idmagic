@@ -7,6 +7,7 @@ import (
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 // runQuarantineTasks は保留の保存と、前のジョブを含む pending のページングを両実装で検査する。
@@ -36,6 +37,9 @@ func runQuarantineTasks(t *testing.T, f Fixture) {
 		if created, err := f.Tasks.Save(ctx, task); err != nil || !created {
 			t.Fatalf("Save=%v error=%v", created, err)
 		}
+		testing_invariants.RequireRejected(t, *task,
+			func(d *provisioningdomain.ProvisioningTask) error { _, err := f.Tasks.Save(ctx, d); return err },
+			func() (*provisioningdomain.ProvisioningTask, error) { return f.Tasks.Find(ctx, f.TenantA, id) })
 	}
 	checkTaskPages(t, f, ids, createdAt)
 	jobID, otherJobID := newID(), newID()

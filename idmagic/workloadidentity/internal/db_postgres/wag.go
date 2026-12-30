@@ -56,6 +56,9 @@ func (r *WAGRepository) Find(ctx context.Context, tenantID, id string) (*workloa
 }
 
 func (r *WAGRepository) Create(ctx context.Context, provider workloaddomain.WAGProvider) error {
+	if err := provider.Validate(); err != nil {
+		return err
+	}
 	partition, err := json.Marshal(provider.IssuerPartition)
 	if err != nil {
 		return err
@@ -89,6 +92,9 @@ func (r *WAGRepository) Create(ctx context.Context, provider workloaddomain.WAGP
 }
 
 func (r *WAGRepository) Update(ctx context.Context, provider workloaddomain.WAGProvider) (bool, error) {
+	if err := provider.Validate(); err != nil {
+		return false, err
+	}
 	keys, err := json.Marshal(provider.JWKS)
 	if err != nil {
 		return false, err
@@ -174,5 +180,5 @@ func wagProviderFromRow(row *WorkloadWagProvider) (*workloaddomain.WAGProvider, 
 	if err := json.Unmarshal(row.Jwks, &provider.JWKS); err != nil {
 		return nil, err
 	}
-	return provider, nil
+	return provider, provider.Validate()
 }

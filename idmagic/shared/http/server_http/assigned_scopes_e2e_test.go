@@ -265,3 +265,26 @@ func TestOmittedScopeDefaultsToTheAssignedScopesOfTheAgent(t *testing.T) {
 		t.Fatalf("beyond the assignment status=%d body=%v", status, body)
 	}
 }
+
+// スコープを登録していない接続先に scope を省いて認可を求めると、要求したスコープは一つもない。範囲を絞る
+// スコープがなくても、割当と同意があればトークンを得られる。
+//
+//spec:covers REQ-OAUTH2-124: スコープを登録していない接続先へ scope を省いた認可の要求は、同意を経てトークンを発行する
+func TestOmittedScopeForAServerWithoutScopesReachesTheToken(t *testing.T) {
+	t.Parallel()
+	f := newAssignedScopePath(t)
+	client, err := f.s.Clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, f.clientID)
+	if err != nil || client == nil {
+		t.Fatalf("client=%v err=%v", client, err)
+	}
+	client.GrantTypes, client.Scope = []spec.GrantType{spec.GrantAuthorizationCode}, "openid"
+	if err := f.s.Clients.Save(t.Context(), client); err != nil {
+		t.Fatal(err)
+	}
+	f.changeServer(t, func(server *oauthdomain.McpResourceServer) { server.Scopes = nil })
+	f.assignEverything(t, f.serverID, "agent", assignedAgent)
+	f.assignEverything(t, f.serverID, "user", stack.UserID)
+	if status, issued := f.issue(t, ""); status != http.StatusOK || issued["access_token"] == nil {
+		t.Fatalf("status=%d body=%v", status, issued)
+	}
+}

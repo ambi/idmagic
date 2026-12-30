@@ -82,6 +82,9 @@ func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutat
 		return err
 	}
 	if mutation.Rule != nil {
+		if err := mutation.Rule.Validate(); err != nil {
+			return err
+		}
 		refs, err := json.Marshal(mutation.Rule.ReferencedAttributes)
 		if err != nil {
 			return err
@@ -138,6 +141,9 @@ func commitGroupImportDeletion(ctx context.Context, tx pgx.Tx, quotas tenantport
 }
 
 func saveGroupInTx(ctx context.Context, tx pgx.Tx, group *groupdomain.Group) error {
+	if err := group.Validate(); err != nil {
+		return err
+	}
 	roles := group.Roles
 	if roles == nil {
 		roles = []string{}

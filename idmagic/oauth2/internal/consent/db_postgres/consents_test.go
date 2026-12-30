@@ -33,7 +33,7 @@ func TestConsentRepositoryListPageByTenant(t *testing.T) {
 		userIDs = append(userIDs, u.ID)
 		if err := repo.Save(ctx, tenant.ID, &oauthdomain.Consent{
 			UserID: u.ID, ClientID: client.ClientID, Scopes: []string{"read"},
-			GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
+			State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 		}); err != nil {
 			t.Fatalf("save consent: %v", err)
 		}
@@ -86,14 +86,14 @@ func TestAgentDelegationRowsStayOutOfClientConsents(t *testing.T) {
 	}
 	if err := repo.Save(ctx, tenant.ID, &oauthdomain.Consent{
 		UserID: user.ID, ClientID: client.ClientID, Scopes: []string{"read"},
-		GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
+		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 	}); err != nil {
 		t.Fatalf("save consent: %v", err)
 	}
 	future := time.Now().UTC().Add(time.Hour)
 	grant := &oauthdomain.Consent{
 		UserID: user.ID, AgentID: agentID, Scopes: []string{"read", "write"},
-		GrantedAt: time.Now().UTC(), ExpiresAt: future,
+		State: oauthdomain.ConsentGranted, GrantedAt: time.Now().UTC(), ExpiresAt: future,
 	}
 	if err := repo.SaveAgentDelegation(ctx, tenant.ID, grant); err != nil {
 		t.Fatalf("save grant: %v", err)

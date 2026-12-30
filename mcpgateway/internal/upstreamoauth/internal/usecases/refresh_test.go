@@ -70,7 +70,8 @@ func newFixture(t *testing.T, access, refresh string, expiresIn time.Duration) *
 	f := &fixture{upstream: &fakeUpstream{}, now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 	f.connector = &upstreamoauthdomain.Connector{
 		ID: uuid.NewV4().String(), TenantID: testTenant, Name: "c", Status: upstreamoauthdomain.ConnectorActive,
-		TokenEndpoint: "https://idp.example.com/t", Version: 1,
+		AuthorizationEndpoint: "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t", Version: 1,
+		ClientID: "client", ClientSecret: "secret",
 		RegistrationMethod: upstreamoauthdomain.RegistrationManual, TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UpdatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 	}

@@ -150,7 +150,8 @@ func TestApprovalToolName(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := clock.Now().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: pgstore.ID("admin"), ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
+	digest := "digest"
+	request := &approvaldomain.ApprovalRequest{Initiator: approvaldomain.InitiatedByResourceServer, OperationDigest: &digest, ID: id, UserID: pgstore.ID("admin"), ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, request.ClientID)
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 	authorizationports "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -61,6 +62,9 @@ func parRoundTrip(t *testing.T, f PARFixture) {
 		t.Fatalf("Find = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, want, *got)
+	testing_invariants.RequireRejected(t, want,
+		func(p *authorizationdomain.PARRecord) error { return f.Store.Save(ctx, p) },
+		func() (*authorizationdomain.PARRecord, error) { return f.Store.Find(ctx, want.RequestURI) })
 }
 
 // parConsumeOnce は、期限内の要求が一度だけ消費されることを確かめる。認可エンドポイントは、nil を受け取れば

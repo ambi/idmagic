@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -82,6 +83,9 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindByRealm = (%+v, %v)", byRealm, err)
 	}
 	testing_roundtrip.AssertEqual(t, full, *byRealm, quotaOwned...)
+	testing_invariants.RequireRejected(t, full,
+		func(tenant *tenancydomain.Tenant) error { return f.Repository.Save(ctx, tenant) },
+		func() (*tenancydomain.Tenant, error) { return find(t, f, full.ID), nil })
 	all, err := f.Repository.FindAll(ctx)
 	if err != nil {
 		t.Fatalf("FindAll: %v", err)

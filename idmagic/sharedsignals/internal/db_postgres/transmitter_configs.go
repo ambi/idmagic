@@ -12,12 +12,13 @@ import (
 // SsfTransmitterConfigRepository は SsfTransmitterConfig を PostgreSQL に永続化する。
 type SsfTransmitterConfigRepository struct{ Pool sharedpg.DB }
 
-func transmitterConfigFromRow(row *SsfTransmitterConfig) *ssdomain.SsfTransmitterConfig {
-	return &ssdomain.SsfTransmitterConfig{
+func transmitterConfigFromRow(row *SsfTransmitterConfig) (*ssdomain.SsfTransmitterConfig, error) {
+	c := &ssdomain.SsfTransmitterConfig{
 		StreamID: row.StreamID, DeliveryEndpoint: row.DeliveryEndpoint, Audience: row.Audience,
 		DeliveryAuthorization: textPtrOrNil(row.DeliveryAuthorization),
 		MaxDeliveryAttempts:   int(row.MaxDeliveryAttempts),
 	}
+	return c, c.Validate()
 }
 
 func (r *SsfTransmitterConfigRepository) FindByStream(ctx context.Context, tenantID, streamID string) (*ssdomain.SsfTransmitterConfig, error) {
@@ -31,10 +32,13 @@ func (r *SsfTransmitterConfigRepository) FindByStream(ctx context.Context, tenan
 	if err != nil {
 		return nil, err
 	}
-	return transmitterConfigFromRow(row), nil
+	return transmitterConfigFromRow(row)
 }
 
 func (r *SsfTransmitterConfigRepository) Save(ctx context.Context, tenantID string, c *ssdomain.SsfTransmitterConfig) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	return New(r.Pool).SaveSsfTransmitterConfig(ctx, SaveSsfTransmitterConfigParams{
 		StreamID: c.StreamID, TenantID: tenantID, DeliveryEndpoint: c.DeliveryEndpoint, Audience: c.Audience,
 		DeliveryAuthorization: textOrNilPtr(c.DeliveryAuthorization),

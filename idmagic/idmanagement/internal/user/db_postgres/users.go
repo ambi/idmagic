@@ -414,6 +414,9 @@ func updateUserInTx(ctx context.Context, tx pgx.Tx, sub string, change userports
 // internalSaveUser は、呼び出し側のトランザクション tx で User の行を保存し、その User の
 // unique の属性の値を一意性の表に書き直す。値の重なりは UniqueAttributeConflictError になる。
 func internalSaveUser(ctx context.Context, tx DBTX, u *userdomain.User) error {
+	if err := u.Validate(); err != nil {
+		return err
+	}
 	q := New(tx)
 	if err := q.LockUniqueAttributeValuesShared(ctx, u.TenantID); err != nil {
 		return err

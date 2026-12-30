@@ -20,6 +20,9 @@ func (r *ReceivedSecurityEventRepository) ExistsByJTI(ctx context.Context, tenan
 }
 
 func (r *ReceivedSecurityEventRepository) Save(ctx context.Context, e *ssdomain.ReceivedSecurityEvent) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
 	subjectJSON, err := json.Marshal(e.Subject)
 	if err != nil {
 		return err

@@ -52,7 +52,7 @@ func observationFromRow(row *AgentObservation) (*agentdomain.AgentObservation, e
 	if err := json.Unmarshal(row.Resources, &observation.Resources); err != nil {
 		return nil, err
 	}
-	return observation, nil
+	return observation, observation.Validate()
 }
 
 func observationsFromRows(rows []*AgentObservation) ([]*agentdomain.AgentObservation, error) {
@@ -70,6 +70,11 @@ func observationsFromRows(rows []*AgentObservation) ([]*agentdomain.AgentObserva
 // Import は同じテナントの取り込みを助言ロックで直列にし、件数の上限をバッチの途中でも確かめる。
 func (r *AgentObservationRepository) Import(ctx context.Context, tenantID string, batch []*agentdomain.AgentObservation, maxObservations int) (agentports.ObservationImportCounts, error) {
 	var counts agentports.ObservationImportCounts
+	for _, item := range batch {
+		if err := item.Validate(); err != nil {
+			return counts, err
+		}
+	}
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return counts, err

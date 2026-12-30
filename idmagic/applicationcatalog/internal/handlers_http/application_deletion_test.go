@@ -27,18 +27,18 @@ func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
 	_, otherClientID := f.createApplication(t)
 	now := clock.Now()
 	for _, id := range []string{clientID, otherClientID} {
-		if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: id, Hash: id, FamilyID: rows.ID("family-" + id), ClientID: id, TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+		if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: id, Hash: id, FamilyID: rows.ID("family-" + id), ClientID: id, TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour), Scopes: []string{"openid"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := f.oauth.ConsentRepo.Save(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: rows.ID("admin"), ClientID: clientID, State: oauthdomain.ConsentGranted, GrantedAt: now}); err != nil {
+	if err := f.oauth.ConsentRepo.Save(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: rows.ID("admin"), ClientID: clientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := quotas.CheckAndIncrement(t.Context(), tenancydomain.DefaultTenantID, tenancydomain.ResourceConsents, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore.Save(t.Context(), &sessiondomain.LoginSession{
-		ID: rows.ID("session"), TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), AuthTime: now.Unix(), AMR: []string{}, ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
+		ID: rows.ID("session"), TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,21 +53,27 @@ func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
 		t.Fatalf("client=%+v error=%v", otherClient, err)
 	}
 	otherClient.TenantID, otherClient.MetadataDocument = otherTenant, true
+	otherClient.ClientID = "https://client.example/oauth/client.json"
 	if err := f.oauth.ClientRepo.Save(t.Context(), otherClient); err != nil {
+		t.Fatal(err)
+	}
+	//sql:raw 作成の API が決める client_id は URL にならないので、二つのテナントで同じ値になる行を直接作る。
+	if _, err := rows.Isolated(t).Exec(t.Context(),
+		"UPDATE oauth2_clients SET client_id = $1 WHERE tenant_id = $2", clientID, otherTenant); err != nil {
 		t.Fatal(err)
 	}
 	if err := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(t.Context(), &userdomain.User{ID: rows.ID("other-admin"), TenantID: otherTenant, PreferredUsername: "other-admin", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if err := authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore.Save(t.Context(), &sessiondomain.LoginSession{
-		ID: rows.ID("other-session"), TenantID: otherTenant, UserID: rows.ID("other-admin"), AuthTime: now.Unix(), AMR: []string{}, ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
+		ID: rows.ID("other-session"), TenantID: otherTenant, UserID: rows.ID("other-admin"), AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: rows.ID("other-tenant"), Hash: "other-tenant", FamilyID: rows.ID("other-family"), ClientID: clientID, TenantID: otherTenant, UserID: rows.ID("other-admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+	if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: rows.ID("other-tenant"), Hash: "other-tenant", FamilyID: rows.ID("other-family"), ClientID: clientID, TenantID: otherTenant, UserID: rows.ID("other-admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour), Scopes: []string{"openid"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.oauth.ConsentRepo.Save(t.Context(), otherTenant, &oauthdomain.Consent{UserID: rows.ID("other-admin"), ClientID: clientID, State: oauthdomain.ConsentGranted, GrantedAt: now}); err != nil {
+	if err := f.oauth.ConsentRepo.Save(t.Context(), otherTenant, &oauthdomain.Consent{UserID: rows.ID("other-admin"), ClientID: clientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.oauth.ClientSessionStore.Upsert(t.Context(), &oauthdomain.ClientSession{TenantID: otherTenant, ClientID: clientID, Sid: rows.ID("other-session"), FirstIssuedAt: now, LastIssuedAt: now}); err != nil {

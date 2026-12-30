@@ -123,8 +123,8 @@ func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
 			TenantID: support.RequestTenantID(c), ProfileID: uuid.NewV4().String(),
 			Name: strings.TrimSpace(req.Name), Mode: req.Mode, CreatedAt: now, UpdatedAt: now,
 		}
-		// 新しいプロファイルに関連付けた SP はない。不正な入力では鍵を作らない。
-		if err := profile.Validate(0); err != nil {
+		// 不正な入力では鍵を作らない。
+		if err := profile.Validate(); err != nil {
 			if body, ok := invalidIDPProfile(err); ok {
 				return r.Status400(c, body)
 			}

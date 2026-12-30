@@ -28,7 +28,7 @@ func TestPersistenceContract(t *testing.T) {
 		now := pgtest.Now()
 		seedSession := func() string {
 			id := pgfixtures.NewUUID(t)
-			if err := sessions.Save(t.Context(), &sessiondomain.LoginSession{ID: id, TenantID: tenant.ID, UserID: user.ID, AuthTime: now.Unix(), AMR: []string{}, ExpiresAt: now.Add(time.Hour), LastSeenAt: now}); err != nil {
+			if err := sessions.Save(t.Context(), &sessiondomain.LoginSession{ID: id, TenantID: tenant.ID, UserID: user.ID, AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour), LastSeenAt: now}); err != nil {
 				t.Fatalf("seed authentication session: %v", err)
 			}
 			return id

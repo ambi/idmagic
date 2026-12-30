@@ -7,6 +7,7 @@ import (
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -90,6 +91,19 @@ func importCreatesGroupAndRule(t *testing.T, f ImportFixture) {
 	if got, err := f.Groups.FindDynamicRule(context.Background(), f.TenantID, group.ID); err != nil || got == nil || got.Expression != rule.Expression {
 		t.Fatalf("取り込んだ規則 = (%+v, %v)", got, err)
 	}
+	commit := func(after *groupdomain.Group, rule *groupdomain.DynamicGroupRule) error {
+		return f.Rows.CommitGroupImportRow(context.Background(), groupports.GroupImportRowMutation{
+			After: after, Rule: rule, Changed: []string{"name"}, ActorUserID: f.ActorUserID, AuditEventType: "group.imported", Now: f.Now,
+		})
+	}
+	testing_invariants.RequireRejected(t, *group,
+		func(g *groupdomain.Group) error { return commit(g, nil) },
+		func() (*groupdomain.Group, error) { return findImported(t, f, group.ID), nil })
+	testing_invariants.RequireRejected(t, *rule,
+		func(r *groupdomain.DynamicGroupRule) error { return commit(group, r) },
+		func() (*groupdomain.DynamicGroupRule, error) {
+			return f.Groups.FindDynamicRule(context.Background(), f.TenantID, group.ID)
+		})
 	if got := groupsUsage(t, f); got != before+1 {
 		t.Fatalf("取り込んだ後の使用量 = %d、%d のはず", got, before+1)
 	}

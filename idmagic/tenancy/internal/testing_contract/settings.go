@@ -7,6 +7,7 @@ import (
 	"time"
 
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -158,6 +159,15 @@ func branding(t *testing.T, f SettingsFixture) {
 		t.Fatalf("FindByTenant = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireRejected(t, *full,
+		func(b *tenancydomain.TenantBranding) error { return f.Branding.Save(ctx, b) },
+		func() (*tenancydomain.TenantBranding, error) { return f.Branding.FindByTenant(ctx, f.TenantA) })
+	testing_invariants.RequireRejected(t, *full,
+		func(b *tenancydomain.TenantBranding) error {
+			_, err := f.Branding.Update(ctx, f.TenantA, func(*tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) { return b, nil })
+			return err
+		},
+		func() (*tenancydomain.TenantBranding, error) { return f.Branding.FindByTenant(ctx, f.TenantA) })
 	if leaked, err := f.Branding.FindByTenant(ctx, f.TenantB); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの FindByTenant = (%+v, %v)", leaked, err)
 	}

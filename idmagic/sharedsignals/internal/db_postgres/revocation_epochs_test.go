@@ -7,6 +7,7 @@ import (
 	"time"
 
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 )
 
@@ -27,6 +28,11 @@ func TestAgentRevocationEpochRepository_AdvanceIsMonotonic(t *testing.T) {
 	if err := repo.Advance(context.Background(), first); err != nil {
 		t.Fatalf("first Advance: %v", err)
 	}
+	testing_invariants.RequireRejected(t, first,
+		func(e *ssdomain.AgentRevocationEpoch) error { return repo.Advance(context.Background(), *e) },
+		func() (*ssdomain.AgentRevocationEpoch, error) {
+			return repo.FindByAgent(context.Background(), tenant.ID, agent.ID)
+		})
 
 	earlier := first
 	earlier.Epoch = now.Add(-time.Hour)

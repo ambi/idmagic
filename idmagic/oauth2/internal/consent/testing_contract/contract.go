@@ -10,6 +10,7 @@ import (
 
 	consentports "github.com/ambi/idmagic/idmagic/oauth2/consent/ports"
 	consentdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/domain"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -91,6 +92,9 @@ func roundTrip(t *testing.T, f Fixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *c, *got,
 		testing_roundtrip.Except("AuthorizationDetails", "認可詳細を含む要求は毎回同意を求めるので、保存した同意の認可詳細はどの判定も読まない"))
+	testing_invariants.RequireRejected(t, *c,
+		func(c *consentdomain.Consent) error { return f.Repository.Save(context.Background(), f.TenantID, c) },
+		func() (*consentdomain.Consent, error) { return find(t, f, f.TenantID, f.UserID, f.ClientID), nil })
 }
 
 // revokeAndDelete は、撤回が最初の時刻を保ち、利用者の削除が使用量を占める行の件数を返すことを確かめる。
@@ -300,6 +304,11 @@ func agentDelegation(t *testing.T, f Fixture) {
 	}
 	testing_roundtrip.AssertEqual(t, *grant, *got,
 		testing_roundtrip.Except("AuthorizationDetails", "代行の付与は認可詳細を持たない"))
+	testing_invariants.RequireRejected(t, *grant,
+		func(c *consentdomain.Consent) error { return f.Repository.SaveAgentDelegation(ctx, f.TenantID, c) },
+		func() (*consentdomain.Consent, error) {
+			return f.Repository.FindAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID)
+		})
 	usedAt := f.Now.Add(time.Minute)
 	if err := f.Repository.TouchAgentDelegation(ctx, f.TenantID, f.UserID, f.AgentID, usedAt); err != nil {
 		t.Fatalf("TouchAgentDelegation: %v", err)
