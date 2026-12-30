@@ -3,10 +3,10 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
+import { workloadBindingDictionary } from './workloadBinding.i18n'
 import { BindingForm } from './BindingForm'
 
-const t = adminWorkloadIdentityDictionary.en
+const t = workloadBindingDictionary.en
 const agent: AgentSummaryResponse = {
   id: 'agent',
   tenant_id: 'tenant',

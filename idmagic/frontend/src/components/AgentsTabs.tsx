@@ -1,13 +1,13 @@
-import { tenantURL } from '../../api'
-import { useDictionary } from '../../lib/i18n'
-import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
+import { tenantURL } from '../api'
+import { useDictionary } from '../lib/i18n'
+import { agentsTabsDictionary } from './AgentsTabs.i18n'
 
 // AgentsTabs は、エージェントの一覧と、エージェントの認証だけが使うワークロード ID 発行元を並べる
 // (REQ-WORKLOADIDENTITY-026)。
 export function AgentsTabs({ current }: { current: 'agents' | 'issuers' }) {
-  const t = useDictionary(adminAgentsDictionary)
+  const t = useDictionary(agentsTabsDictionary)
   const tabs = [
-    { key: 'agents', label: t.pageTitle, href: tenantURL('/admin/agents') },
+    { key: 'agents', label: t.agentsTab, href: tenantURL('/admin/agents') },
     { key: 'issuers', label: t.issuersTab, href: tenantURL('/admin/workload-identity') },
   ]
   return (

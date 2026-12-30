@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'bun:test'
 import { domainLabelsDictionary } from './i18n/domainLabels.i18n'
-import { attributeLabel, attributeGroupKey, attributeGroupTitle, cn } from './utils'
+import {
+  attributeLabel,
+  attributeGroupKey,
+  attributeGroupTitle,
+  cn,
+  displayNameForID,
+} from './utils'
 
 describe('cn', () => {
   it('should merge tailwind classes correctly', () => {
@@ -61,5 +67,19 @@ describe('attributeGroupTitle', () => {
     expect(attributeGroupTitle('profile', en)).toBe('OIDC standard claims')
     expect(attributeGroupTitle('organization', en)).toBe('Organization info')
     expect(attributeGroupTitle('custom', en)).toBe('Custom attributes')
+  })
+})
+
+describe('displayNameForID', () => {
+  const agent = { id: 'agent-1', name: 'checkout-bot' }
+  const bundle = { id: 'bundle-1', name: 'prod-cluster' }
+
+  it('resolves the id to the name, for agents and trust bundles alike', () => {
+    expect(displayNameForID('agent-1', [agent])).toBe('checkout-bot')
+    expect(displayNameForID('bundle-1', [bundle])).toBe('prod-cluster')
+  })
+
+  it('falls back to the raw id when it is not in the page the screen holds', () => {
+    expect(displayNameForID('agent-missing', [agent])).toBe('agent-missing')
   })
 })

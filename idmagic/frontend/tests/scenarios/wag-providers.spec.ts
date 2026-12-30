@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
+import { wagAgentLinksDictionary } from '../../src/components/WagAgentLinksSection.i18n'
 import { wagDictionary } from '../../src/features/admin-workload-identity/Wag.i18n'
 import {
   clickButtonByText,
@@ -15,6 +16,7 @@ import {
 } from './fixtures'
 
 const t = wagDictionary.en
+const links = wagAgentLinksDictionary.en
 
 //spec:covers REQ-WORKLOADIDENTITY-024, REQ-WORKLOADIDENTITY-030: 正式な画面入口で登録、更新、エージェントへの対応付けと無効化を行い、API に保存した設定を再表示する。
 test('WAG providers are registered, edited and disabled through the management routes', async () => {
@@ -60,11 +62,11 @@ test('WAG providers are registered, edited and disabled through the management r
     await waitForPage(view, 'admin-wag-provider-detail')
     await waitForText(view, `${name} edited`)
     // 発行元のすべての個体を、作成した Agent に対応付ける。
-    await waitForText(view, t.linksEmpty)
+    await waitForText(view, links.linksEmpty)
     await view.evaluate(
       `document.querySelector('input[name="wag-link-kind"][value="claims"]').click()`,
     )
-    await waitForText(view, t.everyWarning)
+    await waitForText(view, links.everyWarning)
     await view.evaluate(
       `document.querySelector('#wag-link-counterpart').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`,
     )
@@ -73,13 +75,13 @@ test('WAG providers are registered, edited and disabled through the management r
     await view.evaluate(
       `[...document.querySelectorAll('[role="option"]')].find((option) => option.textContent.includes(${JSON.stringify(agentName)})).click()`,
     )
-    await clickButtonByText(view, t.addLink)
-    await waitForText(view, t.linkSaved)
-    await waitForText(view, t.linkEvery)
+    await clickButtonByText(view, links.addLink)
+    await waitForText(view, links.linkSaved)
+    await waitForText(view, links.linkEvery)
     await view.evaluate(
-      `document.querySelector('button[aria-label="${t.delete}: ${t.linkEvery}"]').click()`,
+      `document.querySelector('button[aria-label="${links.delete}: ${links.linkEvery}"]').click()`,
     )
-    await waitForText(view, t.deleteLinkTitle)
+    await waitForText(view, links.deleteLinkTitle)
     await clickButtonByText(view, t.cancel)
     await clickButtonByText(view, t.disable)
     await waitForText(view, t.confirmTitle)
@@ -88,7 +90,7 @@ test('WAG providers are registered, edited and disabled through the management r
     await view.navigate(`${uiOrigin}${detail}`)
     await waitForPage(view, 'admin-wag-provider-detail')
     await waitForText(view, t.disabled)
-    await waitForText(view, t.linkEvery)
+    await waitForText(view, links.linkEvery)
   } finally {
     view.close()
   }

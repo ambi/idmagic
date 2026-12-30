@@ -8,13 +8,13 @@ import { Label } from '../../components/ui/label'
 import { formSchema, requiredText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
+import { displayNameForID } from '../../lib/utils'
 import type {
   AgentSummaryResponse,
   AgentWorkloadBindingPreviewResponse,
   AgentWorkloadBindingResponse,
 } from '../../types'
-import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
-import { displayNameForID } from './presentation'
+import { workloadBindingDictionary } from './workloadBinding.i18n'
 
 export function BindingForm({
   csrfToken,
@@ -37,7 +37,7 @@ export function BindingForm({
   saveLabel: string
   onCancel?: () => void
 }) {
-  const t = useDictionary(adminWorkloadIdentityDictionary)
+  const t = useDictionary(workloadBindingDictionary)
   const [pattern, setPattern] = useState(binding?.subject_pattern ?? '')
   const [subject, setSubject] = useState('')
   const [preview, setPreview] = useState<AgentWorkloadBindingPreviewResponse | null>(null)

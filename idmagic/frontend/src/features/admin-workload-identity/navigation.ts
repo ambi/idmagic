@@ -1,11 +1,11 @@
-import { tenantURL } from '../../api'
-import { detailURL } from './AdminWorkloadIdentityShared'
+import { workloadIdentityDetailURL } from '../../lib/workloadIdentityNavigation'
 
-const noticeKey = (bundleID: string) => `idmagic:workload-binding-notice:${detailURL(bundleID)}`
+const noticeKey = (bundleID: string) =>
+  `idmagic:workload-binding-notice:${workloadIdentityDetailURL(bundleID)}`
 
 export function returnToBundle(bundleID: string, message: string) {
   sessionStorage.setItem(noticeKey(bundleID), message)
-  window.location.assign(detailURL(bundleID))
+  window.location.assign(workloadIdentityDetailURL(bundleID))
 }
 
 export function takeBundleNotice(bundleID: string): string {
@@ -13,8 +13,4 @@ export function takeBundleNotice(bundleID: string): string {
   const message = sessionStorage.getItem(key) ?? ''
   sessionStorage.removeItem(key)
   return message
-}
-
-export function wagDetailURL(providerID: string): string {
-  return tenantURL(`/admin/workload-identity/wag-providers/${encodeURIComponent(providerID)}`)
 }

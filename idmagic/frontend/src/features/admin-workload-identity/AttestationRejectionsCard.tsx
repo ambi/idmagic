@@ -1,9 +1,9 @@
 import type { WorkloadTrustBundleResponse } from '../../types'
 import { Alert } from '../../components/ui/alert'
 import { Card } from '../../components/ui/card'
+import { displayNameForID } from '../../lib/utils'
 import { useLocale } from '../../lib/i18n'
 import {
-  displayNameForID,
   formatDateTime,
   rejectionReasonLabel,
   type AttestationRejection,

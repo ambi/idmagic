@@ -6,10 +6,10 @@ import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { workloadIdentityDetailURL } from '../../lib/workloadIdentityNavigation'
 import { useDictionary } from '../../lib/i18n'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import {
-  detailURL,
   toBundleForm,
   TrustBundleFormFields,
   useTrustBundleValidation,
@@ -56,7 +56,7 @@ export function AdminWorkloadTrustBundleEditPage({
         accepted_audiences: data.acceptedAudiences,
         max_subject_token_ttl_seconds: data.maxTtlSeconds,
       })
-      window.location.assign(detailURL(trustBundle.id))
+      window.location.assign(workloadIdentityDetailURL(trustBundle.id))
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
       setSaving(false)
@@ -73,7 +73,7 @@ export function AdminWorkloadTrustBundleEditPage({
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href={detailURL(trustBundle.id)} />}
+          render={<a href={workloadIdentityDetailURL(trustBundle.id)} />}
         >
           <IconArrowLeft size={16} aria-hidden="true" />
           {t.backToList}
@@ -97,7 +97,7 @@ export function AdminWorkloadTrustBundleEditPage({
             <Button
               variant="outline"
               nativeButton={false}
-              render={<a href={detailURL(trustBundle.id)} />}
+              render={<a href={workloadIdentityDetailURL(trustBundle.id)} />}
             >
               {t.cancel}
             </Button>

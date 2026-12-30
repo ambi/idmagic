@@ -69,3 +69,10 @@ export function attributeGroupTitle(key: AttributeGroupKey, t: DomainLabelsDicti
       return t.attributeGroupCustom
   }
 }
+
+// displayNameForID は id を読める名前へ解決する。エージェントも信頼バンドルも、画面が持つのは
+// 上限付きの一覧なので、解決できない id はそのまま出す (空欄にすると、対象が失われたのか
+// 単に手元の一覧に無いだけなのかを区別できない)。
+export function displayNameForID(id: string, named: { id: string; name: string }[]): string {
+  return named.find((candidate) => candidate.id === id)?.name ?? id
+}

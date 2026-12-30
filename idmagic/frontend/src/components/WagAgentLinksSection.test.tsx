@@ -1,13 +1,13 @@
-import type { AgentSummaryResponse, WagAgentLinkResponse, WagProviderResponse } from '../../types'
+import type { AgentSummaryResponse, WagAgentLinkResponse, WagProviderResponse } from '../types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'bun:test'
-import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { renderWithRouter } from '../../test/renderWithRouter'
+import { restoreGlobals, stubGlobal } from '../test/globals'
+import { renderWithRouter } from '../test/renderWithRouter'
 import { WagAgentLinksSection } from './WagAgentLinksSection'
-import { wagDictionary } from './Wag.i18n'
-import { parseWagClaims } from './wagForm'
+import { wagAgentLinksDictionary } from './WagAgentLinksSection.i18n'
+import { parseWagClaims } from './wagLinkForm'
 
-const t = wagDictionary.en
+const t = wagAgentLinksDictionary.en
 const provider: WagProviderResponse = {
   id: 'p1',
   name: 'Platform',

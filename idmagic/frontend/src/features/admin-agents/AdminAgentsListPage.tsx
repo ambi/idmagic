@@ -13,7 +13,7 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { AgentDetailCard } from './AdminAgentDetailCard'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { approvalText, OwnerLabel, StatusBadge } from './AdminAgentsShared'
-import { AgentsTabs } from './AgentsTabs'
+import { AgentsTabs } from '../../components/AgentsTabs'
 
 export function AdminAgentsPage({
   csrfToken,

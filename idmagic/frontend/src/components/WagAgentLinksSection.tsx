@@ -1,32 +1,32 @@
-import type { AgentSummaryResponse, WagAgentLinkResponse, WagProviderResponse } from '../../types'
+import type { AgentSummaryResponse, WagAgentLinkResponse, WagProviderResponse } from '../types'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
-import { AuthenticationAPIError, listAdminAgents, listAdminAuditEvents, tenantURL } from '../../api'
+import { AuthenticationAPIError, listAdminAgents, listAdminAuditEvents, tenantURL } from '../api'
 import {
   createWagAgentLink,
   deleteWagAgentLink,
   listWagAgentLinks,
   listWagProviders,
   updateWagAgentLink,
-} from '../../api/wag'
-import { FieldError } from '../../components/FieldError'
-import { Alert } from '../../components/ui/alert'
-import { Button } from '../../components/ui/button'
-import { Card } from '../../components/ui/card'
-import { SearchableSelect } from '../../components/ui/combobox'
-import { Input } from '../../components/ui/input'
-import { Label } from '../../components/ui/label'
-import { Toast } from '../../components/ui/toast'
-import { useDictionary } from '../../lib/i18n'
-import { ConfirmDialog, newURL } from './AdminWorkloadIdentityShared'
-import { wagDetailURL } from './navigation'
-import { wagDictionary } from './Wag.i18n'
+} from '../api/wag'
+import { FieldError } from './FieldError'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Card } from './ui/card'
+import { SearchableSelect } from './ui/combobox'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Toast } from './ui/toast'
+import { useDictionary } from '../lib/i18n'
+import { wagProviderDetailURL, workloadIdentityCreateURL } from '../lib/workloadIdentityNavigation'
+import { ConfirmDialog } from './ConfirmDialog'
+import { wagAgentLinksDictionary } from './WagAgentLinksSection.i18n'
 import {
   emptyWagLinkForm,
   isEveryIndividual,
   useWagLinkValidation,
   type WagLinkForm,
   wagLinkTarget,
-} from './wagForm'
+} from './wagLinkForm'
 
 const RECENT_EXCHANGE_LIMIT = 50
 
@@ -86,7 +86,7 @@ export function WagAgentLinksSection({
   provider,
   agent,
 }: { csrfToken: string } & Owner) {
-  const t = useDictionary(wagDictionary)
+  const t = useDictionary(wagAgentLinksDictionary)
   const providerID = provider?.id
   const agentID = agent?.id
   const [data, setData] = useState<Loaded>()
@@ -177,7 +177,7 @@ export function WagAgentLinksSection({
   const counterpart = (link: WagAgentLinkResponse) => {
     if (agent) {
       const name = data.providers.find(({ id }) => id === link.provider_id)?.name
-      return <a href={wagDetailURL(link.provider_id)}>{name ?? link.provider_id}</a>
+      return <a href={wagProviderDetailURL(link.provider_id)}>{name ?? link.provider_id}</a>
     }
     if (!link.agent_id) return t.linkAgentDeleted
     return (
@@ -292,7 +292,7 @@ export function WagAgentLinksSection({
       {agent && data.providers.length === 0 ? (
         <p className="text-sm text-slate-600">
           {t.noProviders}{' '}
-          <a className="underline" href={newURL()}>
+          <a className="underline" href={workloadIdentityCreateURL()}>
             {t.addProvider}
           </a>
         </p>
@@ -418,7 +418,7 @@ function LinksCard({
   help,
   children,
 }: {
-  t: typeof wagDictionary.en
+  t: typeof wagAgentLinksDictionary.en
   help: string
   children: React.ReactNode
 }) {

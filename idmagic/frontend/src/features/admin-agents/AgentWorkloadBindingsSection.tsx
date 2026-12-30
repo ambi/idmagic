@@ -16,21 +16,21 @@ import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { Toast } from '../../components/ui/toast'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { EnabledStatusBadge } from '../../components/EnabledStatusBadge'
+import {
+  workloadIdentityDetailURL,
+  workloadIdentityListURL,
+} from '../../lib/workloadIdentityNavigation'
 import { useDictionary } from '../../lib/i18n'
 import type {
   AgentSummaryResponse,
   AgentWorkloadBindingResponse,
   WorkloadTrustBundleResponse,
 } from '../../types'
-import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
-import {
-  ConfirmDialog,
-  detailURL,
-  EnabledStatusBadge,
-  listURL,
-} from './AdminWorkloadIdentityShared'
 import { BindingForm } from './BindingForm'
-import { bindingConfirmation } from './presentation'
+import { bindingConfirmation } from './workloadBinding'
+import { workloadBindingDictionary } from './workloadBinding.i18n'
 
 export function AgentWorkloadBindingsSection({
   agent,
@@ -42,7 +42,7 @@ export function AgentWorkloadBindingsSection({
   // onChanged は、関連付けを変えた後に、同じ画面の資格情報の一覧を読み直させる。
   onChanged?: () => void
 }) {
-  const t = useDictionary(adminWorkloadIdentityDictionary)
+  const t = useDictionary(workloadBindingDictionary)
   const [bundles, setBundles] = useState<WorkloadTrustBundleResponse[]>()
   const [agents, setAgents] = useState<AgentSummaryResponse[]>([])
   const [bindings, setBindings] = useState<AgentWorkloadBindingResponse[]>([])
@@ -140,7 +140,7 @@ export function AgentWorkloadBindingsSection({
     <Card id="workload-bindings" className="mt-6 space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-900">{t.agentBindingsTitle}</h2>
-        <a className="text-sm text-indigo-700 underline" href={listURL()}>
+        <a className="text-sm text-indigo-700 underline" href={workloadIdentityListURL()}>
           {t.manageTrustBundles}
         </a>
       </div>
@@ -174,7 +174,7 @@ export function AgentWorkloadBindingsSection({
                     <div className="flex flex-wrap items-center gap-2">
                       <a
                         className="text-sm text-indigo-700 underline"
-                        href={detailURL(binding.trust_bundle_id)}
+                        href={workloadIdentityDetailURL(binding.trust_bundle_id)}
                       >
                         {bundles.find(({ id }) => id === binding.trust_bundle_id)?.name ??
                           binding.trust_bundle_id}

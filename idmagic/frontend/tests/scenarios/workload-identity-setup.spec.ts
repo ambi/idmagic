@@ -1,4 +1,5 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { workloadBindingDictionary } from '../../src/features/admin-agents/workloadBinding.i18n'
 import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
 import { oidcCredentialDictionary } from '../../src/features/admin-agents/oidcCredential.i18n'
 import { spiffeCredentialDictionary } from '../../src/features/admin-agents/spiffeCredential.i18n'
@@ -46,15 +47,15 @@ test('workload identity setup previews and edits bindings', async () => {
     const bundleID = bundleURL.split('/').at(-1)!
     await view.navigate(`${uiOrigin}${credentialsURL}`)
     await waitForPage(view, 'admin-agent-credentials')
-    await waitForText(view, adminWorkloadIdentityDictionary.en.bindingBundleLabel)
+    await waitForText(view, workloadBindingDictionary.en.bindingBundleLabel)
     await setSelectValue(view, '#workload-binding-bundle', bundleID)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.unboundAgentHelp)
+    await waitForText(view, workloadBindingDictionary.en.unboundAgentHelp)
     await setInputValue(view, '#subject_pattern', `ns/${suffix}/*`)
-    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.addBinding)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.bindingCreatedNotice)
+    await clickButtonByText(view, workloadBindingDictionary.en.addBinding)
+    await waitForText(view, workloadBindingDictionary.en.bindingCreatedNotice)
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
-    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.previewPattern)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.previewOne)
+    await clickButtonByText(view, workloadBindingDictionary.en.previewPattern)
+    await waitForText(view, workloadBindingDictionary.en.previewOne)
     await view.evaluate(
       `document.querySelector('button[aria-label="Edit: ns/${suffix}/*"]').click()`,
     )
@@ -62,15 +63,15 @@ test('workload identity setup previews and edits bindings', async () => {
       `ns/${suffix}/*`,
     )
     await setInputValue(view, '#subject_pattern', `updated/${suffix}/*`)
-    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.update)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.bindingUpdatedNotice)
+    await clickButtonByText(view, workloadBindingDictionary.en.update)
+    await waitForText(view, workloadBindingDictionary.en.bindingUpdatedNotice)
     await waitForText(view, `updated/${suffix}/*`)
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
-    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.previewPattern)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.previewNone)
+    await clickButtonByText(view, workloadBindingDictionary.en.previewPattern)
+    await waitForText(view, workloadBindingDictionary.en.previewNone)
     await setInputValue(view, '#sample_subject', `updated/${suffix}/worker`)
-    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.previewPattern)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.previewOne)
+    await clickButtonByText(view, workloadBindingDictionary.en.previewPattern)
+    await waitForText(view, workloadBindingDictionary.en.previewOne)
     await view.navigate(`${uiOrigin}${bundleURL}`)
     await waitForPage(view, 'admin-workload-trust-bundle-detail')
     await waitForText(view, `updated/${suffix}/*`)
