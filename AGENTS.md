@@ -31,7 +31,7 @@
 | 外部の標準や製品との連携、外部へ要求を送るクライアント | [外部契約のテスト](docs/development/testing-external-contracts.md)と[記録の置き場所](docs/development/testing-external-records.md) |
 
 issue を起票するときは、[issue の分類](docs/development/issue-labels.md)と[作業領域](docs/development/issue-groups.md)からラベルを選ぶ。利用者から見える振る舞いを決める issue では、[製品と外部制約の調査](docs/development/product-comparison.md)に従って既存の製品と比べる。
-コミットの前に、指示や道具でつまずいたことがあれば、[作業中の妨げの記録](docs/development/agent-friction.md)に従って残す。
+コミットの前に、指示や道具でつまずいたことと、作業中に利用者から受けた訂正を見直し、あれば[作業中の妨げの記録](docs/development/agent-friction.md)に従って残す。
 
 ## skill のデフォルトと違うところ
 
