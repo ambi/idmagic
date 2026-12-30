@@ -1,5 +1,5 @@
-import type { EntraDomainFederation, ListEntraFederationDomainsHttpResponse } from '../../types'
-import { IconArrowLeft, IconKey, IconPlus, IconWorldShare } from '@tabler/icons-react'
+import type { EntraDomainFederation } from '../../types'
+import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import {
   AuthenticationAPIError,
@@ -17,7 +17,6 @@ import {
   useFormValidation,
 } from '../../lib/form'
 import { Alert } from '../../components/ui/alert'
-import { Toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
@@ -25,121 +24,21 @@ import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import type { Locale } from '../../lib/i18n/locale'
-import { newURL } from '../admin-applications/AdminApplicationsShared'
+import { applicationCreateURL } from '../../lib/applicationNavigation'
 import {
   adminEntraFederationDictionary,
   type AdminEntraFederationDictionary,
 } from './AdminEntraFederationPage.i18n'
-import { EntraVerificationStatusBadge } from './EntraVerificationStatusBadge'
 import { EntraImmutableIdGuide } from './EntraImmutableIdGuide'
 import {
-  entraDomainAddURL,
   entraDomainURL,
   microsoft365ApplicationURL,
-  microsoft365AssignmentsURL,
   returnToEntraDomain,
-  takeMicrosoft365ApplicationNotice,
-} from './entraNavigation'
-import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
+} from '../../lib/entraNavigation'
 
 // Entra のドメインフェデレーションは Microsoft Entra ID のアプリが所有する。Entra はどのテナントからも同じ
 // realm で要求するので、Entra のテナントごとにアプリを一つ登録し、ドメインはそのアプリの下で追加する。
 // 保存しただけのドメインを反映済みとして見せないため、状態は管理者が取り込んだ照合の結果だけから示す。
-
-// UnassignedEntraWarning は、割り当てのないアプリのドメインを Entra に適用すると全員が締め出されることを
-// 警告し、割り当ての節へ導く。登録では割り当てを求めないので、適用の手順を示す画面がこの危険を示す。
-export function UnassignedEntraWarning({ applicationID }: { applicationID: string }) {
-  const t = useDictionary(adminEntraFederationDictionary)
-  return (
-    <div
-      role="status"
-      data-testid="entra-unassigned-warning"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
-    >
-      <span className="min-w-0 flex-1">{t.unassignedWarning}</span>
-      <Button
-        variant="outline"
-        nativeButton={false}
-        render={<a href={microsoft365AssignmentsURL(applicationID)} />}
-      >
-        {t.openAssignments}
-      </Button>
-    </div>
-  )
-}
-
-// Microsoft365Federation は、Microsoft Entra ID のアプリの詳細に置く連携の節である。Entra のテナント ID と、
-// 連携したドメインごとの確認の状態を示し、ドメインの追加と詳細、署名鍵の管理へ移る。確認の状態は取り込んだ
-// 照合の結果からしか変わらないので、再取得の操作は置かない。
-export function Microsoft365Federation({
-  applicationID,
-  federation,
-  assigned,
-}: {
-  applicationID: string
-  federation: ListEntraFederationDomainsHttpResponse
-  // assigned は、アプリに割り当てが一つ以上あるかである。
-  assigned: boolean
-}) {
-  const t = useDictionary(adminEntraFederationDictionary)
-  const [notice, setNotice] = useState(() => takeMicrosoft365ApplicationNotice(applicationID))
-
-  return (
-    <Card className="grid gap-3 p-4" data-testid="microsoft-365-federation">
-      <Toast message={notice} onDismiss={() => setNotice('')} />
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-950">{t.microsoft365Heading}</h2>
-          <p className="text-xs text-slate-600">{t.microsoft365Description}</p>
-          <p className="text-xs text-slate-500">{t.protocolReasonNotice}</p>
-        </div>
-        <Button nativeButton={false} render={<a href={entraDomainAddURL(applicationID)} />}>
-          <IconPlus size={16} aria-hidden="true" />
-          {t.addDomainFederation}
-        </Button>
-      </div>
-      {assigned ? null : <UnassignedEntraWarning applicationID={applicationID} />}
-      <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[max-content_1fr]">
-        <dt className="font-semibold text-slate-800">{t.entraTenantIdLabel}</dt>
-        <dd className="font-mono text-slate-600">{federation.entra_tenant_id}</dd>
-        <dt className="font-semibold text-slate-800">{t.signingKeyLabel}</dt>
-        <dd className="text-slate-600">
-          {t.signingKeyHint}{' '}
-          <a
-            className="inline-flex items-center gap-1 font-semibold text-accent-foreground hover:underline"
-            href={xmlFederationKeyURL()}
-          >
-            <IconKey size={14} aria-hidden="true" />
-            {t.rolloverSigningKey}
-          </a>
-        </dd>
-      </dl>
-      {federation.domains.length === 0 ? (
-        <p className="text-sm text-slate-500">{t.noFederationsNotice}</p>
-      ) : (
-        <ul className="grid gap-1.5">
-          {federation.domains.map((federated) => (
-            <li
-              key={federated.domain}
-              className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs"
-              data-domain={federated.domain}
-            >
-              <IconWorldShare size={16} className="shrink-0 text-blue-600" aria-hidden="true" />
-              <a
-                className="font-semibold text-accent-foreground hover:underline"
-                href={entraDomainURL(applicationID, federated.domain)}
-                aria-label={t.viewDomainDetail.replace('{domain}', federated.domain)}
-              >
-                {federated.domain}
-              </a>
-              <EntraVerificationStatusBadge status={federated.verification.status} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
 
 // 規則は admin_entra_handler.go の configureEntraRequest.validate に従う。domain は URL ではない
 // DNS 名、source anchor の属性は必須、reply URL はスキームとホストを持つ絶対 URL である。
@@ -536,7 +435,11 @@ export function AdminMicrosoft365RegisterPage({
             <Button type="submit" disabled={busy || !validation.data}>
               {t.confirmRegistration}
             </Button>
-            <Button variant="outline" nativeButton={false} render={<a href={newURL()} />}>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<a href={applicationCreateURL()} />}
+            >
               {t.cancel}
             </Button>
           </div>

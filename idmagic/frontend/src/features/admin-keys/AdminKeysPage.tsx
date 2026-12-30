@@ -14,7 +14,7 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
 import { adminKeysDictionary } from './AdminKeysPage.i18n'
-import { xmlFederationKeyURL } from './xmlFederationNavigation'
+import { xmlFederationKeyURL } from '../../lib/xmlFederationNavigation'
 
 export function AdminKeysPage({
   csrfToken,

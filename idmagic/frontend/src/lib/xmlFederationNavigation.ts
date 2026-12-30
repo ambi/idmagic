@@ -1,4 +1,4 @@
-import { tenantURL } from '../../api'
+import { tenantURL } from '../api'
 
 export const XML_FEDERATION_KEY_PATH = '/admin/keys/xml-federation'
 

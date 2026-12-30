@@ -1,4 +1,4 @@
-import { tenantURL } from '../../api'
+import { tenantURL } from '../api'
 
 // Entra の連携は Microsoft Entra ID のアプリが所有するので、ドメインの画面はアプリの下に置く。
 export const ENTRA_ID_REGISTER_PATH = '/admin/applications/entra-id/new'

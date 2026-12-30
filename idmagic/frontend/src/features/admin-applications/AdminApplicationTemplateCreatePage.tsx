@@ -18,9 +18,10 @@ import {
   text,
   useFormValidation,
 } from '../../lib/form'
+import { applicationCreateURL } from '../../lib/applicationNavigation'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import { detailURL, messageOf, newURL, SectionTitle } from './AdminApplicationsShared'
+import { detailURL, messageOf, SectionTitle } from './AdminApplicationsShared'
 import { applicationTemplatesDictionary } from './ApplicationTemplates.i18n'
 
 type Dictionary = (typeof applicationTemplatesDictionary)['en']
@@ -90,7 +91,7 @@ export function AdminApplicationTemplateCreatePage({
       title={state.status === 'ready' ? state.template.name : t.templateCreateHeading}
       description={t.templateCreateHeading}
       actions={
-        <Button variant="outline" nativeButton={false} render={<a href={newURL()} />}>
+        <Button variant="outline" nativeButton={false} render={<a href={applicationCreateURL()} />}>
           <IconArrowLeft size={16} aria-hidden="true" />
           {t.backToCreate}
         </Button>
@@ -289,7 +290,11 @@ function TemplateForm({
           </section>
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <Button variant="outline" nativeButton={false} render={<a href={newURL()} />}>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<a href={applicationCreateURL()} />}
+          >
             {t.backToCreate}
           </Button>
           <Button type="submit" disabled={saving}>

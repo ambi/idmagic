@@ -1,11 +1,12 @@
 import type { AdminApplicationResponse, ProvisioningConnection } from '../../types'
-import { provisioningDictionary } from '../admin-applications/AdminApplicationProvisioning.i18n'
-import { provisioningURL } from '../admin-applications/AdminApplicationsShared'
 import { AdminShell } from '../../components/AdminShell'
 import { useState } from 'react'
 import { listAdminTenantProvisioningConnections } from '../../api/admin'
 import { Card } from '../../components/ui/card'
+import { applicationProvisioningURL } from '../../lib/applicationNavigation'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
+import { domainLabelsDictionary } from '../../lib/i18n/domainLabels.i18n'
+import { adminProvisioningOverviewDictionary } from './AdminProvisioningOverviewPage.i18n'
 
 function formatDate(value: string | null | undefined, locale: string, unknown: string): string {
   if (!value) return unknown
@@ -21,7 +22,8 @@ export function AdminProvisioningOverviewPage({
   connections: ProvisioningConnection[]
   applications: AdminApplicationResponse[]
 }) {
-  const t = useDictionary(provisioningDictionary)
+  const t = useDictionary(adminProvisioningOverviewDictionary)
+  const labels = useDictionary(domainLabelsDictionary)
   const [connections, setConnections] = useState(initial)
   const { locale } = useLocale()
   const appNames = new Map(applications.map((a) => [a.id, a.name]))
@@ -63,7 +65,7 @@ export function AdminProvisioningOverviewPage({
                   >
                     <td className="px-4 py-3">
                       <a
-                        href={provisioningURL(c.application_id)}
+                        href={applicationProvisioningURL(c.application_id)}
                         className="font-medium text-accent-foreground hover:underline"
                       >
                         {appNames.get(c.application_id) ?? c.application_id}
@@ -78,7 +80,9 @@ export function AdminProvisioningOverviewPage({
                             : 'bg-slate-100 text-slate-500'
                         }`}
                       >
-                        {c.status === 'active' ? t.statusActiveLabel : t.statusDisabledLabel}
+                        {c.status === 'active'
+                          ? labels.provisioningStatusActive
+                          : labels.provisioningStatusDisabled}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -92,10 +96,10 @@ export function AdminProvisioningOverviewPage({
                         }`}
                       >
                         {c.health === 'ok'
-                          ? t.healthOkLabel
+                          ? labels.provisioningHealthOk
                           : c.health === 'degraded'
-                            ? t.healthDegradedLabel
-                            : t.healthQuarantinedLabel}
+                            ? labels.provisioningHealthDegraded
+                            : labels.provisioningHealthQuarantined}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">

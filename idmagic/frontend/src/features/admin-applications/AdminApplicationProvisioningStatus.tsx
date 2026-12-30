@@ -5,6 +5,7 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
+import { domainLabelsDictionary } from '../../lib/i18n/domainLabels.i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
 import { formatDate } from './AdminApplicationProvisioningShared'
@@ -21,6 +22,7 @@ export function ConnectionStatusPanel({
   onChanged: (conn: ProvisioningConnection) => void
 }) {
   const t = useDictionary(provisioningDictionary)
+  const labels = useDictionary(domainLabelsDictionary)
   const { locale } = useLocale()
   const [resuming, setResuming] = useState(false)
   const [error, setError] = useState('')
@@ -39,10 +41,10 @@ export function ConnectionStatusPanel({
 
   const healthLabel =
     connection.health === 'ok'
-      ? t.healthOkLabel
+      ? labels.provisioningHealthOk
       : connection.health === 'degraded'
-        ? t.healthDegradedLabel
-        : t.healthQuarantinedLabel
+        ? labels.provisioningHealthDegraded
+        : labels.provisioningHealthQuarantined
   const healthBadge =
     connection.health === 'ok'
       ? 'bg-emerald-50 text-emerald-700'
@@ -61,7 +63,9 @@ export function ConnectionStatusPanel({
               : 'bg-slate-100 text-slate-500'
           }`}
         >
-          {connection.status === 'active' ? t.statusActiveLabel : t.statusDisabledLabel}
+          {connection.status === 'active'
+            ? labels.provisioningStatusActive
+            : labels.provisioningStatusDisabled}
         </span>
         <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${healthBadge}`}>
           {healthLabel}

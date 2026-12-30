@@ -1,8 +1,7 @@
 import { defineDictionary } from './dictionary'
 
-// domainLabels.i18n は internal 値（enum 等）から表示名を得る、複数 feature 共有の変換
-// helper（attributeGroupTitle / requiredActionLabel）用の辞書。値の変換ロジックは
-// lib/utils.ts / types.ts に残し、ここは文言の正だけを持つ（責務分離）。
+// domainLabels.i18n は internal 値（enum 等）の、複数 feature が共有する表示名の辞書。
+// 値の変換ロジックは lib/utils.ts / types.ts と各画面に残し、ここは文言の正だけを持つ（責務分離）。
 export const domainLabelsDictionary = defineDictionary(
   {
     attributeGroupProfile: 'OIDC 標準クレーム',
@@ -14,6 +13,11 @@ export const domainLabelsDictionary = defineDictionary(
     requiredActionUpdateProfile: 'プロフィールの更新',
     requiredActionTermsAndConditions: '利用規約への同意',
     requiredActionOther: 'その他の必須対応',
+    provisioningStatusActive: '有効',
+    provisioningStatusDisabled: '無効',
+    provisioningHealthOk: '正常',
+    provisioningHealthDegraded: '劣化',
+    provisioningHealthQuarantined: '隔離中',
   },
   {
     attributeGroupProfile: 'OIDC standard claims',
@@ -25,6 +29,11 @@ export const domainLabelsDictionary = defineDictionary(
     requiredActionUpdateProfile: 'Update profile',
     requiredActionTermsAndConditions: 'Accept terms and conditions',
     requiredActionOther: 'Other required action',
+    provisioningStatusActive: 'Active',
+    provisioningStatusDisabled: 'Disabled',
+    provisioningHealthOk: 'OK',
+    provisioningHealthDegraded: 'Degraded',
+    provisioningHealthQuarantined: 'Quarantined',
   },
 )
 

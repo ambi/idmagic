@@ -26,7 +26,7 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select, type SelectOption } from '../../components/ui/select'
 import { safeApplicationIconURL } from '../../lib/applicationIcon'
-import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
+import { ENTRA_REALM } from '../../lib/entraNavigation'
 import { useDictionary } from '../../lib/i18n'
 import {
   adminApplicationsDictionary,
@@ -196,17 +196,11 @@ export function signInRuleWeakerThanDefault(
 export function listURL(): string {
   return tenantURL('/admin/applications')
 }
-export function newURL(): string {
-  return tenantURL('/admin/applications/new')
-}
 export function detailURL(id: string): string {
   return tenantURL(`/admin/applications/${encodeURIComponent(id)}`)
 }
 export function editURL(id: string): string {
   return tenantURL(`/admin/applications/${encodeURIComponent(id)}/edit`)
-}
-export function provisioningURL(id: string): string {
-  return tenantURL(`/admin/applications/${encodeURIComponent(id)}/provisioning`)
 }
 
 export function messageOf(cause: unknown, fallback: string): string {

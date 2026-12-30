@@ -9,7 +9,7 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { createFormatters, useDictionary } from '../../lib/i18n'
-import { provisioningURL } from './AdminApplicationsShared'
+import { applicationProvisioningURL } from '../../lib/applicationNavigation'
 import {
   provisioningDictionary,
   type ProvisioningDictionary,
@@ -22,7 +22,11 @@ export function ProvisioningNavButton({ app }: { app: AdminApplicationResponse }
   const t = useDictionary(provisioningDictionary)
   if (app.kind === 'service') return null
   return (
-    <Button variant="outline" nativeButton={false} render={<a href={provisioningURL(app.id)} />}>
+    <Button
+      variant="outline"
+      nativeButton={false}
+      render={<a href={applicationProvisioningURL(app.id)} />}
+    >
       <IconCloudUpload size={16} aria-hidden="true" />
       {t.provisioningNavLabel}
     </Button>
