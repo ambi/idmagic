@@ -6,7 +6,7 @@ import { useDictionary } from '../lib/i18n'
 import { Brand } from './Brand'
 import { useAdminBranding } from './AdminTheme'
 import { LanguageSwitcher } from './LanguageSwitcher'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 import { ResourceListToolbar, type ResourceListOptions } from './ResourceListToolbar'
 
 import {

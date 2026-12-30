@@ -8,6 +8,7 @@ import { checkOperationReferences } from './check-operation-references.ts'
 import { checkDocuments } from './check-documents.ts'
 import { checkExecutableExamples } from './check-executable-examples.ts'
 import { checkEventContract } from './check-event-contract.ts'
+import { checkFrontendImports } from './check-frontend-imports.ts'
 import { checkLinks } from './check-links.ts'
 import { checkPortalApiCalls } from './check-portal-api-calls.ts'
 import { checkRawSql } from './check-raw-sql.ts'
@@ -35,6 +36,7 @@ export const repositoryChecks: readonly RepositoryCheck[] = [
   { name: 'boundaries', groups: ['all', 'boundary'], run: checkBoundaries },
   { name: 'raw-sql', groups: ['all', 'code'], run: checkRawSql },
   { name: 'portal-api-calls', groups: ['all', 'code'], run: checkPortalApiCalls },
+  { name: 'frontend-imports', groups: ['all', 'code'], run: checkFrontendImports },
   { name: 'sql-concurrency', groups: ['all', 'code'], run: checkSqlConcurrency },
   { name: 'sql-clock', groups: ['all', 'code'], run: checkSqlClock },
   { name: 'test-inputs', groups: ['all'], run: checkTestInputs },

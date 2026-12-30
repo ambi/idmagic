@@ -8,8 +8,6 @@ import { adminWorkloadIdentityDictionary as dict } from './AdminWorkloadIdentity
 import {
   attestationRejections,
   bundleConfirmation,
-  bindingConfirmation,
-  displayNameForID,
   formatDateTime,
   issuerLabel,
   jwksSource,
@@ -189,24 +187,6 @@ describe('bundleConfirmation', () => {
   })
 })
 
-describe('bindingConfirmation', () => {
-  it('names the pattern being removed', () => {
-    expect(bindingConfirmation('delete', 'spiffe://example.org/ns/prod/sa/*', dict.ja)).toEqual({
-      title: dict.ja.deleteBindingTitle,
-      message: dict.ja.deleteBindingMessage.replace(
-        '{pattern}',
-        'spiffe://example.org/ns/prod/sa/*',
-      ),
-    })
-  })
-
-  it('names the pattern being disabled', () => {
-    expect(bindingConfirmation('disable', 'system:serviceaccount:prod:*', dict.en).title).toBe(
-      dict.en.disableBindingTitle,
-    )
-  })
-})
-
 const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-a',
@@ -217,17 +197,6 @@ const agent: AgentSummaryResponse = {
   client_ids: ['client-1'],
   created_at: '2026-08-16T00:00:00Z',
 }
-
-describe('displayNameForID', () => {
-  it('resolves the id to the name, for agents and trust bundles alike', () => {
-    expect(displayNameForID('agent-1', [agent])).toBe('checkout-bot')
-    expect(displayNameForID('bundle-1', [bundle])).toBe('prod-cluster')
-  })
-
-  it('falls back to the raw id when it is not in the page the screen holds', () => {
-    expect(displayNameForID('agent-missing', [agent])).toBe('agent-missing')
-  })
-})
 
 describe('multipleCredentialBindings', () => {
   it('flags an agent whose credential binding is not unique', () => {

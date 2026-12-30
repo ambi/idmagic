@@ -6,8 +6,8 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useDictionary } from '../../lib/i18n'
-import { ConfirmDialog } from './AdminWorkloadIdentityShared'
 import { wagDictionary } from './Wag.i18n'
 
 // WagAcceptanceCard はテナント全体の WAG の受け入れ状態を示し、確認の後にだけ変える (REQ-WORKLOADIDENTITY-024)。

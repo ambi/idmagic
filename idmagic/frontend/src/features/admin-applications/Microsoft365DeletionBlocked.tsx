@@ -1,7 +1,7 @@
 import type { ListEntraFederationDomainsHttpResponse } from '../../types'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
-import { entraDomainURL } from '../admin-entra-federation/entraNavigation'
+import { entraDomainURL } from '../../lib/entraNavigation'
 import type { AdminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { editURL } from './AdminApplicationsShared'
 

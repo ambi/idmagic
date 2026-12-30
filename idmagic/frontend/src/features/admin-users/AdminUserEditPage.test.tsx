@@ -9,7 +9,7 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserEditPage } from './AdminUserEditPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
+import { roleDefinitionPickerDictionary } from '../../components/RoleDefinitionPicker.i18n'
 
 const t = adminUsersDictionary.en
 const rolePicker = roleDefinitionPickerDictionary.en

@@ -6,7 +6,7 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserCreatePage } from './AdminUserCreatePage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
+import { roleDefinitionPickerDictionary } from '../../components/RoleDefinitionPicker.i18n'
 
 const t = adminUsersDictionary.en
 const rolePicker = roleDefinitionPickerDictionary.en

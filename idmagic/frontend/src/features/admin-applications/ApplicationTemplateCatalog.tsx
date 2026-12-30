@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { listApplicationTemplates, tenantURL } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import { ENTRA_ID_REGISTER_PATH } from '../admin-entra-federation/entraNavigation'
+import { ENTRA_ID_REGISTER_PATH } from '../../lib/entraNavigation'
 import { applicationTemplatesDictionary } from './ApplicationTemplates.i18n'
 
 // dedicatedRegistrationPaths は、専用の登録を持つ項目の ID から登録の画面への対応である。

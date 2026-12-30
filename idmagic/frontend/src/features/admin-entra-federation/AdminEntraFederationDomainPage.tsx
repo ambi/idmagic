@@ -14,6 +14,8 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
+import { EntraVerificationStatusBadge } from '../../components/EntraVerificationStatusBadge'
+import { UnassignedEntraWarning } from '../../components/UnassignedEntraWarning'
 import { formSchema, requiredJson, useForm } from '../../lib/form'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
@@ -22,16 +24,14 @@ import {
   adminEntraFederationDictionary,
   type AdminEntraFederationDictionary,
 } from './AdminEntraFederationPage.i18n'
-import { EntraVerificationStatusBadge } from './EntraVerificationStatusBadge'
 import { EntraImmutableIdGuide } from './EntraImmutableIdGuide'
-import { UnassignedEntraWarning } from './AdminEntraFederationPage'
-import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
+import { xmlFederationKeyURL } from '../../lib/xmlFederationNavigation'
 import {
   entraDomainEditURL,
   microsoft365ApplicationURL,
   returnToMicrosoft365Application,
   takeEntraDomainNotice,
-} from './entraNavigation'
+} from '../../lib/entraNavigation'
 
 const observationSchema = formSchema({ observation: requiredJson() })
 

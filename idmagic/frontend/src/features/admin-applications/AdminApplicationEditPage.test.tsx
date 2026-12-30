@@ -11,7 +11,7 @@ import { chooseSelectValue, selectOptionValues } from '../../test/select'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { AdminApplicationEditPage } from './AdminApplicationEditPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
+import { ENTRA_REALM } from '../../lib/entraNavigation'
 
 const t = adminApplicationsDictionary.en
 const risk = signInRiskRuleDictionary.en

@@ -5,6 +5,13 @@ import { getWagSettings, listWagProviders } from '../../api/wag'
 import { AdminShell } from '../../components/AdminShell'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { EnabledStatusBadge } from '../../components/EnabledStatusBadge'
+import {
+  workloadIdentityDetailURL,
+  workloadIdentityCreateURL,
+  wagProviderDetailURL,
+} from '../../lib/workloadIdentityNavigation'
+import { AgentsTabs } from '../../components/AgentsTabs'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import type {
   AdminAuditEventResponse,
@@ -12,12 +19,9 @@ import type {
   WagSettings,
   WorkloadTrustBundleResponse,
 } from '../../types'
-import { AgentsTabs } from '../admin-agents/AgentsTabs'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { wagDictionary } from './Wag.i18n'
 import { WagAcceptanceCard } from './WagAcceptanceCard'
-import { wagDetailURL } from './navigation'
-import { detailURL, EnabledStatusBadge, newURL } from './AdminWorkloadIdentityShared'
 import { AttestationRejectionsCard } from './AttestationRejectionsCard'
 import { attestationRejections, formatDateTime, issuerLabel, profileLabel } from './presentation'
 
@@ -74,7 +78,7 @@ export function AdminWorkloadTrustBundlesPage({
         onRefresh: refresh,
       }}
       actions={
-        <Button nativeButton={false} render={<a href={newURL()} />}>
+        <Button nativeButton={false} render={<a href={workloadIdentityCreateURL()} />}>
           <IconPlus size={17} aria-hidden="true" />
           {t.registerTrustBundle}
         </Button>
@@ -113,7 +117,7 @@ export function AdminWorkloadTrustBundlesPage({
                   <Button
                     variant="outline"
                     nativeButton={false}
-                    render={<a href={detailURL(bundle.id)} />}
+                    render={<a href={workloadIdentityDetailURL(bundle.id)} />}
                   >
                     {t.detail}
                   </Button>
@@ -138,7 +142,7 @@ export function AdminWorkloadTrustBundlesPage({
                   <Button
                     variant="outline"
                     nativeButton={false}
-                    render={<a href={wagDetailURL(provider.id)} />}
+                    render={<a href={wagProviderDetailURL(provider.id)} />}
                   >
                     {t.detail}
                   </Button>

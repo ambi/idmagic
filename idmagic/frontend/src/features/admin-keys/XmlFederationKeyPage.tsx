@@ -19,8 +19,8 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import { EntraVerificationStatusBadge } from '../admin-entra-federation/EntraVerificationStatusBadge'
-import { entraDomainURL } from '../admin-entra-federation/entraNavigation'
+import { EntraVerificationStatusBadge } from '../../components/EntraVerificationStatusBadge'
+import { entraDomainURL } from '../../lib/entraNavigation'
 import {
   type ActivationBlocker,
   activationBlockers,

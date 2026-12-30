@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminEntraFederationDomainPage } from './AdminEntraFederationDomainPage'
+import { entraVerificationStatusDictionary } from '../../components/EntraVerificationStatusBadge.i18n'
+import { unassignedEntraWarningDictionary } from '../../components/UnassignedEntraWarning.i18n'
+
 import { adminEntraFederationDictionary } from './AdminEntraFederationPage.i18n'
 
 function detail(
@@ -49,7 +52,6 @@ describe('ドメインの詳細', () => {
 
   //spec:covers REQ-FRONTEND-006: 割り当てのないアプリのドメインの詳細が、適用の手順と同じ画面で、適用すると全員がサインインできなくなることを警告すること。
   it('warns before applying when the application has no assignments', async () => {
-    const dictionary = adminEntraFederationDictionary.en
     const { unmount } = await renderWithRouter(
       <AdminEntraFederationDomainPage
         csrfToken="csrf"
@@ -60,12 +62,11 @@ describe('ドメインの詳細', () => {
       { locale: 'en' },
     )
     expect(screen.getByTestId('entra-unassigned-warning')).toHaveTextContent(
-      dictionary.unassignedWarning,
+      unassignedEntraWarningDictionary.en.unassignedWarning,
     )
-    expect(screen.getByText(dictionary.openAssignments).closest('a')).toHaveAttribute(
-      'href',
-      '/admin/applications/app-1/edit#assignments',
-    )
+    expect(
+      screen.getByText(unassignedEntraWarningDictionary.en.openAssignments).closest('a'),
+    ).toHaveAttribute('href', '/admin/applications/app-1/edit#assignments')
     unmount()
     await renderWithRouter(
       <AdminEntraFederationDomainPage
@@ -94,7 +95,9 @@ describe('ドメインの詳細', () => {
         />,
         { locale },
       )
-      expect(screen.getByText(dictionary.statusUnverified)).toBeInTheDocument()
+      expect(
+        screen.getByText(entraVerificationStatusDictionary[locale].statusUnverified),
+      ).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: dictionary.copySetupScript }))
       expect(await screen.findByRole('status')).toHaveTextContent(dictionary.commandCopiedNotice)
       await waitFor(() => expect(copy).toHaveBeenLastCalledWith('Apply-Script'))
@@ -165,7 +168,9 @@ describe('ドメインの詳細', () => {
         })}
       />,
     )
-    expect(screen.getByText(t.statusMismatched)).toBeInTheDocument()
+    expect(
+      screen.getByText(entraVerificationStatusDictionary.en.statusMismatched),
+    ).toBeInTheDocument()
     expect(screen.getByText('observed-tenant')).toBeInTheDocument()
     expect(screen.getByText('issuer_uri')).toBeInTheDocument()
     expect(screen.getByText('urn:other')).toBeInTheDocument()
@@ -201,7 +206,11 @@ describe('観測文書の取り込み', () => {
     )
     fireEvent.change(screen.getByLabelText(t.observationLabel), { target: { value: observation } })
     fireEvent.click(screen.getByRole('button', { name: t.importObservation }))
-    await waitFor(() => expect(screen.getByText(t.statusMatched)).toBeInTheDocument())
+    await waitFor(() =>
+      expect(
+        screen.getByText(entraVerificationStatusDictionary.en.statusMatched),
+      ).toBeInTheDocument(),
+    )
     expect(String(fetch.mock.calls[0][0])).toContain(
       '/api/admin/v1/wsfed/entra-federations/app-1/domains/contoso.com/observations',
     )
@@ -240,7 +249,9 @@ describe('観測文書の取り込み', () => {
         ).toHaveTextContent(message),
       )
       expect(input).toHaveValue(observation)
-      expect(screen.getByText(t.statusUnverified)).toBeInTheDocument()
+      expect(
+        screen.getByText(entraVerificationStatusDictionary.en.statusUnverified),
+      ).toBeInTheDocument()
     })
   }
 
@@ -265,7 +276,11 @@ describe('観測文書の取り込み', () => {
     })
     expect(importGroup.getAllByRole('button', { name: t.importObservation })).toHaveLength(1)
     fireEvent.click(importGroup.getByRole('button', { name: t.importObservation }))
-    await waitFor(() => expect(screen.getByText(t.statusMatched)).toBeInTheDocument())
+    await waitFor(() =>
+      expect(
+        screen.getByText(entraVerificationStatusDictionary.en.statusMatched),
+      ).toBeInTheDocument(),
+    )
   })
 
   it('does not send text that is not JSON', async () => {

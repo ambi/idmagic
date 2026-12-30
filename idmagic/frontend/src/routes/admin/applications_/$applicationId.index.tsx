@@ -8,7 +8,7 @@ import {
   listSamlIDPProfiles,
 } from '../../../api/admin'
 import { AdminApplicationDetailPage } from '../../../features/admin-applications/AdminApplicationDetailPage'
-import { ENTRA_REALM } from '../../../features/admin-entra-federation/entraNavigation'
+import { ENTRA_REALM } from '../../../lib/entraNavigation'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 

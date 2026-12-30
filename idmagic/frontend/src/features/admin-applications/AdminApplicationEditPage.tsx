@@ -64,8 +64,8 @@ import { AssignmentManager } from './AdminApplicationAssignments'
 import { CategoryManager } from './AdminApplicationCategories'
 import { AdminApplicationSamlFormSection } from './AdminApplicationSamlFormSection'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import { adminEntraFederationDictionary } from '../admin-entra-federation/AdminEntraFederationPage.i18n'
-import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
+import { microsoft365FederationDictionary } from './Microsoft365Federation.i18n'
+import { ENTRA_REALM } from '../../lib/entraNavigation'
 import { ProvisioningNavButton } from './AdminApplicationProvisioningShared'
 import { ClientSecretRotationPanel } from './ClientSecretRotationPanel'
 import {
@@ -111,7 +111,7 @@ export function AdminApplicationEditPage({
   directoryConnectors?: DirectoryConnector[]
 }) {
   const app = detail.application
-  const entra = useDictionary(adminEntraFederationDictionary)
+  const entra = useDictionary(microsoft365FederationDictionary)
   // Entra ID のクレーム発行の設定は Entra の連携が持つ（REQ-APPLICATION-019）。
   const editableWsFed = detail.wsfed?.wtrealm === ENTRA_REALM ? undefined : detail.wsfed
   const [name, setName] = useState(app.name)

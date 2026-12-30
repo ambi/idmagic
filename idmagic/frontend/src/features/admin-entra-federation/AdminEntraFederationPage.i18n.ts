@@ -8,20 +8,7 @@ export const adminEntraFederationDictionary = defineDictionary(
     registerPageTitle: 'Microsoft Entra ID の登録',
     registerPageDescription:
       'Microsoft 365 などへの Entra のサインインに IdMagic を使う Entra のテナントを登録します。Entra のテナントごとにアプリを一つ登録します。',
-    microsoft365Heading: 'Microsoft Entra ID の連携',
-    microsoft365Description:
-      'この Entra のテナントで、Entra へのサインイン（Microsoft 365 などを含む）に IdMagic を使うドメインです。割り当てとサインインポリシーは、すべてのドメインに適用されます。',
-    unassignedWarning:
-      'このアプリにはまだ割り当てがありません。この状態でドメインを Entra に適用すると、連携したドメインの全員がサインインできなくなります。適用する前に、利用するユーザーかグループを割り当ててください。',
-    openAssignments: '割り当てを開く',
-    signingKeyLabel: '署名鍵',
-    signingKeyHint: 'すべてのドメインに共通です。',
-    protocolReasonNotice:
-      'Entra とは WS-Federation と WS-Trust で連携します。Entra の SAML 2.0 の連携は、使えるクライアントがブラウザーなどに限られ、SHA-1 の署名を求めるため提供しません。',
-    addDomainFederation: 'ドメインを追加',
     rolloverSigningKey: '署名鍵を更新',
-    noFederationsNotice:
-      '連携したドメインはまだありません。「ドメインを追加」から、Microsoft Entra 管理センターで確認済みのドメインを追加してください。',
     federationSavedNotice: '{domain} のドメインフェデレーションを保存しました。',
     federationSaveFailedError: 'Entra フェデレーションを保存できませんでした。',
     sourceAnchorNotUniqueError: 'sourceAnchor 属性を一意の属性に設定してください。',
@@ -85,7 +72,6 @@ export const adminEntraFederationDictionary = defineDictionary(
       '登録した後、アプリの詳細で利用するユーザーかグループを割り当て、ドメインを追加し、表示する手順で Entra ID に設定を適用します。',
     entraTenantInUseError:
       'この Entra のテナントには、すでに Microsoft Entra ID のアプリがあります。そのアプリにドメインを追加してください。',
-    activeSignInPolicyHint: '追加認証が必要な場合、WS-Trust ではサインインできません。',
     confirmRegistration: '登録',
     registrationFailed: 'Microsoft Entra ID のアプリを登録できませんでした。',
     save: '保存',
@@ -106,10 +92,6 @@ export const adminEntraFederationDictionary = defineDictionary(
       '保存すると IdMagic の設定だけが変わります。Entra への反映は、詳細の手順で適用して確認してください。',
     domainDetailDescription: 'Microsoft Entra ID の状態と、サインインまでの手順を確認します。',
     viewDomainDetail: '{domain} の詳細',
-    statusUnverified: '未確認',
-    statusMatched: '設定は一致',
-    statusMismatched: '設定に差分あり',
-    statusStale: '再確認が必要',
     statusUnverifiedDescription: 'IdMagic に保存しただけで、Entra への反映はまだ確かめていません。',
     statusMatchedDescription: '取り込んだ Entra の登録値が、現在の期待値とすべて一致しました。',
     statusMismatchedDescription: '取り込んだ Entra の登録値に、期待値と異なる項目があります。',
@@ -196,20 +178,7 @@ export const adminEntraFederationDictionary = defineDictionary(
     registerPageTitle: 'Register Microsoft Entra ID',
     registerPageDescription:
       'Register the Entra tenant whose Entra sign-in, such as to Microsoft 365, uses IdMagic. Register one app for each Entra tenant.',
-    microsoft365Heading: 'Microsoft Entra ID integration',
-    microsoft365Description:
-      'Domains of this Entra tenant whose Entra sign-in, including Microsoft 365, uses IdMagic. The assignments and sign-in policy apply to all of them.',
-    unassignedWarning:
-      'This app has no assignments yet. If you apply a domain in Entra now, nobody in the federated domains can sign in. Assign the users or groups who need access before applying.',
-    openAssignments: 'Open assignments',
-    signingKeyLabel: 'Signing key',
-    signingKeyHint: 'Shared by all domains.',
-    protocolReasonNotice:
-      'IdMagic federates with Entra over WS-Federation and WS-Trust. SAML 2.0 federation is not offered because Entra limits it mostly to browser clients and requires SHA-1 signatures.',
-    addDomainFederation: 'Add domain',
     rolloverSigningKey: 'Update the signing key',
-    noFederationsNotice:
-      'No domains are federated yet. Use "Add domain" to add a domain verified in the Microsoft Entra admin center.',
     federationSavedNotice: 'The domain federation for {domain} has been saved.',
     federationSaveFailedError: "Couldn't save the Entra federation.",
     sourceAnchorNotUniqueError: 'Configure the sourceAnchor attribute as unique.',
@@ -274,8 +243,6 @@ export const adminEntraFederationDictionary = defineDictionary(
       'After registering, assign the users or groups who need access on the app detail, add domains, and apply the settings in Entra ID with the procedure shown there.',
     entraTenantInUseError:
       'This Entra tenant already has a Microsoft Entra ID app. Add the domain to that app.',
-    activeSignInPolicyHint:
-      'WS-Trust sign-in is denied when the policy requires another authentication factor.',
     confirmRegistration: 'Register',
     registrationFailed: "Couldn't register the Microsoft Entra ID app.",
     save: 'Save',
@@ -295,10 +262,6 @@ export const adminEntraFederationDictionary = defineDictionary(
     domainDetailDescription:
       'Review the Microsoft Entra ID connection and the steps to verify sign-in.',
     viewDomainDetail: 'Details of {domain}',
-    statusUnverified: 'Unverified',
-    statusMatched: 'Settings match',
-    statusMismatched: 'Settings differ',
-    statusStale: 'Needs re-verification',
     statusUnverifiedDescription: 'Saved in IdMagic only. Entra has not been checked yet.',
     statusMatchedDescription: 'The imported Entra values match all current expected values.',
     statusMismatchedDescription: 'Some imported Entra values differ from the expected values.',

@@ -13,6 +13,10 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { EnabledStatusBadge } from '../../components/EnabledStatusBadge'
+import { workloadIdentityListURL } from '../../lib/workloadIdentityNavigation'
+import { displayNameForID } from '../../lib/utils'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import type {
   AdminAuditEventResponse,
@@ -21,14 +25,13 @@ import type {
   WorkloadTrustBundleResponse,
 } from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
-import { ConfirmDialog, editURL, listURL, EnabledStatusBadge } from './AdminWorkloadIdentityShared'
+import { editURL } from './AdminWorkloadIdentityShared'
 import { AttestationRejectionsCard } from './AttestationRejectionsCard'
 import { takeBundleNotice } from './navigation'
 import {
   attestationRejections,
   bundleConfirmation,
   formatDateTime,
-  displayNameForID,
   issuerLabel,
   jwksSource,
   multipleCredentialBindings,
@@ -130,7 +133,7 @@ export function AdminWorkloadTrustBundleDetailPage({
       success: t.deletedNotice.replace('{name}', bundle.name),
       run: async () => {
         await deleteWorkloadTrustBundle(csrfToken, bundle.id)
-        window.location.assign(listURL())
+        window.location.assign(workloadIdentityListURL())
       },
     })
   }
@@ -155,7 +158,11 @@ export function AdminWorkloadTrustBundleDetailPage({
       description={t.pageDescription}
       actions={
         <>
-          <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<a href={workloadIdentityListURL()} />}
+          >
             <IconArrowLeft size={16} aria-hidden="true" />
             {t.backToList}
           </Button>

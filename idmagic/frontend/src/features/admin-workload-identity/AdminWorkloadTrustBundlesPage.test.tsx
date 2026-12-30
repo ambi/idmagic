@@ -6,13 +6,13 @@ import type {
   WorkloadTrustBundleResponse,
 } from '../../types'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { adminAgentsDictionary } from '../admin-agents/AdminAgentsPage.i18n'
+import { agentsTabsDictionary } from '../../components/AgentsTabs.i18n'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { AdminWorkloadTrustBundlesPage } from './AdminWorkloadTrustBundlesPage'
 import { wagDictionary } from './Wag.i18n'
 
 const t = adminWorkloadIdentityDictionary.en
-const agentsText = adminAgentsDictionary.en
+const agentsText = agentsTabsDictionary.en
 
 const bundle: WorkloadTrustBundleResponse = {
   id: 'bundle-1',
@@ -79,7 +79,7 @@ describe('AdminWorkloadTrustBundlesPage', () => {
   it('is a tab next to the agents list', async () => {
     await renderList()
     const tabs = within(screen.getByRole('navigation', { name: agentsText.tabsLabel }))
-    expect(tabs.getByRole('link', { name: agentsText.pageTitle })).toHaveAttribute(
+    expect(tabs.getByRole('link', { name: agentsText.agentsTab })).toHaveAttribute(
       'href',
       expect.stringContaining('/admin/agents'),
     )

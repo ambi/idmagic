@@ -1,4 +1,4 @@
-import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
+import { workloadBindingDictionary } from '../../src/features/admin-agents/workloadBinding.i18n'
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { agentAccessDictionary } from '../../src/features/admin-agents/AgentAccessSection.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
@@ -75,7 +75,7 @@ test('administrator saves the agent profile and sees the guardrail set through t
     await clickLinkByText(view, adminAgentsDictionary.en.manageCredentials)
     await waitForPage(view, 'admin-agent-credentials')
     await waitForText(view, adminAgentsDictionary.en.credentialsImmediate)
-    await waitForText(view, adminWorkloadIdentityDictionary.en.agentBindingsTitle)
+    await waitForText(view, workloadBindingDictionary.en.agentBindingsTitle)
   } finally {
     view.close()
   }

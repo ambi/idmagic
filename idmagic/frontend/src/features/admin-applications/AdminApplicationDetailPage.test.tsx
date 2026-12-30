@@ -11,7 +11,7 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminApplicationDetailPage } from './AdminApplicationDetailPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { editURL } from './AdminApplicationsShared'
-import { ENTRA_REALM, entraDomainURL } from '../admin-entra-federation/entraNavigation'
+import { ENTRA_REALM, entraDomainURL } from '../../lib/entraNavigation'
 
 const t = adminApplicationsDictionary.en
 

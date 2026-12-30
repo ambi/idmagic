@@ -1,7 +1,5 @@
 import { tenantURL } from '../../api'
 import { FieldError } from '../../components/FieldError'
-import { Button } from '../../components/ui/button'
-import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import {
@@ -20,18 +18,6 @@ import {
 import { LENGTH } from '../../lib/lengthLimits'
 import type { WorkloadTrustBundleProfile, WorkloadTrustBundleResponse } from '../../types'
 import { type Dictionary, parseAudiences, parseInlineJwks } from './presentation'
-
-export function listURL(): string {
-  return tenantURL('/admin/workload-identity')
-}
-
-export function newURL(): string {
-  return tenantURL('/admin/workload-identity/new')
-}
-
-export function detailURL(trustBundleID: string): string {
-  return tenantURL(`/admin/workload-identity/${encodeURIComponent(trustBundleID)}`)
-}
 
 export function editURL(trustBundleID: string): string {
   return tenantURL(`/admin/workload-identity/${encodeURIComponent(trustBundleID)}/edit`)
@@ -147,28 +133,6 @@ export function useTrustBundleValidation(
     acceptedAudiences: form.acceptedAudiences,
     maxTtlSeconds: form.maxTtlSeconds,
   })
-}
-
-// EnabledStatusBadge は enabled/disabled の二状態を出す。信頼バンドルとバインディングは
-// 同じライフサイクルの形をしているので、片方に名前を寄せず状態そのものを名前にする。
-export function EnabledStatusBadge({
-  status,
-  t,
-}: {
-  status: 'enabled' | 'disabled'
-  t: Dictionary
-}) {
-  return (
-    <span
-      className={
-        status === 'enabled'
-          ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[0.68rem] font-bold text-emerald-700'
-          : 'rounded-full bg-slate-100 px-2 py-0.5 text-[0.68rem] font-bold text-slate-500'
-      }
-    >
-      {status === 'enabled' ? t.statusEnabled : t.statusDisabled}
-    </span>
-  )
 }
 
 // TrustBundleFormFields は登録/編集で共有するフォーム本体。profile、issuer、trust_domain は
@@ -356,47 +320,5 @@ export function TrustBundleFormFields({
         maxTtl
       )}
     </>
-  )
-}
-
-// ConfirmDialog は破壊的操作の前に影響範囲を読ませる。信頼バンドルの削除はバインディングを
-// カスケードで消すため、message には件数を埋めた文を渡すこと (presentation.bundleConfirmation)。
-export function ConfirmDialog({
-  title,
-  message,
-  confirmLabel,
-  cancelLabel,
-  onCancel,
-  onConfirm,
-  busy,
-}: {
-  title: string
-  message: string
-  confirmLabel: string
-  cancelLabel: string
-  onCancel: () => void
-  onConfirm: () => void
-  busy: boolean
-}) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 px-4"
-    >
-      <Card className="w-full max-w-md p-6">
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-        <p className="mt-3 text-sm leading-6 text-slate-600">{message}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" onClick={onCancel} disabled={busy}>
-            {cancelLabel}
-          </Button>
-          <Button onClick={onConfirm} disabled={busy} className="bg-rose-600 hover:bg-rose-700">
-            {confirmLabel}
-          </Button>
-        </div>
-      </Card>
-    </div>
   )
 }

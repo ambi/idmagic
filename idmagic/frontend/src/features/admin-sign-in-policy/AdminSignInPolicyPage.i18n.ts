@@ -2,11 +2,6 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const adminSignInPolicyDictionary = defineDictionary(
   {
-    strengthPasswordLabel: 'パスワードのみ',
-    strengthMfaLabel: 'MFA 必須',
-    noAdditionalRequirementsNotice: '追加要件なし',
-    reauthSuffix: '再認証まで {seconds} 秒',
-    allowedNetworkPrefix: '許可ネットワーク {cidrs}',
     pageTitle: 'サインインポリシー',
     pageDescription:
       '全アプリ共通のデフォルトポリシーと、アプリごとの実効ポリシーを一元的に管理します。',
@@ -21,24 +16,8 @@ export const adminSignInPolicyDictionary = defineDictionary(
     allowedNetworksFieldLabel: '許可するネットワーク',
     riskRulesFieldLabel: 'リスクへの対応',
     noRestrictionNotice: '制限なし',
-    mfaStepUpHelp:
-      '「MFA 必須」の場合、単要素セッションはサインイン時に再認証（step-up）へ誘導されます。',
     unenrolledWarning:
       'MFA 未登録の有効なユーザーが {count} 人います。強制開始前に登録または管理者承認を準備してください。',
-    enforcementStartLabel: 'MFA 強制開始日時',
-    gracePeriodLabel: '登録承認を利用できる期間（秒）',
-    gracePeriodHelp:
-      '強制開始後に、管理者発行の単発登録承認を利用できる期間です。自由登録は許可されません。',
-    allowAdminBypassLabel: '管理者が発行した単発の MFA 登録承認を許可する',
-    reauthSecondsFieldLabel: '再認証を求めるまでの時間（秒）',
-    reauthSecondsPlaceholder: '例：3600',
-    reauthSecondsHelp: 'この秒数を超えた認証は再認証（再ログイン）を求めます。空欄なら無期限です。',
-    allowedNetworksCidrFieldLabel: '許可するネットワーク（CIDR）',
-    allowedNetworksHelp:
-      '1 行に 1 つの CIDR を入力します。指定するとリスト外の IP からのサインインは拒否されます。空欄なら制限しません。',
-    saving: '保存中…',
-    save: '保存',
-    cancel: 'キャンセル',
     defaultPolicyUpdateFailedError: 'デフォルトサインインポリシーを更新できませんでした。',
     applicationPolicyHeading: 'アプリケーション別ポリシー',
     applicationPolicyDescription:
@@ -52,11 +31,6 @@ export const adminSignInPolicyDictionary = defineDictionary(
     defaultAppliedBadge: 'デフォルトを適用',
   },
   {
-    strengthPasswordLabel: 'Password only',
-    strengthMfaLabel: 'MFA required',
-    noAdditionalRequirementsNotice: 'No additional requirements',
-    reauthSuffix: 'Re-authenticate after {seconds}s',
-    allowedNetworkPrefix: 'Allowed network {cidrs}',
     pageTitle: 'Sign-in policy',
     pageDescription:
       "Manage the default policy shared by all apps and each app's effective policy in one place.",
@@ -71,25 +45,8 @@ export const adminSignInPolicyDictionary = defineDictionary(
     allowedNetworksFieldLabel: 'Allowed networks',
     riskRulesFieldLabel: 'Response to risk',
     noRestrictionNotice: 'No restriction',
-    mfaStepUpHelp:
-      'When "MFA required" is set, single-factor sessions are prompted to re-authenticate (step-up) at sign-in.',
     unenrolledWarning:
       '{count} active users have not enrolled in MFA. Prepare enrollment or administrator approval before enforcement starts.',
-    enforcementStartLabel: 'MFA enforcement start',
-    gracePeriodLabel: 'Enrollment approval window (seconds)',
-    gracePeriodHelp:
-      'After enforcement starts, this is the period when a one-time administrator approval may be used. Open enrollment is never allowed.',
-    allowAdminBypassLabel: 'Allow one-time MFA enrollment approvals issued by administrators',
-    reauthSecondsFieldLabel: 'Time before re-authentication is required (seconds)',
-    reauthSecondsPlaceholder: 'e.g., 3600',
-    reauthSecondsHelp:
-      'Authentications older than this many seconds require re-authentication (sign in again). Leave blank for no limit.',
-    allowedNetworksCidrFieldLabel: 'Allowed networks (CIDR)',
-    allowedNetworksHelp:
-      'Enter one CIDR per line. When set, sign-ins from IPs outside the list are denied. Leave blank for no restriction.',
-    saving: 'Saving…',
-    save: 'Save',
-    cancel: 'Cancel',
     defaultPolicyUpdateFailedError: "Couldn't update the default sign-in policy.",
     applicationPolicyHeading: 'Per-application policy',
     applicationPolicyDescription:
@@ -103,5 +60,3 @@ export const adminSignInPolicyDictionary = defineDictionary(
     defaultAppliedBadge: 'Default applied',
   },
 )
-
-export type AdminSignInPolicyDictionary = (typeof adminSignInPolicyDictionary)['ja']

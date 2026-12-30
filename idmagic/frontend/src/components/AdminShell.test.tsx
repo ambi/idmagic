@@ -5,7 +5,7 @@ import { chooseDisplayLanguage } from '../test/displayLanguage'
 import { renderWithRouter } from '../test/renderWithRouter'
 import { AdminShell } from './AdminShell'
 import { AdminTheme } from './AdminTheme'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 import { commonDictionary } from '../lib/i18n/common.i18n'
 
 describe('AdminShell', () => {

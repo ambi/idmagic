@@ -1,126 +1,17 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { LocaleProvider } from '../../lib/i18n'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import {
   AdminEntraFederationAddPage,
   AdminEntraFederationEditPage,
   AdminMicrosoft365RegisterPage,
-  Microsoft365Federation,
 } from './AdminEntraFederationPage'
 import { adminEntraFederationDictionary } from './AdminEntraFederationPage.i18n'
 
 const t = adminEntraFederationDictionary.en
 const APP = 'app-1'
 const ENTRA_TENANT = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'
-
-function renderEn(ui: Parameters<typeof render>[0]) {
-  return render(<LocaleProvider initialLocale="en">{ui}</LocaleProvider>)
-}
-
-describe('Microsoft365Federation', () => {
-  afterEach(() => restoreGlobals())
-
-  it('renders in English by default and in Japanese when selected', async () => {
-    const federation = { entra_tenant_id: ENTRA_TENANT, domains: [] }
-    const { unmount } = renderEn(
-      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
-    )
-    expect(screen.getByRole('heading', { name: t.microsoft365Heading })).toBeInTheDocument()
-    expect(screen.getByText(t.noFederationsNotice)).toBeInTheDocument()
-    unmount()
-    await renderWithRouter(
-      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
-      {
-        locale: 'ja',
-      },
-    )
-    expect(
-      screen.getByRole('heading', { name: adminEntraFederationDictionary.ja.microsoft365Heading }),
-    ).toBeInTheDocument()
-  })
-
-  it('explains why Entra federates over WS-Federation instead of SAML 2.0', async () => {
-    const federation = { entra_tenant_id: ENTRA_TENANT, domains: [] }
-    const { unmount } = renderEn(
-      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
-    )
-    expect(screen.getByText(t.protocolReasonNotice)).toBeInTheDocument()
-    unmount()
-    await renderWithRouter(
-      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
-      {
-        locale: 'ja',
-      },
-    )
-    expect(
-      screen.getByText(adminEntraFederationDictionary.ja.protocolReasonNotice),
-    ).toBeInTheDocument()
-  })
-
-  //spec:covers REQ-WSFEDERATION-001: アプリの連携の節がドメインごとの確認の状態を示し、照合のないドメインを反映済みとして示さず、アプリの下のドメインの詳細へ案内すること。
-  it('shows the Entra tenant and each domain with its verification status', () => {
-    renderEn(
-      <Microsoft365Federation
-        applicationID={APP}
-        assigned
-        federation={{
-          entra_tenant_id: ENTRA_TENANT,
-          domains: [
-            {
-              domain: 'contoso.com',
-              issuer_uri: 'urn:contoso',
-              verification: { status: 'unverified' },
-            },
-            {
-              domain: 'fabrikam.com',
-              issuer_uri: 'urn:fabrikam',
-              verification: { status: 'stale' },
-            },
-          ],
-        }}
-      />,
-    )
-    expect(screen.getByText(ENTRA_TENANT)).toBeInTheDocument()
-    const contoso = screen.getByRole('link', {
-      name: t.viewDomainDetail.replace('{domain}', 'contoso.com'),
-    })
-    expect(contoso).toHaveAttribute('href', `/admin/applications/${APP}/entra/contoso.com`)
-    expect(contoso.closest('li')).toHaveTextContent(t.statusUnverified)
-    expect(
-      screen
-        .getByRole('link', { name: t.viewDomainDetail.replace('{domain}', 'fabrikam.com') })
-        .closest('li'),
-    ).toHaveTextContent(t.statusStale)
-    expect(screen.getByText(t.addDomainFederation).closest('a')).toHaveAttribute(
-      'href',
-      `/admin/applications/${APP}/entra/new`,
-    )
-    // 解除は切り戻しを確かめるドメインの詳細だけが行う。
-    expect(screen.queryByRole('button', { name: t.removalOpen })).toBeNull()
-    // 確認の状態は取り込んだ照合でしか変わらないので、再取得の操作は置かない。
-    expect(screen.queryByRole('button', { name: /reload/i })).toBeNull()
-    expect(screen.getByRole('link', { name: t.rolloverSigningKey })).toBeInTheDocument()
-    expect(screen.queryByTestId('entra-unassigned-warning')).toBeNull()
-  })
-
-  //spec:covers REQ-FRONTEND-006: 割り当てのないアプリの連携の節が、適用すると全員がサインインできなくなることと、割り当ての節への入口を示すこと。
-  it('warns that applying a domain of an unassigned application locks everyone out', () => {
-    renderEn(
-      <Microsoft365Federation
-        applicationID={APP}
-        assigned={false}
-        federation={{ entra_tenant_id: ENTRA_TENANT, domains: [] }}
-      />,
-    )
-    expect(screen.getByTestId('entra-unassigned-warning')).toHaveTextContent(t.unassignedWarning)
-    expect(screen.getByText(t.openAssignments).closest('a')).toHaveAttribute(
-      'href',
-      `/admin/applications/${APP}/edit#assignments`,
-    )
-  })
-})
 
 describe('保存の後の遷移', () => {
   const originalLocation = window.location

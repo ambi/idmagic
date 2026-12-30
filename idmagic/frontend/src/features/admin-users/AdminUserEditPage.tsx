@@ -38,7 +38,7 @@ import { cn } from '../../lib/utils'
 import {
   RoleDefinitionPicker,
   useAdminGrantConfirmation,
-} from '../admin-roles/RoleDefinitionPicker'
+} from '../../components/RoleDefinitionPicker'
 import {
   AdminAttributeEditorGroups,
   attributeDraftFromUser,

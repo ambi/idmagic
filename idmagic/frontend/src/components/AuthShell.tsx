@@ -4,7 +4,7 @@ import { tenantBrandStyle, useTenantBranding } from '../lib/useTenantBranding'
 import { useDictionary } from '../lib/i18n'
 import { Brand } from './Brand'
 import { LanguageSwitcher } from './LanguageSwitcher'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 
 type AuthShellProps = {
   children: ReactNode

@@ -4,7 +4,7 @@ import { tenantRouterPath } from '../api'
 import { adminNavGroups, type AdminNavItem, type AdminNavKey } from '../lib/adminNav'
 import { useDictionary, useLocale } from '../lib/i18n'
 import { cn } from '../lib/utils'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,

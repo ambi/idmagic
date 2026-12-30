@@ -1,7 +1,7 @@
 import { AccountShell } from '../../components/AccountShell'
+import { ApiTokensTab } from '../../components/ApiTokensTab'
+import { apiTokensDictionary } from '../../components/ApiTokensTab.i18n'
 import { useDictionary } from '../../lib/i18n'
-import { adminSettingsDictionary } from '../admin-settings/AdminSettingsPage.i18n'
-import { ApiTokensTab } from '../admin-settings/ApiTokensTab'
 
 export function AccountApiTokensPage({
   csrfToken,
@@ -14,7 +14,7 @@ export function AccountApiTokensPage({
   isAdmin: boolean
   create?: boolean
 }) {
-  const t = useDictionary(adminSettingsDictionary)
+  const t = useDictionary(apiTokensDictionary)
   return (
     <AccountShell
       active="api-tokens"

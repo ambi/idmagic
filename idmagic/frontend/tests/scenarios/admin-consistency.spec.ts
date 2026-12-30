@@ -1,4 +1,4 @@
-import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
+import { apiTokensDictionary } from '../../src/components/ApiTokensTab.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
@@ -45,25 +45,25 @@ test('personal token issuance and revocation work from the account portal', asyn
   const view = await openPage()
   try {
     await navigateAndLogin(view, '/account/api-tokens', 'account-api-tokens')
-    await waitForText(view, adminSettingsDictionary.en.connectionInfoHeading)
-    await clickLinkByText(view, adminSettingsDictionary.en.issueToken)
+    await waitForText(view, apiTokensDictionary.en.connectionInfoHeading)
+    await clickLinkByText(view, apiTokensDictionary.en.issueToken)
     await waitForPage(view, 'account-api-token-create')
     const description = `Personal ${Date.now()}`
     await setInputValue(view, '#token-desc', description)
-    await clickSummaryByText(view, adminSettingsDictionary.en.accountScopesHeading)
+    await clickSummaryByText(view, apiTokensDictionary.en.accountScopesHeading)
     expect(
       await view.evaluate(`document.querySelector('input[value="users:write"]') === null`),
     ).toBe(true)
     await view.click('input[value="account:read"]')
-    await clickButtonByText(view, adminSettingsDictionary.en.issueToken)
-    await waitForText(view, adminSettingsDictionary.en.backToTokens)
-    await clickLinkByText(view, adminSettingsDictionary.en.backToTokens)
+    await clickButtonByText(view, apiTokensDictionary.en.issueToken)
+    await waitForText(view, apiTokensDictionary.en.backToTokens)
+    await clickLinkByText(view, apiTokensDictionary.en.backToTokens)
     await waitForPage(view, 'account-api-tokens')
     await waitForText(view, description)
-    await clickEnabledButtonByText(view, adminSettingsDictionary.en.revoke)
+    await clickEnabledButtonByText(view, apiTokensDictionary.en.revoke)
     expect(await view.evaluate(`document.querySelector('[role="dialog"]') !== null`)).toBe(true)
     await view.click('[role="dialog"] button:last-child')
-    await waitForText(view, adminSettingsDictionary.en.revokedLabel)
+    await waitForText(view, apiTokensDictionary.en.revokedLabel)
   } finally {
     view.close()
   }

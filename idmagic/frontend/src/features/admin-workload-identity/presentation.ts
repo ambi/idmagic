@@ -109,27 +109,6 @@ export function bundleConfirmation(
   }
 }
 
-export function bindingConfirmation(
-  action: 'delete' | 'disable',
-  subjectPattern: string,
-  t: Dictionary,
-): Confirmation {
-  return {
-    title: action === 'delete' ? t.deleteBindingTitle : t.disableBindingTitle,
-    message: (action === 'delete' ? t.deleteBindingMessage : t.disableBindingMessage).replace(
-      '{pattern}',
-      subjectPattern,
-    ),
-  }
-}
-
-// displayNameForID は id を読める名前へ解決する。エージェントも信頼バンドルも、画面が持つのは
-// 上限付きの一覧なので、解決できない id はそのまま出す (空欄にすると、対象が失われたのか
-// 単に手元の一覧に無いだけなのかを区別できない)。
-export function displayNameForID(id: string, named: { id: string; name: string }[]): string {
-  return named.find((candidate) => candidate.id === id)?.name ?? id
-}
-
 // multipleCredentialBindings は、対応先の Agent が複数の資格情報バインディングを持つかを返す。
 // 交換は最初のバインディングを採るが、これは仕様に無い挙動なので、規則を決めないまま画面で
 // 見えるようにする。

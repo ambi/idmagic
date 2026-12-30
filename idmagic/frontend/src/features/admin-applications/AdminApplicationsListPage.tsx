@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { PageNavigation, type PageNavigationData } from '../../components/ui/page-navigation'
 import { Toast } from '../../components/ui/toast'
+import { applicationCreateURL } from '../../lib/applicationNavigation'
 import { useDictionary, useFormatters } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
@@ -23,7 +24,6 @@ import {
   kindLabel,
   KindBadge,
   messageOf,
-  newURL,
   ReadOnlyField,
   StatusBadge,
 } from './AdminApplicationsShared'
@@ -115,7 +115,7 @@ export function AdminApplicationsPage({
         onRefresh: () => refresh(),
       }}
       actions={
-        <Button disabled={busy} nativeButton={false} render={<a href={newURL()} />}>
+        <Button disabled={busy} nativeButton={false} render={<a href={applicationCreateURL()} />}>
           <IconPlus size={16} aria-hidden="true" />
           {t.addApplication}
         </Button>

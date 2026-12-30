@@ -9,6 +9,7 @@ import { adminApplicationsDictionary } from '../../src/features/admin-applicatio
 import { adminAuditEventsDictionary } from '../../src/features/admin-audit-events/AdminAuditEventsPage.i18n'
 import { adminKeysDictionary } from '../../src/features/admin-keys/AdminKeysPage.i18n'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
+import { apiTokensDictionary } from '../../src/components/ApiTokensTab.i18n'
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
 import { adminTenantAttributesDictionary } from '../../src/features/admin-tenants/AdminTenantAttributesPage.i18n'
 import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
@@ -163,24 +164,24 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
   const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/api-tokens', 'admin-api-tokens')
-    await waitForText(view, adminSettingsDictionary.en.connectionInfoHeading)
+    await waitForText(view, apiTokensDictionary.en.connectionInfoHeading)
 
-    await clickLinkByText(view, adminSettingsDictionary.en.issueToken)
+    await clickLinkByText(view, apiTokensDictionary.en.issueToken)
     await waitForPage(view, 'admin-api-token-create')
     const tokenDescription = `SCIM E2E ${Date.now()}`
     await setInputValue(view, '#token-desc', tokenDescription)
-    await clickSummaryByText(view, adminSettingsDictionary.en.scimScopesHeading)
+    await clickSummaryByText(view, apiTokensDictionary.en.scimScopesHeading)
     await view.click('input[value="scim:users:read"]')
     await view.click('input[value="scim:users:write"]')
-    await clickButtonByText(view, adminSettingsDictionary.en.issueToken)
+    await clickButtonByText(view, apiTokensDictionary.en.issueToken)
 
-    await waitForText(view, adminSettingsDictionary.en.apiTokenIssuedNotice)
+    await waitForText(view, apiTokensDictionary.en.apiTokenIssuedNotice)
     expect(
       await view.evaluate(`(() => [...document.querySelectorAll('input')]
         .map((input) => input.value)
         .find((value) => value.split('.').length === 3) ?? '')()`),
     ).toMatch(/^[^.]+\.[^.]+\.[^.]+$/)
-    await clickLinkByText(view, adminSettingsDictionary.en.backToTokens)
+    await clickLinkByText(view, apiTokensDictionary.en.backToTokens)
     await waitForPage(view, 'admin-api-tokens')
     await waitForText(view, tokenDescription)
 
@@ -196,7 +197,7 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
     })()`)
     expect(revoked).toBe(true)
     await clickSelector(view, '[role="dialog"] button:last-child')
-    await waitForText(view, adminSettingsDictionary.en.tokenRevokedNotice)
+    await waitForText(view, apiTokensDictionary.en.tokenRevokedNotice)
   } finally {
     view.close()
   }

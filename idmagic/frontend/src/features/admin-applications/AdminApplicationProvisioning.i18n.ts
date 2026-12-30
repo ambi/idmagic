@@ -24,13 +24,6 @@ export const provisioningDictionary = defineDictionary(
     connectButton: '接続を追加',
     connecting: '追加中…',
     connectFailedError: '接続を追加できませんでした。',
-    statusFieldLabel: '状態',
-    statusActiveLabel: '有効',
-    statusDisabledLabel: '無効',
-    healthFieldLabel: '健全性',
-    healthOkLabel: '正常',
-    healthDegradedLabel: '劣化',
-    healthQuarantinedLabel: '隔離中',
     quarantinedNotice:
       'プロビジョニングタスクの連続した失敗のため隔離されています。原因を解消してから再開してください。',
     quarantineReasonLabel: '隔離理由',
@@ -163,18 +156,8 @@ export const provisioningDictionary = defineDictionary(
     sourceTypeUser: 'ユーザー',
     sourceTypeGroup: 'グループ',
     unknownDate: '不明',
-    overviewHeading: 'プロビジョニング',
-    overviewDescription:
-      'テナント内のすべてのアプリケーションのプロビジョニング接続を一覧します（読み取り専用）。',
     overviewLoadFailedError: '接続一覧を取得できませんでした。',
-    overviewGuidanceNotice:
-      '新しい接続の追加や設定変更は、各アプリケーションの詳細画面にある「プロビジョニング」タブから行います。ここでは全アプリケーションの接続状況を横断で確認できます。',
-    overviewEmptyNotice: 'プロビジョニング接続はまだありません。',
-    tableHeaderApplication: 'アプリケーション',
-    tableHeaderBaseUrl: 'ベース URL',
-    tableHeaderLastFullSync: '最終フル同期',
     openLabel: '開く',
-    neverSyncedLabel: '未実施',
   },
   {
     provisioningNavLabel: 'Provisioning',
@@ -199,13 +182,6 @@ export const provisioningDictionary = defineDictionary(
     connectButton: 'Add connection',
     connecting: 'Adding…',
     connectFailedError: "Couldn't add the connection.",
-    statusFieldLabel: 'Status',
-    statusActiveLabel: 'Active',
-    statusDisabledLabel: 'Disabled',
-    healthFieldLabel: 'Health',
-    healthOkLabel: 'OK',
-    healthDegradedLabel: 'Degraded',
-    healthQuarantinedLabel: 'Quarantined',
     quarantinedNotice:
       'This connection is quarantined after consecutive provisioning task failures. Resolve the cause before resuming.',
     quarantineReasonLabel: 'Quarantine reason',
@@ -340,18 +316,8 @@ export const provisioningDictionary = defineDictionary(
     sourceTypeUser: 'User',
     sourceTypeGroup: 'Group',
     unknownDate: 'Unknown',
-    overviewHeading: 'Provisioning',
-    overviewDescription:
-      'Lists provisioning connections for every application in the tenant (read-only).',
     overviewLoadFailedError: "Couldn't load the connection list.",
-    overviewGuidanceNotice:
-      "To add a connection or change its settings, use the Provisioning tab on that application's detail page. This overview only shows connection status across all applications.",
-    overviewEmptyNotice: 'No provisioning connections yet.',
-    tableHeaderApplication: 'Application',
-    tableHeaderBaseUrl: 'Base URL',
-    tableHeaderLastFullSync: 'Last full sync',
     openLabel: 'Open',
-    neverSyncedLabel: 'Never',
   },
 )
 

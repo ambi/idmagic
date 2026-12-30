@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
-import { mcpAssignmentsDictionary } from '../../src/features/mcp-assignments/mcpAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../../src/components/mcpAssignments.i18n'
 import { assignServer, connectionPath } from './mcp-connection'
 import {
   clickButtonByText,

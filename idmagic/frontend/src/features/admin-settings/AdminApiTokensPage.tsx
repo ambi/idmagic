@@ -1,8 +1,8 @@
 import type { AdminIntegrationEndpointCatalog } from '../../types'
 import { AdminShell } from '../../components/AdminShell'
+import { ApiTokensTab } from '../../components/ApiTokensTab'
+import { apiTokensDictionary } from '../../components/ApiTokensTab.i18n'
 import { useDictionary } from '../../lib/i18n'
-import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
-import { ApiTokensTab } from './ApiTokensTab'
 
 export function AdminApiTokensPage({
   csrfToken,
@@ -15,7 +15,7 @@ export function AdminApiTokensPage({
   integrationEndpoints: AdminIntegrationEndpointCatalog
   create?: boolean
 }) {
-  const t = useDictionary(adminSettingsDictionary)
+  const t = useDictionary(apiTokensDictionary)
   return (
     <AdminShell
       active="api-tokens"

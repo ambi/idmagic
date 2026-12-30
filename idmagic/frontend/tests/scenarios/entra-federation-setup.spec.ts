@@ -1,3 +1,6 @@
+import { entraVerificationStatusDictionary } from '../../src/components/EntraVerificationStatusBadge.i18n'
+import { unassignedEntraWarningDictionary } from '../../src/components/UnassignedEntraWarning.i18n'
+import { microsoft365FederationDictionary } from '../../src/features/admin-applications/Microsoft365Federation.i18n'
 import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
 import { expect, test } from 'bun:test'
 import {
@@ -44,12 +47,12 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
     await clickEnabledButtonByText(view, adminEntraFederationDictionary.ja.confirmRegistration)
     await waitForPage(view, 'admin-application-detail')
     const applicationPath = new URL(view.url).pathname
-    await waitForText(view, adminEntraFederationDictionary.ja.microsoft365Heading)
+    await waitForText(view, microsoft365FederationDictionary.ja.microsoft365Heading)
     await waitForText(view, tenantID)
     // 登録は割り当てを求めないので、割り当てるまで適用の危険を警告する。
-    await waitForText(view, adminEntraFederationDictionary.ja.unassignedWarning)
+    await waitForText(view, unassignedEntraWarningDictionary.ja.unassignedWarning)
 
-    await clickLinkByText(view, adminEntraFederationDictionary.ja.addDomainFederation)
+    await clickLinkByText(view, microsoft365FederationDictionary.ja.addDomainFederation)
     await waitForPage(view, 'admin-entra-federation-add')
     await setInputValue(view, '#entra_domain', domain)
     await view.evaluate(`document.querySelector('summary').click()`)
@@ -59,12 +62,12 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
     await waitForPage(view, 'admin-entra-federation-domain')
     expect(new URL(view.url).pathname).toBe(`${applicationPath}/entra/${domain}`)
     await waitForText(view, `${domain} のドメインフェデレーションを保存しました。`)
-    await waitForText(view, adminEntraFederationDictionary.ja.unassignedWarning)
+    await waitForText(view, unassignedEntraWarningDictionary.ja.unassignedWarning)
 
     // 再訪問しても、保存し直さずに同じ状態と手順を読める。
     await view.navigate(`${uiOrigin}${applicationPath}/entra/${domain}`)
     await waitForPage(view, 'admin-entra-federation-domain')
-    await waitForText(view, adminEntraFederationDictionary.ja.statusUnverified)
+    await waitForText(view, entraVerificationStatusDictionary.ja.statusUnverified)
     await waitForText(view, adminEntraFederationDictionary.ja.copySetupScript)
     await waitForText(view, adminEntraFederationDictionary.ja.statusUnverifiedDescription)
     const scripts = (await view.evaluate(
@@ -85,14 +88,14 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
     await clickButtonByText(view, adminEntraFederationDictionary.ja.checkedAtLabel)
     await waitForText(view, '取り込めませんでした')
     expect(await view.evaluate(`document.querySelector('#entra_observation').value`)).toBe(rejected)
-    await waitForText(view, adminEntraFederationDictionary.ja.statusUnverified)
+    await waitForText(view, entraVerificationStatusDictionary.ja.statusUnverified)
 
     await view.navigate(`${uiOrigin}${applicationPath}`)
     await waitForPage(view, 'admin-application-detail')
     const row = (await view.evaluate(
       `document.querySelector('[data-domain="${domain}"]')?.textContent ?? ''`,
     )) as string
-    expect(row).toContain(adminEntraFederationDictionary.ja.statusUnverified)
+    expect(row).toContain(entraVerificationStatusDictionary.ja.statusUnverified)
   } finally {
     try {
       if (originalAttributes !== undefined) {

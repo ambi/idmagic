@@ -7,7 +7,7 @@ import { useDictionary, useLocale } from '../lib/i18n'
 import { systemNavItems, type SystemNavKey } from '../lib/systemNav'
 import { Brand } from './Brand'
 import { LanguageSwitcher } from './LanguageSwitcher'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,

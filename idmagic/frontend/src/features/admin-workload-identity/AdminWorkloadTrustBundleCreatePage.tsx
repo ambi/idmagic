@@ -8,13 +8,10 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
+import { workloadIdentityListURL } from '../../lib/workloadIdentityNavigation'
 import { useDictionary } from '../../lib/i18n'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
-import {
-  listURL,
-  TrustBundleFormFields,
-  useTrustBundleValidation,
-} from './AdminWorkloadIdentityShared'
+import { TrustBundleFormFields, useTrustBundleValidation } from './AdminWorkloadIdentityShared'
 import { WagProviderForm } from './AdminWagProviders'
 import { wagDictionary } from './Wag.i18n'
 import { parseInlineJwks } from './presentation'
@@ -62,7 +59,7 @@ export function AdminWorkloadTrustBundleCreatePage({
         accepted_audiences: data.acceptedAudiences,
         max_subject_token_ttl_seconds: data.maxTtlSeconds,
       })
-      window.location.assign(listURL())
+      window.location.assign(workloadIdentityListURL())
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
       setSaving(false)
@@ -76,7 +73,11 @@ export function AdminWorkloadTrustBundleCreatePage({
       title={t.registerTrustBundleTitle}
       description={t.pageDescription}
       actions={
-        <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<a href={workloadIdentityListURL()} />}
+        >
           <IconArrowLeft size={16} aria-hidden="true" />
           {t.backToList}
         </Button>
@@ -167,7 +168,11 @@ export function AdminWorkloadTrustBundleCreatePage({
               <Button type="submit" disabled={saving || !validation.data}>
                 {t.register}
               </Button>
-              <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<a href={workloadIdentityListURL()} />}
+              >
                 {t.cancel}
               </Button>
             </div>

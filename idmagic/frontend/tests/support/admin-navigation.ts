@@ -1,4 +1,4 @@
-import { shellDictionary } from '../../src/components/shell.i18n'
+import { shellDictionary } from '../../src/lib/i18n/shell.i18n'
 import type { Page } from './page'
 import { POLL_INTERVAL_MS } from './polling'
 

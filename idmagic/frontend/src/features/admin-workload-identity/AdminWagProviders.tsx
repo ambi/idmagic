@@ -11,14 +11,14 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { Toast } from '../../components/ui/toast'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { workloadIdentityListURL, wagProviderDetailURL } from '../../lib/workloadIdentityNavigation'
 import { useDictionary } from '../../lib/i18n'
-import { ConfirmDialog, listURL } from './AdminWorkloadIdentityShared'
-import { wagDetailURL } from './navigation'
 import { wagDictionary } from './Wag.i18n'
-import { WagAgentLinksSection } from './WagAgentLinksSection'
+import { WagAgentLinksSection } from '../../components/WagAgentLinksSection'
 import { initialWagForm, type WagForm, useWagValidation } from './wagForm'
 
-const noticeKey = (id: string) => `idmagic:wag-notice:${wagDetailURL(id)}`
+const noticeKey = (id: string) => `idmagic:wag-notice:${wagProviderDetailURL(id)}`
 const errorMessage = (cause: unknown, fallback: string) =>
   cause instanceof AuthenticationAPIError ? cause.message : fallback
 
@@ -63,7 +63,7 @@ export function WagProviderForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const validation = useWagValidation(form, !provider, generic)
-  const back = provider ? wagDetailURL(provider.id) : listURL()
+  const back = provider ? wagProviderDetailURL(provider.id) : workloadIdentityListURL()
   const set = <K extends keyof WagForm>(name: K, value: WagForm[K]) =>
     setForm((current) => ({ ...current, [name]: value }))
   async function submit(event: FormEvent) {
@@ -98,7 +98,7 @@ export function WagProviderForm({
             ...(data.identityClaim ? { identity_claim: data.identityClaim } : {}),
           })
       sessionStorage.setItem(noticeKey(saved.id), t.saved)
-      window.location.assign(wagDetailURL(saved.id))
+      window.location.assign(wagProviderDetailURL(saved.id))
     } catch (cause) {
       setError(errorMessage(cause, t.failed))
       setSaving(false)
@@ -263,10 +263,17 @@ export function AdminWagProviderDetailPage({
       description={t.description}
       actions={
         <>
-          <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<a href={workloadIdentityListURL()} />}
+          >
             {t.back}
           </Button>
-          <Button nativeButton={false} render={<a href={`${wagDetailURL(provider.id)}/edit`} />}>
+          <Button
+            nativeButton={false}
+            render={<a href={`${wagProviderDetailURL(provider.id)}/edit`} />}
+          >
             {t.edit}
           </Button>
         </>

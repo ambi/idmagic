@@ -11,7 +11,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminGroupEditPage } from './AdminGroupEditPage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
-import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
+import { roleDefinitionPickerDictionary } from '../../components/RoleDefinitionPicker.i18n'
 
 const t = adminGroupsDictionary.en
 const rolePicker = roleDefinitionPickerDictionary.en

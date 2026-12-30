@@ -20,7 +20,7 @@ import {
 } from '@tabler/icons-react'
 import { tenantURL } from '../api'
 import type { Locale } from './i18n'
-import { shellDictionary } from '../components/shell.i18n'
+import { shellDictionary } from './i18n/shell.i18n'
 
 export type AdminNavKey =
   | 'dashboard'

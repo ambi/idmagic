@@ -19,8 +19,8 @@ import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { formSchema, requiredText, requiredUrl, scopeText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import { AgentWorkloadBindingsSection } from '../admin-workload-identity/AgentWorkloadBindingsSection'
-import { WagAgentLinksSection } from '../admin-workload-identity/WagAgentLinksSection'
+import { AgentWorkloadBindingsSection } from './AgentWorkloadBindingsSection'
+import { WagAgentLinksSection } from '../../components/WagAgentLinksSection'
 
 const bindCredentialSchema = formSchema({ clientID: requiredText() })
 
