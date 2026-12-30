@@ -14,6 +14,10 @@ type Querier interface {
 	FindTrustedDeviceBySelector(ctx context.Context, arg FindTrustedDeviceBySelectorParams) (*TrustedDevice, error)
 	ListActiveTrustedDevicesByUser(ctx context.Context, arg ListActiveTrustedDevicesByUserParams) ([]*TrustedDevice, error)
 	RevokeTrustedDevicesForUser(ctx context.Context, arg RevokeTrustedDevicesForUserParams) ([]*TrustedDevice, error)
+	// 先に確定した失効の時刻と理由を上書きしない。
+	SaveTrustedDeviceRevocation(ctx context.Context, arg SaveTrustedDeviceRevocationParams) (int64, error)
+	// 照合の途中で確定した失効を、読んだ時点の値で上書きしない。
+	SaveTrustedDeviceRotation(ctx context.Context, arg SaveTrustedDeviceRotationParams) (int64, error)
 	UpsertTrustedDevice(ctx context.Context, arg UpsertTrustedDeviceParams) error
 }
 

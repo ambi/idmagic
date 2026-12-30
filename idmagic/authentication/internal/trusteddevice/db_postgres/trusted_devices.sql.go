@@ -182,6 +182,64 @@ func (q *Queries) RevokeTrustedDevicesForUser(ctx context.Context, arg RevokeTru
 	return items, nil
 }
 
+const saveTrustedDeviceRevocation = `-- name: SaveTrustedDeviceRevocation :execrows
+UPDATE trusted_devices
+SET revoked_at = $4, revoke_reason = $5
+WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND revoked_at IS NULL
+`
+
+type SaveTrustedDeviceRevocationParams struct {
+	TenantID     string
+	UserID       string
+	ID           string
+	RevokedAt    pgtype.Timestamptz
+	RevokeReason pgtype.Text
+}
+
+// 先に確定した失効の時刻と理由を上書きしない。
+func (q *Queries) SaveTrustedDeviceRevocation(ctx context.Context, arg SaveTrustedDeviceRevocationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveTrustedDeviceRevocation,
+		arg.TenantID,
+		arg.UserID,
+		arg.ID,
+		arg.RevokedAt,
+		arg.RevokeReason,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const saveTrustedDeviceRotation = `-- name: SaveTrustedDeviceRotation :execrows
+UPDATE trusted_devices
+SET verifier_hash = $4, last_used_at = $5
+WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND revoked_at IS NULL
+`
+
+type SaveTrustedDeviceRotationParams struct {
+	TenantID     string
+	UserID       string
+	ID           string
+	VerifierHash string
+	LastUsedAt   time.Time
+}
+
+// 照合の途中で確定した失効を、読んだ時点の値で上書きしない。
+func (q *Queries) SaveTrustedDeviceRotation(ctx context.Context, arg SaveTrustedDeviceRotationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveTrustedDeviceRotation,
+		arg.TenantID,
+		arg.UserID,
+		arg.ID,
+		arg.VerifierHash,
+		arg.LastUsedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const upsertTrustedDevice = `-- name: UpsertTrustedDevice :exec
 INSERT INTO trusted_devices (
     id, tenant_id, user_id, selector, verifier_hash, label,

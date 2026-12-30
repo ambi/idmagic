@@ -113,8 +113,13 @@ func Evaluate(
 	if err != nil {
 		return EvaluationResult{}, err
 	}
-	if err := deps.Repo.Save(ctx, device); err != nil {
+	saved, err := deps.Repo.SaveRotation(ctx, device)
+	if err != nil {
 		return EvaluationResult{}, err
+	}
+	// 照合の途中で失効した端末は、信頼しない。
+	if !saved {
+		return EvaluationResult{}, nil
 	}
 	return EvaluationResult{
 		Trusted: true, DeviceID: device.ID,
@@ -170,8 +175,13 @@ func RevokeOne(
 		return nil
 	}
 	device.Revoke(reason, now)
-	if err := deps.Repo.Save(ctx, device); err != nil {
+	saved, err := deps.Repo.SaveRevocation(ctx, device)
+	if err != nil {
 		return err
+	}
+	// 途中で確定した別の失効が、時刻、理由、イベントを決めている。
+	if !saved {
+		return nil
 	}
 	emitRevoked(deps, device, now)
 	return nil

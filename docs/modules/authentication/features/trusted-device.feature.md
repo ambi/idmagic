@@ -57,6 +57,7 @@
   | EX-AUTHENTICATION-027-03 | 回転前の古い cookie を提示する |
   | EX-AUTHENTICATION-027-04 | 別テナントの realm で発行された cookie を提示する |
   | EX-AUTHENTICATION-027-05 | selector は正しいが verifier が一致しない cookie を提示する |
+  | EX-AUTHENTICATION-027-06 | 期限内の cookie を提示し、その照合の途中で管理者が端末を失効させる |
 
 ## Rule: REQ-AUTHENTICATION-029 信頼済みデバイスは機微操作の再認証を肩代わりしない
 

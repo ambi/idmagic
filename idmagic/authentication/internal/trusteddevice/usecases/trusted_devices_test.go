@@ -9,6 +9,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
+	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -311,5 +312,99 @@ func TestUserDeviceRevokerReturnsOneRevokedEventPerDevice(t *testing.T) {
 		if !ok || got.UserID != testUser || got.Reason != spec.TrustedDeviceAccountDisabled || !got.At.Equal(now.Add(time.Hour)) {
 			t.Fatalf("event = %+v, want TrustedDeviceRevoked for %s with account_disabled", event, testUser)
 		}
+	}
+}
+
+// revokedDuringEvaluation は、照合が端末を読んだ直後に、別の要求による一括の失効を確定させる。
+type revokedDuringEvaluation struct {
+	trusteddeviceports.TrustedDeviceRepository
+	revoke func()
+}
+
+func (r revokedDuringEvaluation) FindBySelector(ctx context.Context, tenantID, selector string) (*trusteddevicedomain.TrustedDevice, error) {
+	device, err := r.TrustedDeviceRepository.FindBySelector(ctx, tenantID, selector)
+	r.revoke()
+	return device, err
+}
+
+//spec:covers EX-AUTHENTICATION-027-06, REQ-AUTHENTICATION-028: 照合の途中で確定した失効が残り、その照合も、同じ端末の次の照合も信頼せず、新しい cookie を返さないこと。
+func TestEvaluateKeepsARevocationCommittedDuringTheEvaluation(t *testing.T) {
+	deps, _ := testDeps(t)
+	ctx, now := context.Background(), time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
+	cookie := issue(t, deps, "otp", now)
+	revokedAt := now.Add(time.Hour)
+	racing := deps
+	racing.Repo = revokedDuringEvaluation{deps.Repo, func() {
+		revoked, err := deps.Repo.RevokeAllForUser(ctx, testTenant, testUser, spec.TrustedDeviceAdminRevoke, revokedAt)
+		if err != nil || len(revoked) != 1 {
+			t.Fatalf("RevokeAllForUser = (%d, %v)", len(revoked), err)
+		}
+	}}
+
+	result, err := Evaluate(ctx, racing, testTenant, testUser, cookie, testMaxAge, revokedAt)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	if result.Trusted || result.RotatedCookie != "" {
+		t.Errorf("result = %+v, want an untrusted device without a cookie", result)
+	}
+	selector, _, _ := trusteddevicedomain.ParseCookie(cookie)
+	stored, err := deps.Repo.FindBySelector(ctx, testTenant, selector)
+	if err != nil || stored == nil {
+		t.Fatalf("FindBySelector = (%+v, %v)", stored, err)
+	}
+	if stored.RevokedAt == nil || !stored.RevokedAt.Equal(revokedAt) || stored.RevokeReason == nil || *stored.RevokeReason != spec.TrustedDeviceAdminRevoke {
+		t.Errorf("stored revocation = (%v, %v), want the committed one", stored.RevokedAt, stored.RevokeReason)
+	}
+	for _, presented := range []string{cookie, result.RotatedCookie} {
+		if again, err := Evaluate(ctx, deps, testTenant, testUser, presented, testMaxAge, revokedAt.Add(time.Minute)); err != nil || again.Trusted {
+			t.Errorf("next Evaluate = (%+v, %v), want untrusted", again, err)
+		}
+	}
+}
+
+// revokedAfterLoad は、個別の失効が端末を読んだ直後に、別の要求による一括の失効を確定させる。
+type revokedAfterLoad struct {
+	trusteddeviceports.TrustedDeviceRepository
+	revoke func()
+}
+
+func (r revokedAfterLoad) FindByID(ctx context.Context, tenantID, userID, deviceID string) (*trusteddevicedomain.TrustedDevice, error) {
+	device, err := r.TrustedDeviceRepository.FindByID(ctx, tenantID, userID, deviceID)
+	r.revoke()
+	return device, err
+}
+
+//spec:covers REQ-AUTHENTICATION-029: 個別の失効の途中で確定した別の失効の時刻と理由が残り、重ねてイベントを発行しないこと。
+func TestRevokeOneKeepsARevocationCommittedAfterTheLoad(t *testing.T) {
+	deps, events := testDeps(t)
+	ctx, now := context.Background(), time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
+	selector, _, _ := trusteddevicedomain.ParseCookie(issue(t, deps, "otp", now))
+	device, err := deps.Repo.FindBySelector(ctx, testTenant, selector)
+	if err != nil || device == nil {
+		t.Fatalf("FindBySelector = (%+v, %v)", device, err)
+	}
+	*events = (*events)[:0]
+	first := now.Add(time.Hour)
+	racing := deps
+	racing.Repo = revokedAfterLoad{deps.Repo, func() {
+		revoked, err := deps.Repo.RevokeAllForUser(ctx, testTenant, testUser, spec.TrustedDeviceAdminRevoke, first)
+		if err != nil || len(revoked) != 1 {
+			t.Fatalf("RevokeAllForUser = (%d, %v)", len(revoked), err)
+		}
+	}}
+
+	if err := RevokeOne(ctx, racing, testTenant, testUser, device.ID, spec.TrustedDeviceSelfRevoke, first.Add(time.Minute)); err != nil {
+		t.Fatalf("RevokeOne: %v", err)
+	}
+	stored, err := deps.Repo.FindByID(ctx, testTenant, testUser, device.ID)
+	if err != nil || stored == nil {
+		t.Fatalf("FindByID = (%+v, %v)", stored, err)
+	}
+	if stored.RevokedAt == nil || !stored.RevokedAt.Equal(first) || stored.RevokeReason == nil || *stored.RevokeReason != spec.TrustedDeviceAdminRevoke {
+		t.Errorf("stored revocation = (%v, %v), want the first one", stored.RevokedAt, stored.RevokeReason)
+	}
+	if len(*events) != 0 {
+		t.Errorf("events = %d, want none", len(*events))
 	}
 }

@@ -45,13 +45,60 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || byID == nil || byID.ID != device.ID {
 		t.Fatalf("FindByID = (%+v, %v)", byID, err)
 	}
+	rotated := *byID
+	rotated.VerifierHash, rotated.LastUsedAt = trusteddevicedomain.HashVerifier("rotated"), f.Now.Add(time.Second)
+	foreign := rotated
+	foreign.TenantID = f.UserID
+	if saved, err := f.Repository.SaveRotation(ctx, &foreign); err != nil || saved {
+		t.Fatalf("SaveRotation from another tenant = (%v, %v), want false", saved, err)
+	}
+	if saved, err := f.Repository.SaveRotation(ctx, &rotated); err != nil || !saved {
+		t.Fatalf("SaveRotation = (%v, %v), want true", saved, err)
+	}
+	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.UserID, device.ID); err != nil || got == nil || !got.VerifierMatches("rotated") || !got.LastUsedAt.Equal(rotated.LastUsedAt) {
+		t.Fatalf("FindByID after SaveRotation = (%+v, %v)", got, err)
+	}
 	list, err := f.Repository.ListActiveByUser(ctx, f.TenantID, f.UserID, f.Now)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListActiveByUser = (%+v, %v)", list, err)
 	}
+	single, _, err := trusteddevicedomain.NewTrustedDevice(f.TenantID, f.UserID, "Firefox", 24*time.Hour, f.Now, entropy.Crypto())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Repository.Save(ctx, single); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	single.Revoke(spec.TrustedDeviceSelfRevoke, f.Now)
+	foreign = *single
+	foreign.TenantID = f.UserID
+	if saved, err := f.Repository.SaveRevocation(ctx, &foreign); err != nil || saved {
+		t.Fatalf("SaveRevocation from another tenant = (%v, %v), want false", saved, err)
+	}
+	if saved, err := f.Repository.SaveRevocation(ctx, single); err != nil || !saved {
+		t.Fatalf("SaveRevocation = (%v, %v), want true", saved, err)
+	}
+	later := f.Now.Add(time.Second)
+	again := *single
+	again.RevokedAt = &later
+	if saved, err := f.Repository.SaveRevocation(ctx, &again); err != nil || saved {
+		t.Fatalf("SaveRevocation of a revoked device = (%v, %v), want false", saved, err)
+	}
+	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.UserID, single.ID); err != nil || got == nil || got.RevokedAt == nil || !got.RevokedAt.Equal(f.Now) || got.RevokeReason == nil || *got.RevokeReason != spec.TrustedDeviceSelfRevoke {
+		t.Fatalf("FindByID after SaveRevocation = (%+v, %v)", got, err)
+	}
 	revoked, err := f.Repository.RevokeAllForUser(ctx, f.TenantID, f.UserID, spec.TrustedDeviceAdminRevoke, f.Now.Add(time.Minute))
 	if err != nil || len(revoked) != 1 {
 		t.Fatalf("RevokeAllForUser: %v", err)
+	}
+	// 失効の前に読んだ値の保存は、失効を取り消さない。
+	stale := rotated
+	stale.VerifierHash = trusteddevicedomain.HashVerifier("stale")
+	if saved, err := f.Repository.SaveRotation(ctx, &stale); err != nil || saved {
+		t.Fatalf("SaveRotation of a revoked device = (%v, %v), want false", saved, err)
+	}
+	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.UserID, device.ID); err != nil || got == nil || got.RevokedAt == nil || !got.VerifierMatches("rotated") {
+		t.Fatalf("a stale rotation changed the revoked device: (%+v, %v)", got, err)
 	}
 	if list, err := f.Repository.ListActiveByUser(ctx, f.TenantID, f.UserID, f.Now.Add(time.Minute)); err != nil || len(list) != 0 {
 		t.Fatalf("active devices after revoke = (%+v, %v)", list, err)
