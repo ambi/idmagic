@@ -48,7 +48,7 @@ Pull Request の手順は[貢献の手引き](../../CONTRIBUTING.md)を参照す
 ## エージェントへの指示
 
 - [エージェント向けの指示](agent-guidance.md)：AGENTS.md と skill の置き場所と書き方
-- [作業中の妨げの記録](agent-friction.md)：コミットへの残し方と、振り返りの基準
+- [作業中の妨げの記録](agent-friction.md)：つまずいたことと利用者の訂正をコミットへ残す書き方と、振り返りの基準
 - [ast-grep のパターンの解析](ast-grep.md)：パターンが一致しないときの直し方
 
 ## リリース
