@@ -2,7 +2,7 @@
  * sqlc のクエリが、データベースの時計を判定に使う箇所を見つける。
  *
  * ストレージのアダプターは、期限や順序の判定に呼び出し側から受け取った時刻を使う
- * (docs/design/application/design-guidelines.md の作用の境界)。SQL の `now()` は、
+ * (docs/development/module-design.md の作用の境界)。SQL の `now()` は、
  * `UPDATE … SET` と `ON CONFLICT DO UPDATE SET` の代入の値、`INSERT … VALUES` の項目として
  * 記録する時刻にだけ許す。代入の値が `CASE` なら、結果の位置にだけ許す。
  * それ以外の位置 (WHERE、ORDER BY、比較、算術、SELECT の列、CASE の条件) は判定とみなす。

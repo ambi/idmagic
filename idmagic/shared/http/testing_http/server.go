@@ -9,7 +9,7 @@
 // `support_http` の関数を `Register` と共有し、書き写さない。テナントの解決はモジュールである
 // Tenancy が持つので、呼び出し側が middleware を渡す。
 //
-// 組み立て地点に残すテストの基準は docs/development/testing.md の「組み立て地点のテスト」が定める。
+// 組み立て地点に残すテストの基準は docs/development/testing-http.md の「組み立て地点のテスト」が定める。
 package testing_http
 
 import (

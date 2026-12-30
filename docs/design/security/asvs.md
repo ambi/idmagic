@@ -39,47 +39,47 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 
 | 番号 | 項目 | 判定 | 根拠 |
 | --- | --- | --- | --- |
-| 1.1.1 | 復号は一度だけ行う | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 1.1.2 | 出力の直前にエスケープする | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 1.2.1 | HTTP、HTML、XML の文脈に合うエンコード | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 1.2.2 | URL の組み立てとプロトコルの制限 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 1.2.3 | JavaScript と JSON の組み立て | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.1.1 | 復号は一度だけ行う | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 1.1.2 | 出力の直前にエスケープする | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 1.2.1 | HTTP、HTML、XML の文脈に合うエンコード | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 1.2.2 | URL の組み立てとプロトコルの制限 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 1.2.3 | JavaScript と JSON の組み立て | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.2.4 | 問い合わせのパラメーター化 | 定めあり | THREAT-073 |
-| 1.2.5 | OS コマンドの注入 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 1.2.6 | LDAP の注入 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.2.5 | OS コマンドの注入 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 1.2.6 | LDAP の注入 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.2.7 | XPath の注入 | 対象外 | XPath を使わない |
 | 1.2.8 | LaTeX の注入 | 対象外 | LaTeX を使わない |
-| 1.2.9 | 正規表現の特殊文字 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.2.9 | 正規表現の特殊文字 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.3.1 | WYSIWYG の HTML の無害化 | 対象外 | 利用者が HTML を編集する欄を持たない |
-| 1.3.2 | 動的なコードの実行を避ける | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 1.3.3 | 危険な文脈へ渡す値の無害化 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.3.2 | 動的なコードの実行を避ける | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 1.3.3 | 危険な文脈へ渡す値の無害化 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.3.4 | SVG の無害化 | 定めあり | [ブランディングの実行例](../../modules/tenancy/features/branding.feature.md) |
-| 1.3.5 | 利用者が書くテンプレートや式の無害化 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.3.5 | 利用者が書くテンプレートや式の無害化 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.3.6 | SSRF の防御 | 定めあり | THREAT-050、THREAT-088、THREAT-115、THREAT-144 |
 | 1.3.7 | テンプレートの注入 | 定めあり | [通知テンプレート](../../modules/tenancy/features/notification-template.md)。通知テンプレートの差し込み変数は許可した集合に限る |
 | 1.3.8 | JNDI の注入 | 対象外 | Java を使わない |
 | 1.3.9 | memcache の注入 | 対象外 | memcache を使わない |
-| 1.3.10 | 書式文字列 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.3.10 | 書式文字列 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.3.11 | SMTP の注入 | 定めあり | [パスワード](../../modules/authentication/features/password.md)。SMTP に渡す前に CRLF と NUL を除く |
 | 1.4.1 | メモリ安全な文字列の操作 | 対象外 | メモリ安全な言語（Go、TypeScript）だけを使う |
-| 1.4.2 | 整数のあふれ | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.4.2 | 整数のあふれ | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 1.4.3 | 解放済みメモリの参照 | 対象外 | ガベージコレクションを持つ言語だけを使う |
 | 1.5.1 | XML パーサーの制限 | 定めあり | [SAML の XML の処理](../../modules/saml/security.md#xml-の処理) |
-| 1.5.2 | 安全でない逆シリアル化 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 1.5.2 | 安全でない逆シリアル化 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 
 ## V2 検証と業務ロジック
 
 | 番号 | 項目 | 判定 | 根拠 |
 | --- | --- | --- | --- |
-| 2.1.1 | 入力の検証規則の文書化 | 定めあり | [外部入力の扱い](../../development/coding-style.md#外部入力の扱い)、[文字列長の上限](../application/api-guidelines.md#文字列長の上限) |
-| 2.1.2 | 組み合わせの整合の文書化 | 定めあり | [項目の組み合わせと操作の順序](../../development/coding-style.md#項目の組み合わせと操作の順序) |
+| 2.1.1 | 入力の検証規則の文書化 | 定めあり | [外部入力の扱い](../../development/trust-boundaries.md#外部入力の扱い)、[文字列長の上限](../application/api-guidelines.md#文字列長の上限) |
+| 2.1.2 | 組み合わせの整合の文書化 | 定めあり | [項目の組み合わせと操作の順序](../../development/trust-boundaries.md#項目の組み合わせと操作の順序) |
 | 2.1.3 | 業務上の上限の文書化 | 定めあり | [クォータ](../../modules/tenancy/features/quota.md)、[上限とレートリミット](../application/api-guidelines.md#上限とレートリミット) |
-| 2.2.1 | すべての入力の検証 | 定めあり | [外部入力の扱い](../../development/coding-style.md#外部入力の扱い) |
-| 2.2.2 | 信頼できる層での検証 | 定めあり | [外部入力の扱い](../../development/coding-style.md#外部入力の扱い) |
-| 2.2.3 | 関連する項目の組み合わせ | 定めあり | [項目の組み合わせと操作の順序](../../development/coding-style.md#項目の組み合わせと操作の順序) |
-| 2.3.1 | 手順の順序の強制 | 定めあり | [項目の組み合わせと操作の順序](../../development/coding-style.md#項目の組み合わせと操作の順序) |
+| 2.2.1 | すべての入力の検証 | 定めあり | [外部入力の扱い](../../development/trust-boundaries.md#外部入力の扱い) |
+| 2.2.2 | 信頼できる層での検証 | 定めあり | [外部入力の扱い](../../development/trust-boundaries.md#外部入力の扱い) |
+| 2.2.3 | 関連する項目の組み合わせ | 定めあり | [項目の組み合わせと操作の順序](../../development/trust-boundaries.md#項目の組み合わせと操作の順序) |
+| 2.3.1 | 手順の順序の強制 | 定めあり | [項目の組み合わせと操作の順序](../../development/trust-boundaries.md#項目の組み合わせと操作の順序) |
 | 2.3.2 | 業務上の上限の実装 | 定めあり | [クォータ](../../modules/tenancy/features/quota.md) |
-| 2.3.3 | 業務操作のトランザクション | 定めあり | [一貫性の境界と永続化](../application/design-guidelines.md#一貫性の境界と永続化) |
+| 2.3.3 | 業務操作のトランザクション | 定めあり | [一貫性の境界と永続化](../../development/module-design.md#一貫性の境界と永続化) |
 | 2.3.4 | 限りある資源の排他 | 定めあり | [同時の更新と排他](../data/database.md#同時の更新と排他) |
 | 2.4.1 | 自動化への対策 | 定めあり | [上限とレートリミット](../application/api-guidelines.md#上限とレートリミット) |
 
@@ -88,7 +88,7 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 番号 | 項目 | 判定 | 根拠 |
 | --- | --- | --- | --- |
 | 3.2.1 | 応答が別の文脈で描画されない | 定めあり | [メディアタイプと文字集合](../application/api-guidelines.md#メディアタイプと文字集合)、[セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) |
-| 3.2.2 | テキストを安全に描画する | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 3.2.2 | テキストを安全に描画する | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 3.3.1 | Cookie の Secure と接頭辞 | 定めあり | [セッション](../../modules/authentication/features/session.md#セキュリティ) |
 | 3.3.2 | Cookie の SameSite | 定めあり | THREAT-001 |
 | 3.3.3 | Cookie の `__Host-` 接頭辞 | 不適合 | THREAT-154。パス形式のテナントは `__Secure-` 接頭辞を使う。受容済み |
@@ -130,10 +130,10 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 5.2.1 | 受け付ける大きさの上限 | 定めあり | THREAT-007 |
 | 5.2.2 | 拡張子と中身の一致 | 定めあり | [ブランディング](../../modules/tenancy/features/branding.md)、[CSV の転送](../../modules/identity-management/features/csv-transfer.md) |
 | 5.2.3 | 圧縮ファイルの展開の上限 | 定めあり | [SAML の XML の処理](../../modules/saml/security.md#xml-の処理) |
-| 5.3.1 | 保存したファイルを実行しない | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 5.3.2 | ファイルパスを入力から作らない | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 5.4.1 | ファイル名の検証 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
-| 5.4.2 | 配るファイル名のエンコード | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 5.3.1 | 保存したファイルを実行しない | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 5.3.2 | ファイルパスを入力から作らない | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 5.4.1 | ファイル名の検証 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
+| 5.4.2 | 配るファイル名のエンコード | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 5.4.3 | ウイルス検査 | 不適合 | 検査しない。受け付けるのは、中身から形式を判定する小さな画像と、値だけを読み取る CSV だけで、配る画像はブラウザーに実行させない。受容済み |
 
 ## V6 認証
@@ -171,12 +171,12 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 6.4.6 | 管理者はパスワードを選べない | 不適合 | THREAT-160。管理者は初期パスワードを決めるので、本人が変えるまで値を知っている。受容済み |
 | 6.5.1 | 一回限りのコードの再利用の拒否 | 定めあり | [TOTP](../../modules/authentication/features/totp.md)、[復旧コード](../../modules/authentication/features/recovery.md) |
 | 6.5.2 | エントロピーの低いコードの保存 | 定めあり | [復旧コード](../../modules/authentication/features/recovery.md) |
-| 6.5.3 | 暗号論的な乱数で作る | 定めあり | [推測されてはならない値](../../development/coding-style.md#推測されてはならない値) |
+| 6.5.3 | 暗号論的な乱数で作る | 定めあり | [推測されてはならない値](../../development/trust-boundaries.md#推測されてはならない値) |
 | 6.5.4 | 20 ビット以上のエントロピー | 定めあり | [復旧コード](../../modules/authentication/features/recovery.md)、[TOTP](../../modules/authentication/features/totp.md) |
 | 6.5.5 | コードの有効時間 | 不適合 | THREAT-153。TOTP は前後 1 ステップを許し、最長 90 秒受け付ける。受容済み |
 | 6.5.6 | 認証要素の失効 | 定めあり | [多要素認証](../../modules/authentication/features/mfa.md)、[WebAuthn](../../modules/authentication/features/webauthn.md) |
 | 6.5.7 | 生体認証は補助にだけ使う | 対象外 | 生体情報を扱わない。WebAuthn の利用者の確認は認証器の中で行う |
-| 6.5.8 | TOTP の時刻は信頼できる源 | 定めあり | [推測されてはならない値](../../development/coding-style.md#推測されてはならない値) |
+| 6.5.8 | TOTP の時刻は信頼できる源 | 定めあり | [推測されてはならない値](../../development/trust-boundaries.md#推測されてはならない値) |
 | 6.6.1 | 電話網の OTP | 対象外 | SMS と電話の OTP を提供しない |
 | 6.6.2 | 帯域外の要求の束縛 | 定めあり | THREAT-041、THREAT-112、[パスワード](../../modules/authentication/features/password.md) |
 | 6.6.3 | 帯域外のコードの総当たりへの対策 | 定めあり | [上限とレートリミット](../application/api-guidelines.md#上限とレートリミット)、THREAT-041 |
@@ -185,7 +185,7 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 6.7.2 | チャレンジの長さと一意性 | 定めあり | [WebAuthn](../../modules/authentication/features/webauthn.md) |
 | 6.8.1 | 別の IdP による詐称の防止 | 定めあり | [フェデレーション](../../modules/authentication/features/federation.md) |
 | 6.8.2 | アサーションの署名の検証 | 定めあり | [フェデレーション](../../modules/authentication/features/federation.md) |
-| 6.8.3 | SAML アサーションの再利用の拒否 | 定めあり | [一回限りの資格情報と保存](../../development/coding-style.md#一回限りの資格情報と保存) |
+| 6.8.3 | SAML アサーションの再利用の拒否 | 定めあり | [一回限りの資格情報と保存](../../development/trust-boundaries.md#一回限りの資格情報と保存) |
 | 6.8.4 | 外部 IdP の認証の強度の確認 | 定めあり | [認証の強度](../../modules/authentication/features/session.md#認証の強度)、[認証の経路](../../modules/authentication/README.md#認証の経路) |
 
 ## V7 セッション
@@ -293,7 +293,7 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 11.4.2 | パスワードの保存 | 定めあり | THREAT-035 |
 | 11.4.3 | 署名のハッシュの長さ | 不適合 | THREAT-157。SAML の SP の要求では RSA-SHA1 の署名も検証する。受容済み |
 | 11.4.4 | パスワードからの鍵の導出 | 対象外 | パスワードから暗号の鍵を導かない |
-| 11.5.1 | 推測できない値は 128 ビット以上 | 不適合 | [推測されてはならない値](../../development/coding-style.md#推測されてはならない値)、THREAT-155。セッションの ID だけが 122 ビットである。受容済み |
+| 11.5.1 | 推測できない値は 128 ビット以上 | 不適合 | [推測されてはならない値](../../development/trust-boundaries.md#推測されてはならない値)、THREAT-155。セッションの ID だけが 122 ビットである。受容済み |
 | 11.6.1 | 鍵の生成と署名のアルゴリズム | 定めあり | [OAuth2 の標準](../../modules/oauth2/standards.md) |
 
 ## V12 通信
@@ -306,7 +306,7 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 12.2.1 | 外部との通信はすべて TLS | 定めあり | [ネットワーク設計](../infrastructure/network.md) |
 | 12.2.2 | 公開の証明書 | 定めあり | [ネットワーク設計](../infrastructure/network.md) |
 | 12.3.1 | すべての接続の暗号化 | 不適合 | THREAT-156。TLS を終端した内側の通信は平文である。受容済み |
-| 12.3.2 | クライアントの証明書の検証 | 定めあり | [外向きの接続に共通する条件](../../development/coding-style.md#外向きの接続に共通する条件) |
+| 12.3.2 | クライアントの証明書の検証 | 定めあり | [外向きの接続に共通する条件](../../development/trust-boundaries.md#外向きの接続に共通する条件) |
 | 12.3.3 | 内部の HTTP の暗号化 | 不適合 | THREAT-156。ゲートウェイと API の間は平文である。受容済み |
 | 12.3.4 | 内部の証明書の限定 | 定めあり | [内側の通信](../infrastructure/network.md#内側の通信) |
 
@@ -353,11 +353,11 @@ IdMagic は ID 基盤であり、この分野の侵害は接続先のすべて�
 | 15.2.2 | 重い機能への防御 | 定めあり | [スケーリング・負荷設計](../performance/scaling.md) |
 | 15.2.3 | 本番に不要な機能を含めない | 定めあり | [本番に含めないもの](README.md#本番に含めないもの) |
 | 15.3.1 | 必要な項目だけを返す | 定めあり | [受け付ける項目と返す項目](../application/api-guidelines.md#受け付ける項目と返す項目) |
-| 15.3.2 | 外向きの呼び出しは転送を追わない | 定めあり | [外向きの接続に共通する条件](../../development/coding-style.md#外向きの接続に共通する条件)、[起動時設定](../../modules/system/features/startup-configuration.md) |
+| 15.3.2 | 外向きの呼び出しは転送を追わない | 定めあり | [外向きの接続に共通する条件](../../development/trust-boundaries.md#外向きの接続に共通する条件)、[起動時設定](../../modules/system/features/startup-configuration.md) |
 | 15.3.3 | マスアサインメント | 定めあり | [受け付ける項目と返す項目](../application/api-guidelines.md#受け付ける項目と返す項目) |
 | 15.3.4 | 送信元の IP アドレスの扱い | 定めあり | THREAT-100 |
-| 15.3.5 | 型の確認と厳密な比較 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て)、[外部入力の扱い](../../development/coding-style.md#外部入力の扱い) |
-| 15.3.6 | プロトタイプ汚染 | 定めあり | [値の復号と組み立て](../../development/coding-style.md#値の復号と組み立て) |
+| 15.3.5 | 型の確認と厳密な比較 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て)、[外部入力の扱い](../../development/trust-boundaries.md#外部入力の扱い) |
+| 15.3.6 | プロトタイプ汚染 | 定めあり | [値の復号と組み立て](../../development/trust-boundaries.md#値の復号と組み立て) |
 | 15.3.7 | パラメーター汚染 | 定めあり | [引数の読み取り元](../application/api-guidelines.md#引数の読み取り元) |
 
 ## V16 ログとエラー処理

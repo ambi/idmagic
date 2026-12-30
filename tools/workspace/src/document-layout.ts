@@ -50,7 +50,6 @@ const DESIGN_AREA_DOCUMENTS: Record<(typeof DESIGN_AREAS)[number]['directory'], 
     application: [
       'README.md',
       'api-guidelines.md',
-      'design-guidelines.md',
       'backend.md',
       'frontend.md',
       'user-interface.md',

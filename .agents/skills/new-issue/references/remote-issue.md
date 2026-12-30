@@ -1,6 +1,7 @@
 # リモート issue の管理先
 
-開発プロセスの設定の「リモート issue の管理先」から、サービスと対象リポジトリまたはプロジェクトを確認する。ソースコードのホストと issue の管理先は、それぞれプロジェクトが指定した先を使う。操作には、利用先に合ったコネクタ、CLI、またはプロジェクトの手順を使う。
+管理先のデフォルトは、`origin` のリポジトリの issue とする。操作には、管理先に合ったコネクタか CLI を使う。
+状態は `draft`、`ready`、`waiting` のラベルで表し、着手したことは担当で示す。
 
 - 重複探しでは、対象プロジェクトの未完了と完了済みの issue を検索する。
 - 起票するときは、タイトル、起票用の本文、必要な属性を渡し、発行された識別子と URL を確かめる。親子をまとめて起票するなら、親を先に、子を依存順に作って結ぶ。
@@ -9,6 +10,6 @@
 
 ## GitHub の場合
 
-- 検索は、設定済みの issue の写しを更新して `rg` で探すか、`gh issue list --repo <OWNER/REPO> --state all --search '<語>'` を使う。
-- 起票は `gh issue create --repo <OWNER/REPO> --title '<タイトル>' --body-file <本文ファイル>` を使う。ラベルを付け、GitHub Project を使う設定なら状態は Project の Status に入れる。
-- 着手は `gh issue view <番号またはURL> --comments` で読み、担当は `gh issue edit <番号またはURL> --add-assignee @me` で変える。Project を使う設定なら Status を `In Progress` にする。番号だけなら対象リポジトリを `--repo` で指定する。
+- 検索は `gh issue list --repo <OWNER/REPO> --state all --search '<語>'` を使う。
+- 起票は `gh issue create --repo <OWNER/REPO> --title '<タイトル>' --body-file <本文ファイル>` を使う。状態を含むラベルを付ける。
+- 着手は `gh issue view <番号またはURL> --comments` で読み、担当は `gh issue edit <番号またはURL> --add-assignee @me` で変える。番号だけなら対象リポジトリを `--repo` で指定する。

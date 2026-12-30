@@ -50,7 +50,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// 外部入力だけが原因の 500 は不具合である。担保するルールは docs/development/coding-style.md の「外部入力の扱い」。
+// 外部入力だけが原因の 500 は不具合である。担保するルールは docs/development/trust-boundaries.md の「外部入力の扱い」。
 //
 // サーバーは Run と同じ newAPIServer で組み立てるので、経路や保存先の配線は本番と一致する。
 // 対象は登録済みの全経路なので、経路を足せば自動で対象になる。本文、クエリの項目は、公開契約の

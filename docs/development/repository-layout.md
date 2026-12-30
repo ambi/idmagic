@@ -28,9 +28,7 @@
 
 初回公開で作る `spec/*/*.openapi.baseline.json` は `.ignore` で `rg`、`fd`、`ast-grep` のデフォルトの検索から外している。探すときは `rg --no-ignore-dot` か `git grep` を使う。
 
-GitHub issue へ移る前の作業記録（`work-items/`）は撤去した。撤去の直前の状態は tag `work-items-archive` に残してあり、`git show work-items-archive:work-items/done/<ファイル>` で読める。
-
-依存は `spec` から実装と派生成果物へ向かって流れる。`idmagic` と `mcpgateway` のドメイン層とユースケース層のパッケージが、アダプターやランタイムへ逆向きに依存することはない。
+GitHub issue へ移る前の作業記録は、`git show work-items-archive:work-items/done/<ファイル>` で読める。
 
 ## 開発工程との対応
 
