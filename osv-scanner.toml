@@ -3,3 +3,8 @@
 # 各項目は reason と effectiveUntil を必ず持つ。OSV-Scanner はどちらも任意として扱うが、
 # effectiveUntil の無い抑止は永久に見直されないので、`mise run check-rule -- vulnerability-suppressions`
 # が両方を必須にして期限切れを拒否する。運用は SECURITY.md に書いてある。
+
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+effectiveUntil = 2027-02-28
+reason = "go.mod の otlptrace 1.48.0 が検出されるが、勧告の本文が示す otlptrace 本体の影響範囲は 1.0.0-RC1 から 1.2.0 までで、OSV のレコードに修正版の記載がないため残る。1.48.0 の otlptrace 本体に再試行の処理はない。IdMagic が使う otlptracehttp と otlpmetrichttp は、修正版の 1.48.0 である。この二つを 1.48.0 より前に戻さない。レコードの範囲が直ったら、この抑止を消す。"
