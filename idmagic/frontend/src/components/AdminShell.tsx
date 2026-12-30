@@ -1,7 +1,7 @@
 import { adminNavItems, type AdminNavKey } from '../lib/adminNav'
 import { useDictionary, useLocale } from '../lib/i18n'
 import { AdminNavigation } from './AdminNavigation'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 import { TenantConsoleShell, type TenantConsolePageProps } from './TenantConsoleShell'
 
 export function AdminShell({ active, ...page }: TenantConsolePageProps & { active: AdminNavKey }) {

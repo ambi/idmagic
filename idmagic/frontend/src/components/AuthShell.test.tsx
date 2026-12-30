@@ -16,7 +16,7 @@ import { StatusPage } from '../features/auth-flow/StatusPage'
 import { TotpPage } from '../features/auth-flow/TotpPage'
 import { LocaleProvider } from '../lib/i18n'
 import { restoreGlobals, stubGlobal } from '../test/globals'
-import { shellDictionary } from './shell.i18n'
+import { shellDictionary } from '../lib/i18n/shell.i18n'
 
 const shellT = shellDictionary.en
 const productAside = { title: shellT.defaultAuthAsideTitle, text: shellT.defaultAuthAsideText }

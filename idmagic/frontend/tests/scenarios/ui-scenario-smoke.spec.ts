@@ -1,6 +1,6 @@
 import { accountHomeDictionary } from '../../src/features/account/AccountHomePage.i18n'
 import { passwordRecoveryDictionary } from '../../src/features/auth-flow/PasswordRecoveryPages.i18n'
-import { shellDictionary } from '../../src/components/shell.i18n'
+import { shellDictionary } from '../../src/lib/i18n/shell.i18n'
 import { systemTenantsDictionary } from '../../src/features/system-tenants/SystemTenantsPage.i18n'
 // SCL に追加済みの UI シナリオを、まず画面到達性と主要導線の
 // 画面シナリオとして固定する。低レベル usecase の重複検査ではなく、

@@ -1,5 +1,5 @@
 import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
-import { shellDictionary } from '../../src/components/shell.i18n'
+import { shellDictionary } from '../../src/lib/i18n/shell.i18n'
 import { expect, test } from 'bun:test'
 import { withSignedInView, waitForPage, waitForText } from './fixtures'
 

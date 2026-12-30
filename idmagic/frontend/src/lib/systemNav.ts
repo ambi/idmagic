@@ -6,7 +6,7 @@ import {
   IconShieldCheck,
 } from '@tabler/icons-react'
 import type { Locale } from './i18n'
-import { shellDictionary } from '../components/shell.i18n'
+import { shellDictionary } from './i18n/shell.i18n'
 
 // システムコンソールは system_admin 専用の、テナント横断 (control plane) 管理領域。
 // テナント管理コンソール (/admin) とは別ルート・別シェルに隔離し、各ルートの

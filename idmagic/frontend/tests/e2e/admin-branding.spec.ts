@@ -1,7 +1,7 @@
 import type { TenantBrandingResponse } from '../../src/types'
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
 import { brandingTabDictionary } from '../../src/features/admin-settings/BrandingTab.i18n'
-import { shellDictionary } from '../../src/components/shell.i18n'
+import { shellDictionary } from '../../src/lib/i18n/shell.i18n'
 import { expect, test } from 'bun:test'
 import {
   authorizePath,
