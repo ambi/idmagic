@@ -516,10 +516,6 @@ func (e errorAppRepo) FindByID(ctx context.Context, tenantID, id string) (*appdo
 	return nil, errors.New("database error")
 }
 
-func (e errorAppRepo) Save(ctx context.Context, app *appdomain.Application) error {
-	return errors.New("database error")
-}
-
 func (e errorAppRepo) Create(ctx context.Context, app *appdomain.Application) error {
 	return errors.New("database error")
 }
@@ -548,7 +544,7 @@ func (e errorAssignmentRepo) DeleteByApplication(ctx context.Context, tenantID, 
 	return errors.New("database error")
 }
 
-func (e errorAssignmentRepo) Save(ctx context.Context, a *appdomain.ApplicationAssignment) error {
+func (e errorAssignmentRepo) Replace(ctx context.Context, a *appdomain.ApplicationAssignment) error {
 	return errors.New("database error")
 }
 

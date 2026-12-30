@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -43,7 +45,7 @@ func newBearerAdminServer(t *testing.T, actor *userdomain.User, introspector oau
 	t.Helper()
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if actor != nil {
-		mustSave(t, userRepo.Save(context.Background(), actor))
+		mustSave(t, testing_put.User(context.Background(), userRepo, actor))
 	}
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{

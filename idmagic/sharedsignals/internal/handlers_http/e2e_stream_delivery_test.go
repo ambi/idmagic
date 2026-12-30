@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -42,7 +44,7 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 
 	now := time.Now().UTC()
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})

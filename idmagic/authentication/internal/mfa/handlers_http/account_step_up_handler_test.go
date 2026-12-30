@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -73,7 +75,7 @@ func newStepUpServer(t *testing.T, configure ...func(*authentication.Module)) (*
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: stepUpUserID, PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
 		PasswordHash: hash, MfaEnrolled: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -87,14 +89,14 @@ func newStepUpServer(t *testing.T, configure ...func(*authentication.Module)) (*
 		t.Fatal(err)
 	}
 	mfaRepo := pgstore.NewMfaFactorRepository(t)
-	if err := mfaRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: stepUpUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
-	if err := tenantRepo.Save(ctx, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
+	if err := testing_tenant.Put(ctx, tenantRepo, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -128,7 +130,7 @@ func seedSession(t *testing.T, store *pgstore.SessionRepository, id string, auth
 		ACR:       authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
-	if err := store.Save(context.Background(), sess); err != nil {
+	if err := store.Create(context.Background(), sess); err != nil {
 		t.Fatal(err)
 	}
 	return sess.ID

@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -32,16 +36,14 @@ func TestDeviceApprovalRefusesApplicationAccess(t *testing.T) {
 			if condition == "disabled" {
 				status = appdomain.ApplicationDisabled
 			}
-			if err := app.Repo.Save(ctx, &appdomain.Application{
+			testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{
 				ID: rows.ID("device-app"), TenantID: tenancydomain.DefaultTenantID, Name: "Device",
 				Kind: appdomain.ApplicationFederated, Status: status,
 				Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "device-client"},
 				CreatedAt: now, UpdatedAt: now,
-			}); err != nil {
-				t.Fatal(err)
-			}
+			})
 			if condition != "unassigned" {
-				if err := app.AssignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{
+				if err := app.AssignmentRepo.Replace(ctx, &appdomain.ApplicationAssignment{
 					TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("device-app"),
 					SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user-1"), Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 				}); err != nil {
@@ -54,7 +56,7 @@ func TestDeviceApprovalRefusesApplicationAccess(t *testing.T) {
 					rule.RequiredAuthn.Strength = policydomain.RequiredAuthnPassword
 					rule.Condition.NetworkAllowCIDRs = []string{"198.51.100.0/24"}
 				}
-				if err := policies.ApplicationRepo.Save(ctx, &policydomain.AppSignInPolicy{
+				if err := testing_signinpolicy.PutApplication(ctx, policies.ApplicationRepo, &policydomain.AppSignInPolicy{
 					TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("device-app"), Rules: []policydomain.SignInRule{rule}, UpdatedAt: now,
 				}); err != nil {
 					t.Fatal(err)

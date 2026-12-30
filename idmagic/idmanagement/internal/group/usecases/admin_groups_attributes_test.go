@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -252,7 +254,7 @@ func TestUpdateGroupRejectsMalformedEmail(t *testing.T) {
 
 // saveGroupAttributeSchema は default テナントのグループ属性スキーマを保存する。
 func saveGroupAttributeSchema(ctx context.Context, deps groupusecases.AdminGroupDeps, defs []groupdomain.GroupAttributeDef, now time.Time) error {
-	return deps.GroupAttrSchemaRepo.Save(ctx, &groupdomain.TenantGroupAttributeSchema{
+	return testing_put.GroupAttributeSchema(ctx, deps.GroupAttrSchemaRepo, &groupdomain.TenantGroupAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, Attributes: defs, CreatedAt: now, UpdatedAt: now,
 	})
 }

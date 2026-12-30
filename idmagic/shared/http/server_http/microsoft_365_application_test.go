@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -73,7 +75,7 @@ func newMicrosoft365Server(t *testing.T, adminID string, users ...microsoft365Us
 		ID: adminID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "m365-admin-" + adminID[len(adminID)-4:],
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := identity.UserRepo.Save(ctx, admin); err != nil {
+	if err := testing_put.User(ctx, identity.UserRepo, admin); err != nil {
 		t.Fatal(err)
 	}
 	for _, u := range users {
@@ -87,7 +89,7 @@ func newMicrosoft365Server(t *testing.T, adminID string, users ...microsoft365Us
 				wsfeddomain.DefaultEntraSourceAnchorAttr: {Type: idmdomain.AttributeTypeString, String: &value},
 			}
 		}
-		if err := identity.UserRepo.Save(ctx, user); err != nil {
+		if err := testing_put.User(ctx, identity.UserRepo, user); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -192,7 +194,7 @@ func TestMicrosoft365ApplicationLifecycle(t *testing.T) {
 	ctx := t.Context()
 	tenantID := tenancydomain.DefaultTenantID
 	now := time.Now().UTC()
-	if err := s.identity.GroupRepo.Save(ctx, &groupdomain.Group{
+	if err := testing_put.Group(ctx, s.identity.GroupRepo, &groupdomain.Group{
 		ID: groupID, TenantID: tenantID, Name: "Microsoft 365 group", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

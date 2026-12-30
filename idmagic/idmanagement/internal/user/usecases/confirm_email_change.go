@@ -82,20 +82,24 @@ func ConfirmEmailChange(ctx context.Context, deps ConfirmEmailChangeDeps, in Con
 		return nil, ErrEmailTaken
 	}
 
-	updated := *user
-	email := payload.NewEmail
-	updated.Email = &email
-	updated.EmailVerified = true
-	updated.UpdatedAt = now
-	clearedVerifyEmail := slices.Contains(updated.Lifecycle.RequiredActions, idmdomain.RequiredActionVerifyEmail)
-	if clearedVerifyEmail {
-		updated.Lifecycle.RequiredActions = removeRequiredAction(
-			updated.Lifecycle.RequiredActions, idmdomain.RequiredActionVerifyEmail,
-		)
-	}
-	if err := deps.TokenStore.ConsumeAndApply(ctx, userports.EmailChangeCommit{
-		Digest: envelope.Digest, Now: now, User: &updated,
-	}); err != nil {
+	clearedVerifyEmail := false
+	updated, err := deps.TokenStore.ConsumeAndApply(ctx, userports.EmailChangeCommit{
+		Digest: envelope.Digest, Now: now, UserID: user.ID,
+		Change: func(current *userdomain.User) (bool, error) {
+			email := payload.NewEmail
+			current.Email = &email
+			current.EmailVerified = true
+			current.UpdatedAt = now
+			clearedVerifyEmail = slices.Contains(current.Lifecycle.RequiredActions, idmdomain.RequiredActionVerifyEmail)
+			if clearedVerifyEmail {
+				current.Lifecycle.RequiredActions = removeRequiredAction(
+					current.Lifecycle.RequiredActions, idmdomain.RequiredActionVerifyEmail,
+				)
+			}
+			return true, nil
+		},
+	})
+	if err != nil {
 		if errors.Is(err, actiontoken.ErrAlreadyConsumed) {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidEmailChangeToken, err)
 		}
@@ -111,5 +115,5 @@ func ConfirmEmailChange(ctx context.Context, deps ConfirmEmailChangeDeps, in Con
 			})
 		}
 	}
-	return &updated, nil
+	return updated, nil
 }

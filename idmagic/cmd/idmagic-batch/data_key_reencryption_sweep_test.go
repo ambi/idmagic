@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
@@ -36,7 +38,7 @@ func newReencryptionSweepWorld(t *testing.T) (*reencryptionSweepWorld, launch) {
 			now := time.Now().UTC()
 			for _, id := range []string{rows.ID("tenant-1"), rows.ID("tenant-2-limited"), rows.ID("tenant-3")} {
 				tenant := &tenancydomain.Tenant{ID: id, Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-				if err := deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+				if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, tenant); err != nil {
 					t.Fatal(err)
 				}
 			}

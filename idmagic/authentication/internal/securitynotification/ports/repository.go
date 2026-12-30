@@ -12,7 +12,8 @@ import (
 // 同じ意味なので、Find は見つからない場合に nil を返し、それはエラーではない。
 type PreferenceRepository interface {
 	Find(ctx context.Context, userID string) (*securitynotificationdomain.Preferences, error)
-	Save(ctx context.Context, preferences securitynotificationdomain.Preferences) error
+	// Replace は本人の通知設定の全体を置き換える。本人だけが一度に全項目を送るので、前の値は引き継がない。
+	Replace(ctx context.Context, preferences securitynotificationdomain.Preferences) error
 }
 
 // KnownDevice は過去にサインインしたことのあるブラウザー 1 件。生の User-Agent も IP も

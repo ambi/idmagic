@@ -60,7 +60,7 @@ func AssignApplication(ctx context.Context, deps AssignmentDeps, in AssignApplic
 	if err != nil {
 		return nil, err
 	}
-	if err := deps.AssignmentRepo.Save(ctx, assignment); err != nil {
+	if err := deps.AssignmentRepo.Replace(ctx, assignment); err != nil {
 		return nil, err
 	}
 	emitApplicationAssignment(ctx, deps, in.ActorUserID, assignment)

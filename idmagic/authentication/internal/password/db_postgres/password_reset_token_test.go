@@ -34,7 +34,7 @@ func seedResetToken(
 		IssuedAt:  pgfixtures.TestClock(),
 		ExpiresAt: pgfixtures.TestClock().Add(time.Hour),
 	}
-	if err := store.Save(context.Background(), envelope); err != nil {
+	if err := store.Create(context.Background(), envelope); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	return store, envelope

@@ -15,16 +15,6 @@ import (
 // DBTX を構造的に満たす。
 type TenantGroupAttributeSchemaRepository struct{ Pool sharedpg.DB }
 
-func (r *TenantGroupAttributeSchemaRepository) Save(ctx context.Context, schema *groupdomain.TenantGroupAttributeSchema) error {
-	if err := schema.Validate(); err != nil {
-		return err
-	}
-	_, err := r.Update(ctx, schema.TenantID, func(_ *groupdomain.TenantGroupAttributeSchema) (*groupdomain.TenantGroupAttributeSchema, error) {
-		return schema, nil
-	})
-	return err
-}
-
 func (r *TenantGroupAttributeSchemaRepository) Update(ctx context.Context, tenantID string, change func(*groupdomain.TenantGroupAttributeSchema) (*groupdomain.TenantGroupAttributeSchema, error)) (*groupdomain.TenantGroupAttributeSchema, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*groupdomain.TenantGroupAttributeSchema, error) {
 		if _, err := New(tx).LockTenantForGroupAttributeSchema(ctx, tenantID); err != nil {

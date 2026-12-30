@@ -62,7 +62,7 @@ WHERE tenant_id = $1
 ORDER BY client_id
 LIMIT sqlc.arg(page_limit);
 
--- name: UpsertClient :exec
+-- name: CreateClient :exec
 INSERT INTO oauth2_clients (
   tenant_id, client_id, client_secret_hash, client_name, client_type, redirect_uris,
   grant_types, response_types, token_endpoint_auth_method, scope, jwks_uri, jwks,
@@ -70,33 +70,37 @@ INSERT INTO oauth2_clients (
   require_pushed_authorization_requests, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
   created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris, metadata_document, mcp_entitlement_resource_ids
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
-ON CONFLICT (tenant_id, client_id) DO UPDATE SET
-  client_secret_hash = COALESCE(EXCLUDED.client_secret_hash, oauth2_clients.client_secret_hash),
-  client_name = EXCLUDED.client_name,
-  client_type = EXCLUDED.client_type,
-  redirect_uris = EXCLUDED.redirect_uris,
-  grant_types = EXCLUDED.grant_types,
-  response_types = EXCLUDED.response_types,
-  token_endpoint_auth_method = EXCLUDED.token_endpoint_auth_method,
-  scope = EXCLUDED.scope,
-  jwks_uri = EXCLUDED.jwks_uri,
-  jwks = EXCLUDED.jwks,
-  tls_client_auth_subject_dn = EXCLUDED.tls_client_auth_subject_dn,
-  id_token_signed_response_alg = EXCLUDED.id_token_signed_response_alg,
-  require_pushed_authorization_requests = EXCLUDED.require_pushed_authorization_requests,
-  require_pkce = EXCLUDED.require_pkce,
-  dpop_bound_access_tokens = EXCLUDED.dpop_bound_access_tokens,
-  fapi_profile = EXCLUDED.fapi_profile,
-  backchannel_logout_uri = EXCLUDED.backchannel_logout_uri,
-  backchannel_logout_session_required = EXCLUDED.backchannel_logout_session_required,
-  frontchannel_logout_uri = EXCLUDED.frontchannel_logout_uri,
-  frontchannel_logout_session_required = EXCLUDED.frontchannel_logout_session_required,
-  first_party = EXCLUDED.first_party,
-  claim_policy = EXCLUDED.claim_policy,
-  mcp_entitlement_resource_ids = EXCLUDED.mcp_entitlement_resource_ids,
-  post_logout_redirect_uris = EXCLUDED.post_logout_redirect_uris,
-  updated_at = EXCLUDED.updated_at;
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29);
+
+-- name: UpdateClient :exec
+-- client_id、作成の時刻、文書から解決したクライアントの別は変えない。
+UPDATE oauth2_clients SET
+  client_secret_hash = COALESCE(@client_secret_hash, client_secret_hash),
+  client_name = @client_name,
+  client_type = @client_type,
+  redirect_uris = @redirect_uris,
+  grant_types = @grant_types,
+  response_types = @response_types,
+  token_endpoint_auth_method = @token_endpoint_auth_method,
+  scope = @scope,
+  jwks_uri = @jwks_uri,
+  jwks = @jwks,
+  tls_client_auth_subject_dn = @tls_client_auth_subject_dn,
+  id_token_signed_response_alg = @id_token_signed_response_alg,
+  require_pushed_authorization_requests = @require_pushed_authorization_requests,
+  require_pkce = @require_pkce,
+  dpop_bound_access_tokens = @dpop_bound_access_tokens,
+  fapi_profile = @fapi_profile,
+  backchannel_logout_uri = @backchannel_logout_uri,
+  backchannel_logout_session_required = @backchannel_logout_session_required,
+  frontchannel_logout_uri = @frontchannel_logout_uri,
+  frontchannel_logout_session_required = @frontchannel_logout_session_required,
+  first_party = @first_party,
+  claim_policy = @claim_policy,
+  mcp_entitlement_resource_ids = @mcp_entitlement_resource_ids,
+  post_logout_redirect_uris = @post_logout_redirect_uris,
+  updated_at = @updated_at
+WHERE tenant_id = @tenant_id AND client_id = @client_id;
 
 -- name: DeleteClient :exec
 DELETE FROM oauth2_clients WHERE tenant_id = $1 AND client_id = $2;
@@ -147,7 +151,12 @@ INSERT INTO oauth2_client_secrets (id, client_id, secret_hash, created_at, expir
 VALUES ($1, $2, $3, $4, $5, $6,
   (SELECT c.tenant_id FROM oauth2_clients c WHERE c.client_id = $2 AND NOT c.metadata_document));
 
--- name: UpdateClientSecretCredential :exec
-UPDATE oauth2_client_secrets
-SET expires_at = $2, revoked_at = $3
-WHERE id = $1 AND client_id = $4;
+-- name: RevokeClientSecretCredential :execrows
+-- 先に確定した失効の時刻を書き換えない。
+UPDATE oauth2_client_secrets SET revoked_at = @revoked_at
+WHERE id = @id AND client_id = @client_id AND revoked_at IS NULL;
+
+-- name: ExpireClientSecretCredential :execrows
+-- 期限だけを書く。同時に確定した失効を取り消さない。
+UPDATE oauth2_client_secrets SET expires_at = @expires_at
+WHERE id = @id AND client_id = @client_id AND revoked_at IS NULL;

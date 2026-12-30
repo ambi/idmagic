@@ -12,6 +12,47 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createApiToken = `-- name: CreateApiToken :exec
+INSERT INTO api_tokens (
+    id, tenant_id, user_id, jti, client_id, scopes, audience, dpop_jkt,
+    description, created_at, expires_at, revoked_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+`
+
+type CreateApiTokenParams struct {
+	ID          string
+	TenantID    string
+	UserID      string
+	Jti         string
+	ClientID    string
+	Scopes      []string
+	Audience    string
+	DpopJkt     pgtype.Text
+	Description pgtype.Text
+	CreatedAt   time.Time
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) CreateApiToken(ctx context.Context, arg CreateApiTokenParams) error {
+	_, err := q.db.Exec(ctx, createApiToken,
+		arg.ID,
+		arg.TenantID,
+		arg.UserID,
+		arg.Jti,
+		arg.ClientID,
+		arg.Scopes,
+		arg.Audience,
+		arg.DpopJkt,
+		arg.Description,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.RevokedAt,
+	)
+	return err
+}
+
 const findApiTokenByJTI = `-- name: FindApiTokenByJTI :one
 SELECT id, tenant_id, user_id, jti, client_id, scopes, audience, dpop_jkt,
        description, created_at, expires_at, revoked_at
@@ -141,57 +182,5 @@ type RevokeApiTokenByJTIParams struct {
 
 func (q *Queries) RevokeApiTokenByJTI(ctx context.Context, arg RevokeApiTokenByJTIParams) error {
 	_, err := q.db.Exec(ctx, revokeApiTokenByJTI, arg.TenantID, arg.Jti, arg.RevokedAt)
-	return err
-}
-
-const saveApiToken = `-- name: SaveApiToken :exec
-INSERT INTO api_tokens (
-    id, tenant_id, user_id, jti, client_id, scopes, audience, dpop_jkt,
-    description, created_at, expires_at, revoked_at
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-ON CONFLICT (id) DO UPDATE SET
-    user_id=EXCLUDED.user_id,
-    jti=EXCLUDED.jti,
-    client_id=EXCLUDED.client_id,
-    scopes=EXCLUDED.scopes,
-    audience=EXCLUDED.audience,
-    dpop_jkt=EXCLUDED.dpop_jkt,
-    description=EXCLUDED.description,
-    expires_at=EXCLUDED.expires_at,
-    revoked_at=EXCLUDED.revoked_at,
-    updated_at=now()
-`
-
-type SaveApiTokenParams struct {
-	ID          string
-	TenantID    string
-	UserID      string
-	Jti         string
-	ClientID    string
-	Scopes      []string
-	Audience    string
-	DpopJkt     pgtype.Text
-	Description pgtype.Text
-	CreatedAt   time.Time
-	ExpiresAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
-}
-
-func (q *Queries) SaveApiToken(ctx context.Context, arg SaveApiTokenParams) error {
-	_, err := q.db.Exec(ctx, saveApiToken,
-		arg.ID,
-		arg.TenantID,
-		arg.UserID,
-		arg.Jti,
-		arg.ClientID,
-		arg.Scopes,
-		arg.Audience,
-		arg.DpopJkt,
-		arg.Description,
-		arg.CreatedAt,
-		arg.ExpiresAt,
-		arg.RevokedAt,
-	)
 	return err
 }

@@ -33,6 +33,8 @@
 - 管理者が資格情報と `status` 以外の設定を指定して接続を更新したとき、Provisioning は、保存の後に `ProvisioningConnectionUpdated` を発行する。
 - 管理者が `status` を `disabled` から `active` へ戻したとき、Provisioning は、保存の後に `ProvisioningConnectionUpdated` を発行する。
 - 管理者が `status` を `disabled` にして接続を更新したとき、Provisioning は、保存の後に `ProvisioningConnectionDisabled` を発行する。
+- 接続の更新、接続テスト、フル同期の開始、タスクの結果の記録の間に、別の操作が接続を無効にするか隔離したとき、Provisioning は、その無効と隔離を残し、それぞれの操作が変える項目だけを保存する。
+- 隔離の解除の間に別の操作が接続を無効にしたとき、Provisioning は、接続を `disabled` のまま残す。
 - 管理者がテナントの接続を一覧したとき、Provisioning は、テナントのすべての接続を 200 で返す。
 - HTTPS でないか、内部のアドレスかリンクローカルのアドレスを指す下流の URL を指定された場合、Provisioning は、400 と `invalid_request` で拒否し、接続を作らない。
 - 存在しないか別のテナントのアプリケーションへの接続の登録を要求された場合、Provisioning は、そのアプリケーションの接続の有無によらず、404 と `application_not_found` で拒否し、接続を作らない。

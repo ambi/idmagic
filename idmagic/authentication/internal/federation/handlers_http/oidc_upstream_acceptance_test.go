@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
@@ -52,7 +54,7 @@ func federatedCallback(t *testing.T, upstream upstreamIdP) (*httptest.ResponseRe
 	now := time.Now().UTC()
 	repos := pgstore.NewFederationRepositories(t)
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: pgstore.ID("user-alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -65,7 +67,7 @@ func federatedCallback(t *testing.T, upstream upstreamIdP) (*httptest.ResponseRe
 		ClaimMapping: federationdomain.ClaimMapping{Subject: "sub", Username: "email"}, LinkingPolicy: federationdomain.LinkingNone,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := repos.Connections.Save(ctx, connection); err != nil {
+	if err := repos.Connections.Create(ctx, connection); err != nil {
 		t.Fatal(err)
 	}
 	if err := repos.Identities.Create(ctx, &federationdomain.FederatedIdentity{

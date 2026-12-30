@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/sourcing"
 
@@ -52,7 +54,7 @@ func newScimOwnerFixture(t *testing.T) *scimOwnerFixture {
 	}
 	f.ownerID = owner.ID
 	now := time.Now()
-	if err := f.agents.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, f.agents, &agentdomain.Agent{
 		ID: rows.ID("deploy-bot"), TenantID: scimTenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

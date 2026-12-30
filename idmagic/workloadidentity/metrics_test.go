@@ -32,7 +32,7 @@ func TestTokenVerifierCountsStoredKeyFallback(t *testing.T) {
 		AcceptedAudiences: []string{"https://idmagic.example/token"}, MaxSubjectTokenTTLSeconds: 3600,
 		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: now,
 	}
-	if err := m.TrustBundleRepo.Save(ctx, bundle); err != nil {
+	if err := m.TrustBundleRepo.Create(ctx, bundle); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.TrustBundleRepo.RecordJWKSFetched(ctx, rows.ID("tenant-a"), rows.ID("bundle-1"), &uri, workloaddomain.JWKSSnapshot{

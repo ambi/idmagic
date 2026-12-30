@@ -16,6 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
@@ -138,7 +142,7 @@ type authCharacterization struct {
 func newAuthCharacterization(t *testing.T) *authCharacterization {
 	t.Helper()
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -183,7 +187,7 @@ func (h *authCharacterization) seedUser(t *testing.T, id string, active bool, ro
 	if !active {
 		status = idmdomain.UserStatusDisabled
 	}
-	mustSave(t, h.users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), h.users.UserRepository, &userdomain.User{
 		ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "unused",
 		Roles: roles, Lifecycle: userdomain.UserLifecycle{Status: status, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
@@ -197,7 +201,7 @@ func (h *authCharacterization) grantGroupRole(t *testing.T, userID, role string)
 		ID: rows.ID("group-" + role), TenantID: tenancydomain.DefaultTenantID, Name: role,
 		Roles: []string{role}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := h.groups.Save(context.Background(), group); err != nil {
+	if err := testing_put.Group(context.Background(), h.groups, group); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.groups.AddMember(context.Background(), &groupdomain.GroupMember{

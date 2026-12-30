@@ -9,6 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -47,13 +51,13 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 		{ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 	} {
-		if err := tenants.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), actor))
+	mustSave(t, testing_put.User(context.Background(), users, actor))
 
 	jobStore := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	lane, ok := jobsdomain.LaneFor(jobsdomain.KindNoopEcho)

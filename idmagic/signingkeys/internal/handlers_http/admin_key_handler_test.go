@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -46,7 +48,7 @@ type signingKeyView struct {
 func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signingkeys.KeyStore, *[]spec.DomainEvent) {
 	t.Helper()
 	userRepo := identities(t).UserRepo
-	_ = userRepo.Save(context.Background(), actor)
+	_ = testing_put.User(context.Background(), userRepo, actor)
 	keyStore, err := newTenantKeyStore(t, otherTenantID)
 	if err != nil {
 		t.Fatal(err)

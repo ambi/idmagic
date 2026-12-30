@@ -49,8 +49,9 @@ func ApplyUserImport(
 		evaluated := row.Before
 		if row.Action == userdomain.UserImportCreate || row.Action == userdomain.UserImportUpdate {
 			mutation, err := prepareUserImportMutation(deps, row, actorUserID, now)
+			var stored *userdomain.User
 			if err == nil {
-				err = deps.Committer.CommitUserImportRow(ctx, mutation)
+				stored, err = deps.Committer.CommitUserImportRow(ctx, mutation)
 				// 拒否した行は apply_failed のまま、作成一件の拒否として記録する。
 				idmusecases.EmitQuotaRefusal(ctx, deps.Emit, err, tenancydomain.ResourceUsers, now)
 			}
@@ -61,7 +62,7 @@ func ApplyUserImport(
 				final = rejectedUserImportRow(row.Row, "", "apply_failed")
 				evaluated = nil
 			} else {
-				evaluated = mutation.After
+				evaluated = stored
 			}
 		}
 		// 変更なしの行も評価するので、評価に失敗した適用は同じ CSV の再適用で回収できる。

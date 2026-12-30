@@ -122,7 +122,7 @@ func (s *Service) Issue(ctx context.Context, tenantID, userID, description strin
 		ID: id, TenantID: tenantID, UserID: userID, JTI: jti, ClientID: BuiltinClientID,
 		Scopes: scopes, Audience: audience, DPoPJKT: dpopJKT, Description: description, CreatedAt: createdAt, ExpiresAt: &expiresAt,
 	}
-	if err := s.repository.Save(ctx, token); err != nil {
+	if err := s.repository.Create(ctx, token); err != nil {
 		return "", apitokendomain.Metadata{}, err
 	}
 	return literal, token.Metadata(), nil

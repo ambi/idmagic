@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -27,7 +31,7 @@ func controlPlaneToken(t *testing.T, f *tiFixture, amr []string, authenticatedAt
 		t.Fatalf("alice が見つからない: %v", err)
 	}
 	user.Roles = []string{"system_admin"}
-	if err := f.users.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, f.users, user); err != nil {
 		t.Fatal(err)
 	}
 	code := f.authorizationCode(t, url.Values{"scope": {"openid profile offline_access idmagic.admin"}})
@@ -36,7 +40,7 @@ func controlPlaneToken(t *testing.T, f *tiFixture, amr []string, authenticatedAt
 		t.Fatalf("認可コードの記録が見つからない: %v", err)
 	}
 	record.AuthTime, record.AMR = authenticatedAt.Unix(), amr
-	if err := f.codes.Save(ctx, record); err != nil {
+	if err := testing_oauth2.ReplaceCode(ctx, f.db, f.codes, record); err != nil {
 		t.Fatal(err)
 	}
 	return f.mustToken(t, f.codeExchangeForm(code)).AccessToken
@@ -44,7 +48,7 @@ func controlPlaneToken(t *testing.T, f *tiFixture, amr []string, authenticatedAt
 
 func seedControlPlaneTarget(t *testing.T, f *tiFixture) {
 	t.Helper()
-	if err := f.tenants.Save(t.Context(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: controlPlaneTargetTenant, Realm: controlPlaneTargetTenant, Status: tenancydomain.TenantStatusActive}); err != nil {
+	if err := testing_tenant.Put(t.Context(), f.tenants, &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: controlPlaneTargetTenant, Realm: controlPlaneTargetTenant, Status: tenancydomain.TenantStatusActive}); err != nil {
 		t.Fatal(err)
 	}
 }

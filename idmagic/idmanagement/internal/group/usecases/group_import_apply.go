@@ -107,8 +107,8 @@ func prepareGroupImportMutation(row groupdomain.GroupImportRowPlan, actorUserID 
 		if err := rule.Validate(); err != nil {
 			return groupports.GroupImportRowMutation{}, err
 		}
-		mutation.Rule = &rule
 		if row.RuleChanged {
+			mutation.Rule = &rule
 			mutation.Changed = appendUnique(mutation.Changed, "dynamic_rule")
 			// 規則のバージョンが上がったので、旧バージョンの membership は直ちに実効ロールから外れる。
 			// 新バージョンの評価は同じトランザクションへ投入する再評価ジョブが引き受ける。

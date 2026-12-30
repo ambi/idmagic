@@ -27,7 +27,7 @@ func TestUserRepositorySaveAndFind(t *testing.T) {
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := repo.Save(ctx, user); err != nil {
+	if err := repo.Create(ctx, user); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -70,7 +70,7 @@ func TestUserRepositoryListPage(t *testing.T) {
 			ID: newUUID(t), TenantID: tenant.ID, PreferredUsername: name,
 			PasswordHash: "hash", CreatedAt: now, UpdatedAt: now,
 		}
-		if err := repo.Save(ctx, u); err != nil {
+		if err := repo.Create(ctx, u); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}
 	}
@@ -133,7 +133,7 @@ func TestUserRepositoryListPageFiltered(t *testing.T) {
 			PasswordHash: "hash", Name: &name, Email: &email, Roles: fixture.roles,
 			Lifecycle: userdomain.UserLifecycle{Status: fixture.status}, CreatedAt: now, UpdatedAt: now,
 		}
-		if err := repo.Save(ctx, u); err != nil {
+		if err := repo.Create(ctx, u); err != nil {
 			t.Fatalf("save %s: %v", fixture.username, err)
 		}
 	}

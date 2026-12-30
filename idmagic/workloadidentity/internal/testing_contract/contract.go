@@ -35,18 +35,32 @@ func Run(t *testing.T, newFixture NewFixture) {
 		AcceptedAudiences: []string{"idmagic"}, MaxSubjectTokenTTLSeconds: 300,
 		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: f.Now,
 	}
-	if err := f.TrustBundles.Save(ctx, bundle); err != nil {
+	if err := f.TrustBundles.Create(ctx, bundle); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	found, err := f.TrustBundles.FindByID(ctx, f.TenantA, f.BundleID)
 	if err != nil || found == nil || found.Issuer != bundle.Issuer || len(found.AcceptedAudiences) != 1 {
 		t.Fatalf("FindByID = (%+v, %v)", found, err)
 	}
-	testing_invariants.RequireRejected(t, *bundle,
-		func(b *workloaddomain.WorkloadTrustBundle) error { return f.TrustBundles.Save(ctx, b) },
-		func() (*workloaddomain.WorkloadTrustBundle, error) {
-			return f.TrustBundles.FindByID(ctx, f.TenantA, f.BundleID)
+	create := func(b *workloaddomain.WorkloadTrustBundle) error { return f.TrustBundles.Create(ctx, b) }
+	load := func() (*workloaddomain.WorkloadTrustBundle, error) {
+		return f.TrustBundles.FindByID(ctx, f.TenantA, f.BundleID)
+	}
+	testing_invariants.RequireRejected(t, *bundle, create, load)
+	testing_invariants.RequireRejected(t, *bundle, func(b *workloaddomain.WorkloadTrustBundle) error {
+		_, err := f.TrustBundles.Update(ctx, f.TenantA, f.BundleID, func(current *workloaddomain.WorkloadTrustBundle) (bool, error) {
+			*current = *b
+			return true, nil
 		})
+		return err
+	}, load)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.TrustBundles.Update(ctx, f.TenantA, f.BundleID, func(*workloaddomain.WorkloadTrustBundle) (bool, error) { during(); return true, nil })
+		return err
+	})
+	recreated := *bundle
+	recreated.Name, recreated.Issuer, recreated.Status = "Recreated", "https://recreated.example.test", workloaddomain.WorkloadTrustBundleStatusDisabled
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, create, load)
 	byIssuer, err := f.TrustBundles.FindByIssuer(ctx, f.TenantA, bundle.Issuer)
 	if err != nil || byIssuer == nil || byIssuer.ID != f.BundleID {
 		t.Fatalf("FindByIssuer = (%+v, %v)", byIssuer, err)
@@ -60,12 +74,12 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	duplicate := *bundle
 	duplicate.ID = f.OtherID
-	if err := f.TrustBundles.Save(ctx, &duplicate); err == nil {
+	if err := f.TrustBundles.Create(ctx, &duplicate); err == nil {
 		t.Fatal("duplicate issuer within one tenant was accepted")
 	}
 	otherTenant := *bundle
 	otherTenant.ID, otherTenant.TenantID = f.OtherID, f.TenantB
-	if err := f.TrustBundles.Save(ctx, &otherTenant); err != nil {
+	if err := f.TrustBundles.Create(ctx, &otherTenant); err != nil {
 		t.Fatalf("same issuer in another tenant: %v", err)
 	}
 	// 取得結果の記録は既存の設定の一列だけを書き、テナントの境界を越えない。
@@ -122,7 +136,6 @@ func runJWKSStoreConditions(t *testing.T, f Fixture, stored *workloaddomain.Work
 		}
 		return b
 	}
-	staleRead := *stored
 	stale := workloaddomain.JWKSSnapshot{Keys: []map[string]any{{"kid": "older"}}, FetchedAt: stored.JWKSCachedAt.Add(-time.Second)}
 	if err := f.TrustBundles.RecordJWKSFetched(ctx, f.TenantA, f.BundleID, nil, stale); err != nil {
 		t.Fatalf("older RecordJWKSFetched: %v", err)
@@ -140,21 +153,26 @@ func runJWKSStoreConditions(t *testing.T, f Fixture, stored *workloaddomain.Work
 	if err := f.TrustBundles.RecordJWKSFetched(ctx, f.TenantA, f.BundleID, nil, newer); err != nil {
 		t.Fatalf("newer RecordJWKSFetched: %v", err)
 	}
-	staleRead.Name = "Renamed"
-	if err := f.TrustBundles.Save(ctx, &staleRead); err != nil {
-		t.Fatalf("Save without a source change: %v", err)
+	update := func(change func(*workloaddomain.WorkloadTrustBundle)) {
+		t.Helper()
+		saved, err := f.TrustBundles.Update(ctx, f.TenantA, f.BundleID, func(current *workloaddomain.WorkloadTrustBundle) (bool, error) {
+			change(current)
+			return true, nil
+		})
+		if err != nil || saved == nil {
+			t.Fatalf("Update = (%+v, %v)", saved, err)
+		}
 	}
+	update(func(b *workloaddomain.WorkloadTrustBundle) { b.Name = "Renamed" })
 	if got := reload(); got.Name != "Renamed" || got.JWKSCachedAt == nil || !got.JWKSCachedAt.Equal(newer.FetchedAt) || !reflect.DeepEqual(got.JWKSCached, newer.Keys) {
-		t.Fatalf("Save without a source change = %+v, want the newer stored keys kept", got)
+		t.Fatalf("Update without a source change = %+v, want the newer stored keys kept", got)
 	}
 
-	moved := *reload()
-	moved.JWKSURI = &otherSource
-	if err := f.TrustBundles.Save(ctx, &moved); err != nil {
-		t.Fatalf("Save with a source change: %v", err)
-	}
+	update(func(b *workloaddomain.WorkloadTrustBundle) {
+		b.JWKSURI, b.JWKSCached, b.JWKSCachedAt = &otherSource, nil, nil
+	})
 	if got := reload(); got.JWKSCachedAt != nil || got.JWKSCached != nil {
-		t.Fatalf("Save with a source change = %+v, want the stored keys cleared", got)
+		t.Fatalf("Update with a source change = %+v, want the stored keys cleared", got)
 	}
 	if err := f.TrustBundles.RecordJWKSFetched(ctx, f.TenantA, f.BundleID, &otherSource, foreign); err != nil {
 		t.Fatalf("RecordJWKSFetched from the new source: %v", err)
@@ -176,7 +194,7 @@ func runSPIFFE(t *testing.T, f Fixture) {
 		AcceptedAudiences: []string{"idmagic"}, MaxSubjectTokenTTLSeconds: 300,
 		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: f.Now,
 	}
-	if err := f.TrustBundles.Save(ctx, oidc); err != nil {
+	if err := f.TrustBundles.Create(ctx, oidc); err != nil {
 		t.Fatalf("Save oidc: %v", err)
 	}
 	if found, err := f.TrustBundles.FindSPIFFEByTrustDomain(ctx, f.TenantA, "spiffe.example.test"); err != nil || found != nil {
@@ -188,7 +206,7 @@ func runSPIFFE(t *testing.T, f Fixture) {
 		JWKS: map[string]any{"keys": []any{}}, AcceptedAudiences: []string{"idmagic"},
 		MaxSubjectTokenTTLSeconds: 300, Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: f.Now,
 	}
-	if err := f.TrustBundles.Save(ctx, spiffe); err != nil {
+	if err := f.TrustBundles.Create(ctx, spiffe); err != nil {
 		t.Fatalf("Save spiffe without issuer: %v", err)
 	}
 	found, err := f.TrustBundles.FindSPIFFEByTrustDomain(ctx, f.TenantA, "spiffe.example.test")
@@ -203,12 +221,12 @@ func runSPIFFE(t *testing.T, f Fixture) {
 	}
 	duplicate := *spiffe
 	duplicate.ID, duplicate.Name = f.SPIFFEIDs[2], "SPIRE again"
-	if err := f.TrustBundles.Save(ctx, &duplicate); err == nil {
+	if err := f.TrustBundles.Create(ctx, &duplicate); err == nil {
 		t.Fatal("duplicate spiffe trust domain within one tenant was accepted")
 	}
 	otherTenant := duplicate
 	otherTenant.TenantID = f.TenantB
-	if err := f.TrustBundles.Save(ctx, &otherTenant); err != nil {
+	if err := f.TrustBundles.Create(ctx, &otherTenant); err != nil {
 		t.Fatalf("same spiffe trust domain in another tenant: %v", err)
 	}
 	// 発行者のない spiffe の行が二つあっても、空の発行者を衝突として数えない。
@@ -217,7 +235,7 @@ func runSPIFFE(t *testing.T, f Fixture) {
 	if err := f.TrustBundles.Delete(ctx, f.TenantB, f.SPIFFEIDs[2]); err != nil {
 		t.Fatalf("Delete other tenant: %v", err)
 	}
-	if err := f.TrustBundles.Save(ctx, &second); err != nil {
+	if err := f.TrustBundles.Create(ctx, &second); err != nil {
 		t.Fatalf("second spiffe bundle without issuer: %v", err)
 	}
 }

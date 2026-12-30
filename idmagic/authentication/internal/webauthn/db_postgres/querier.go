@@ -17,7 +17,7 @@ type Querier interface {
 	// credential ID を名乗る登録が持ち主の sign_count と label を書き換えるためである。
 	InsertWebAuthnCredential(ctx context.Context, arg InsertWebAuthnCredentialParams) error
 	ListWebAuthnCredentialsBySub(ctx context.Context, userID string) ([]*ListWebAuthnCredentialsBySubRow, error)
-	SaveWebauthnSession(ctx context.Context, arg SaveWebauthnSessionParams) error
+	ReplaceWebauthnSession(ctx context.Context, arg ReplaceWebauthnSessionParams) error
 	// GetDel 相当。live な行だけを一度きり取り出す。期限切れ / 未存在は 0 行 (ErrNoRows → nil)。
 	TakeWebauthnSession(ctx context.Context, arg TakeWebauthnSessionParams) ([]byte, error)
 	UpdateWebAuthnCredentialSignCount(ctx context.Context, arg UpdateWebAuthnCredentialSignCountParams) error

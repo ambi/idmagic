@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -22,7 +24,7 @@ func AttributeWriteAuthorityRoundTrip(t *testing.T, repo userports.TenantUserAtt
 			{Key: "legacy", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable},
 		},
 	}
-	if err := repo.Save(ctx, schema); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, repo, schema); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := repo.FindByTenant(ctx, tenantID)

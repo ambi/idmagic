@@ -8,6 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
+	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
+	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
+	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
+
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -90,7 +98,7 @@ func TestSeedUsesTenantInitialPasswordPolicy(t *testing.T) {
 	}
 	minimum := 30
 	tenant.PasswordPolicyOverride = &tenancydomain.PasswordPolicyOverride{MinLength: &minimum}
-	if err := deps.Tenancy.TenantRepo.Save(t.Context(), tenant); err != nil {
+	if err := testing_tenant.Put(t.Context(), deps.Tenancy.TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	request := seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileDevelopment, Mode: seedingdomain.ModeApply}
@@ -119,7 +127,7 @@ func TestSeedPlansChangedDemoRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 			u.Roles = []string{"catalog:read"}
-			if err := d.IdManagement.UserRepo.Save(t.Context(), u); err != nil {
+			if err := testing_put.User(t.Context(), d.IdManagement.UserRepo, u); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -130,18 +138,16 @@ func TestSeedPlansChangedDemoRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 			groups[0].Name = "manual group"
-			if err := d.IdManagement.GroupRepo.Save(t.Context(), groups[0]); err != nil {
+			if err := testing_put.Group(t.Context(), d.IdManagement.GroupRepo, groups[0]); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"application": func(t *testing.T, d *Dependencies) {
 			t.Helper()
-			app, err := d.Application.Repo.FindByID(t.Context(), tenancydomain.DefaultTenantID, appID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			app.Name = "manual application"
-			if err := d.Application.Repo.Save(t.Context(), app); err != nil {
+			if _, err := d.Application.Repo.Update(t.Context(), tenancydomain.DefaultTenantID, appID, func(app *appdomain.Application) (*appdomain.Application, error) {
+				app.Name = "manual application"
+				return app, nil
+			}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -152,29 +158,25 @@ func TestSeedPlansChangedDemoRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 			assignments[0].Visibility = appdomain.AssignmentHidden
-			if err := d.Application.AssignmentRepo.Save(t.Context(), assignments[0]); err != nil {
+			if err := d.Application.AssignmentRepo.Replace(t.Context(), assignments[0]); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"relying party": func(t *testing.T, d *Dependencies) {
 			t.Helper()
-			rp, err := d.WsFederation.RPRepo.FindByWtrealm(t.Context(), tenancydomain.DefaultTenantID, "urn:idmagic:demo-rp")
-			if err != nil {
-				t.Fatal(err)
-			}
-			rp.DisplayName = "manual RP"
-			if err := d.WsFederation.RPRepo.Save(t.Context(), rp); err != nil {
+			if err := d.WsFederation.RPRepo.Update(t.Context(), tenancydomain.DefaultTenantID, "urn:idmagic:demo-rp", func(rp *wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+				rp.DisplayName = "manual RP"
+				return wsfedports.RelyingPartySaved, nil
+			}); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"service provider": func(t *testing.T, d *Dependencies) {
 			t.Helper()
-			sp, err := d.Saml.SPRepo.FindByEntityID(t.Context(), tenancydomain.DefaultTenantID, "urn:idmagic:demo-sp")
-			if err != nil {
-				t.Fatal(err)
-			}
-			sp.DisplayName = "manual SP"
-			if err := d.Saml.SPRepo.Save(t.Context(), sp); err != nil {
+			if _, err := d.Saml.SPRepo.Update(t.Context(), tenancydomain.DefaultTenantID, "urn:idmagic:demo-sp", func(sp *samldomain.SamlServiceProvider) error {
+				sp.DisplayName = "manual SP"
+				return nil
+			}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -325,7 +327,10 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
 	}
 	manual := "KRUGS4ZANFZSAYJA"
 	factor.Secret = &manual
-	if err := deps.Authentication.MfaFactorRepo.Save(tenantCtx, factor); err != nil {
+	if err := deps.Authentication.MfaFactorRepo.Delete(tenantCtx, seedUserAliceID, spec.MfaFactorTOTP); err != nil {
+		t.Fatal(err)
+	}
+	if err := deps.Authentication.MfaFactorRepo.Create(tenantCtx, factor); err != nil {
 		t.Fatal(err)
 	}
 	request.Mode = seedingdomain.ModeDryRun

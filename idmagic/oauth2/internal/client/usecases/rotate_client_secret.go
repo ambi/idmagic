@@ -76,7 +76,13 @@ func RotateClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Rota
 		if legacyBackfill && i == 0 {
 			continue
 		}
-		if err := deps.ClientRepo.UpdateClientSecretCredential(ctx, credentials[i]); err != nil {
+		// 一覧を読んだ後に失効したシークレットは書き換えない。
+		if graceUntil == nil {
+			_, err = deps.ClientRepo.RevokeClientSecretCredential(ctx, client.ClientID, credentials[i].ID, now)
+		} else {
+			_, err = deps.ClientRepo.ExpireClientSecretCredential(ctx, client.ClientID, credentials[i].ID, *graceUntil)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -99,7 +105,10 @@ func RotateClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Rota
 		}
 		return nil, err
 	}
-	credentials = append(credentials, credential)
+	credentials, err = deps.ClientRepo.ListClientSecretCredentials(ctx, client.ClientID)
+	if err != nil {
+		return nil, err
+	}
 	emit(deps.Emit, &oauthdomain.ClientSecretRotated{At: now, TenantID: tenantID, ActorUserID: in.ActorUserID, ClientID: client.ClientID, GraceUntil: graceUntil, RevokedImmediately: graceUntil == nil})
 	return &RotateClientSecretResult{ClientSecret: secret, GraceUntil: graceUntil, Credentials: credentials}, nil
 }

@@ -81,7 +81,7 @@ func (r *SecurityEventDeliveryRepository) RedeliverDeadLettered(ctx context.Cont
 	return out, nil
 }
 
-func (r *SecurityEventDeliveryRepository) Save(ctx context.Context, d *ssdomain.SecurityEventDelivery) error {
+func (r *SecurityEventDeliveryRepository) Create(ctx context.Context, d *ssdomain.SecurityEventDelivery) error {
 	if err := d.Validate(); err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (r *SecurityEventDeliveryRepository) Save(ctx context.Context, d *ssdomain.
 	if err != nil {
 		return err
 	}
-	return New(r.Pool).SaveSecurityEventDelivery(ctx, SaveSecurityEventDeliveryParams{
+	return New(r.Pool).CreateSecurityEventDelivery(ctx, CreateSecurityEventDeliveryParams{
 		ID: d.ID, TenantID: d.TenantID, StreamID: d.StreamID, SetJti: d.SetJTI, SetPayload: payload,
 		Status: string(d.Status), AttemptCount: int32(d.AttemptCount), //nolint:gosec // G115: bounded by max_delivery_attempts
 		NextAttemptAt: timestamptzOrNilPtr(d.NextAttemptAt), LastError: textOrNilPtr(d.LastError),
@@ -97,12 +97,13 @@ func (r *SecurityEventDeliveryRepository) Save(ctx context.Context, d *ssdomain.
 	})
 }
 
-func (r *SecurityEventDeliveryRepository) SaveAttempt(ctx context.Context, d *ssdomain.SecurityEventDelivery) error {
+func (r *SecurityEventDeliveryRepository) SaveAttempt(ctx context.Context, d *ssdomain.SecurityEventDelivery) (bool, error) {
 	if err := d.Validate(); err != nil {
-		return err
+		return false, err
 	}
-	return New(r.Pool).SaveSecurityEventDeliveryAttempt(ctx, SaveSecurityEventDeliveryAttemptParams{
+	saved, err := New(r.Pool).SaveSecurityEventDeliveryAttempt(ctx, SaveSecurityEventDeliveryAttemptParams{
 		ID: d.ID, TenantID: d.TenantID, Status: string(d.Status), AttemptCount: int32(d.AttemptCount), //nolint:gosec // G115: bounded by max_delivery_attempts
 		NextAttemptAt: timestamptzOrNilPtr(d.NextAttemptAt), LastError: textOrNilPtr(d.LastError), DeliveredAt: timestamptzOrNilPtr(d.DeliveredAt),
 	})
+	return saved > 0, err
 }

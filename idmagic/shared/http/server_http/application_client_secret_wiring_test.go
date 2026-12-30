@@ -23,6 +23,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -54,12 +58,12 @@ func newClientSecretFixture(t *testing.T) *clientSecretFixture {
 	t.Helper()
 	now := time.Now().UTC()
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}))
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{
 		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {

@@ -18,6 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -63,13 +67,13 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 			CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := tenants.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), controlPlaneTestUser(controlPlaneAuditActor, tenancydomain.DefaultTenantID, "system_admin")))
+	mustSave(t, testing_put.User(context.Background(), users, controlPlaneTestUser(controlPlaneAuditActor, tenancydomain.DefaultTenantID, "system_admin")))
 
 	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	emit := func(event spec.DomainEvent) {

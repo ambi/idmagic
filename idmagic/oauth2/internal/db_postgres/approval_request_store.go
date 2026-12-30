@@ -29,7 +29,7 @@ func approvalFromPayload(payload []byte, state string, interval pgtype.Int4, las
 	return &rec, rec.Validate()
 }
 
-func (s *ApprovalRequestStore) Save(ctx context.Context, rec *approvaldomain.ApprovalRequest) error {
+func (s *ApprovalRequestStore) Create(ctx context.Context, rec *approvaldomain.ApprovalRequest) error {
 	rec.TenantID = tenantports.TenantID(ctx)
 	return writeApprovalRequest(ctx, New(s.Pool), rec)
 }
@@ -43,7 +43,7 @@ func writeApprovalRequest(ctx context.Context, q *Queries, rec *approvaldomain.A
 	if err != nil {
 		return err
 	}
-	params := SaveApprovalRequestParams{
+	params := CreateApprovalRequestParams{
 		ID: rec.ID, TenantID: rec.TenantID,
 		ClientID: rec.ClientID, UserID: rec.UserID, State: string(rec.State),
 		LastPolledAt: timestamptzOrNil(rec.LastPolledAt),
@@ -55,7 +55,7 @@ func writeApprovalRequest(ctx context.Context, q *Queries, rec *approvaldomain.A
 	if rec.IntervalSeconds > 0 {
 		params.IntervalSeconds = pgtype.Int4{Int32: int32(rec.IntervalSeconds), Valid: true} //nolint:gosec // bounded by the short approval TTL and polling increments
 	}
-	return q.SaveApprovalRequest(ctx, params)
+	return q.CreateApprovalRequest(ctx, params)
 }
 
 func (s *ApprovalRequestStore) StartForResourceServer(

@@ -91,16 +91,20 @@ func importCreatesGroupAndRule(t *testing.T, f ImportFixture) {
 	if got, err := f.Groups.FindDynamicRule(context.Background(), f.TenantID, group.ID); err != nil || got == nil || got.Expression != rule.Expression {
 		t.Fatalf("取り込んだ規則 = (%+v, %v)", got, err)
 	}
-	commit := func(after *groupdomain.Group, rule *groupdomain.DynamicGroupRule) error {
+	create := func(after *groupdomain.Group) error {
 		return f.Rows.CommitGroupImportRow(context.Background(), groupports.GroupImportRowMutation{
-			After: after, Rule: rule, Changed: []string{"name"}, ActorUserID: f.ActorUserID, AuditEventType: "group.imported", Now: f.Now,
+			After: after, Changed: []string{"name"}, ActorUserID: f.ActorUserID, AuditEventType: "group.imported", Now: f.Now,
 		})
 	}
 	testing_invariants.RequireRejected(t, *group,
-		func(g *groupdomain.Group) error { return commit(g, nil) },
+		func(g *groupdomain.Group) error { return create(g) },
 		func() (*groupdomain.Group, error) { return findImported(t, f, group.ID), nil })
 	testing_invariants.RequireRejected(t, *rule,
-		func(r *groupdomain.DynamicGroupRule) error { return commit(group, r) },
+		func(r *groupdomain.DynamicGroupRule) error {
+			return f.Rows.CommitGroupImportRow(context.Background(), groupports.GroupImportRowMutation{
+				Before: group, After: group, Rule: r, Changed: []string{"dynamic_rule"}, ActorUserID: f.ActorUserID, AuditEventType: "group.imported", Now: f.Now,
+			})
+		},
 		func() (*groupdomain.DynamicGroupRule, error) {
 			return f.Groups.FindDynamicRule(context.Background(), f.TenantID, group.ID)
 		})
@@ -172,7 +176,7 @@ func importMemberships(t *testing.T, f ImportFixture) {
 	t.Helper()
 	ctx := context.Background()
 	group := importedGroup(f)
-	if err := f.Groups.Save(ctx, group); err != nil {
+	if err := f.Groups.Create(ctx, group); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	base := groupports.GroupMembershipImportRowMutation{

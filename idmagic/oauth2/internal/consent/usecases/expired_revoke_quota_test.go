@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -33,7 +35,7 @@ func TestRevokeExpiredConsentKeepsConsentQuota(t *testing.T) {
 	deps, consentRepo, quotaRepo := seededConsentQuota(t)
 	grantedAt := time.Date(2025, 7, 5, 12, 0, 0, 0, time.UTC)
 	expiresAt := grantedAt.Add(365 * 24 * time.Hour)
-	if err := consentRepo.Save(ctx, quotaTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutConsent(ctx, consentRepo, quotaTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("user-1"), ClientID: "client-1", Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: grantedAt, ExpiresAt: expiresAt,
 	}); err != nil {
@@ -54,7 +56,7 @@ func TestRevokeExpiredAgentDelegationKeepsConsentQuota(t *testing.T) {
 	deps, consentRepo, quotaRepo := seededConsentQuota(t)
 	grantedAt := time.Date(2025, 7, 5, 12, 0, 0, 0, time.UTC)
 	expiresAt := grantedAt.Add(365 * 24 * time.Hour)
-	if err := consentRepo.SaveAgentDelegation(ctx, quotaTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutAgentDelegation(ctx, consentRepo, quotaTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("user-1"), AgentID: pgstore.ID("agent-1"), Scopes: []string{"documents:read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: grantedAt, ExpiresAt: expiresAt,
 	}); err != nil {

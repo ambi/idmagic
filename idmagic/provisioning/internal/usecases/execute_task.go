@@ -95,7 +95,9 @@ func ExecuteTask(ctx context.Context, deps ExecuteTaskDeps, tenantID, taskID str
 	if err != nil {
 		return nil, err
 	}
-	if err := deps.TaskRepo.UpdateStatus(ctx, tenantID, taskID, provisioningdomain.TaskSucceeded, nil); err != nil {
+	settled, err := deps.TaskRepo.UpdateStatus(ctx, tenantID, taskID, provisioningdomain.TaskSucceeded, nil)
+	if err != nil || !settled {
+		// 別のジョブが先に終端へ進めたタスクの結果は変えず、成功のイベントも発行しない。
 		return nil, err
 	}
 	return event, nil

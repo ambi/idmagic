@@ -22,7 +22,7 @@ func secretClient(ctx context.Context, t *testing.T, repo *pgstore.OAuth2ClientR
 		IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone,
 		CreatedAt: now.AddDate(0, -1, 0), UpdatedAt: now,
 	}
-	if err := repo.Save(ctx, client); err != nil {
+	if err := repo.Create(ctx, client); err != nil {
 		t.Fatal(err)
 	}
 	return client
@@ -37,7 +37,7 @@ func TestIssueClientSecretAddsExpiringCredentialWithoutChangingExisting(t *testi
 		ID: pgstore.ID("legacy"), ClientID: client.ClientID,
 		SecretHash: *client.ClientSecretHash, CreatedAt: client.CreatedAt,
 	}
-	if err := repo.SaveClientSecretCredential(ctx, legacy); err != nil {
+	if err := repo.CreateClientSecretCredential(ctx, legacy); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
@@ -90,7 +90,7 @@ func TestIssueClientSecretValidatesExpiryAndActiveLimit(t *testing.T) {
 	client := secretClient(ctx, t, repo, now)
 	future := now.Add(time.Hour)
 	for _, id := range []string{"one", "two"} {
-		if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+		if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
 			ID: pgstore.ID(id), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret(id),
 			CreatedAt: now.Add(-time.Hour), ExpiresAt: &future,
 		}); err != nil {
@@ -144,7 +144,7 @@ func TestRevokeClientSecretIsScopedAndIdempotent(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
-	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+	if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
 		ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"), CreatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestRevokeClientSecretRefusesAnExpiredCredential(t *testing.T) {
 	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 	expired := now.Add(-time.Minute)
-	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+	if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
 		ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"),
 		CreatedAt: now.Add(-time.Hour), ExpiresAt: &expired,
 	}); err != nil {

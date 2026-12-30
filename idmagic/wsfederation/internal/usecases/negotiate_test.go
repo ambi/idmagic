@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -29,11 +31,11 @@ func TestWIAWithPasswordSessionRequiresKerberos(t *testing.T) {
 	tenantID := tenantports.TenantID(ctx)
 	db := rows.Isolated(t)
 	users := idmanagement.NewPostgresModule(db).UserRepo
-	if err := users.Save(ctx, &userdomain.User{ID: aliceID, TenantID: tenantID, PreferredUsername: "alice", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+	if err := testing_put.User(ctx, users, &userdomain.User{ID: aliceID, TenantID: tenantID, PreferredUsername: "alice", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	parties := wsfederation.NewPostgresModule(db).RPRepo
-	if err := parties.Save(ctx, &wsfeddomain.WsFedRelyingParty{TenantID: tenantID, Wtrealm: "urn:rp", ReplyURLs: []string{"https://rp.example/wsfed"}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := parties.Create(ctx, &wsfeddomain.WsFedRelyingParty{TenantID: tenantID, Wtrealm: "urn:rp", ReplyURLs: []string{"https://rp.example/wsfed"}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	service := wsfedusecases.SignInService{RPRepo: parties, UserRepo: users}

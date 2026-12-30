@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 
 	"github.com/ambi/idmagic/idmagic/wsfederation"
@@ -101,7 +103,7 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 	current := &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: clock.Now().Unix()}
 	identity := idmModule(t)
 	saveSchema := func(def userdomain.UserAttributeDef) {
-		if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
+		if err := testing_put.UserAttributeSchema(ctx, identity.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{
 			TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{def},
 		}); err != nil {
 			t.Fatal(err)

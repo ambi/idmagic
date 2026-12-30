@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/beevik/etree"
@@ -85,7 +89,7 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 	var authn *authdomain.AuthenticationContext
 	captured := &[]spec.DomainEvent{}
 	module := wsfederation.NewPostgresModule(rows.Isolated(t))
-	if err := module.RPRepo.Save(context.Background(), &wsfeddomain.WsFedRelyingParty{
+	if err := module.RPRepo.Create(context.Background(), &wsfeddomain.WsFedRelyingParty{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), Wtrealm: wsfedRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{
 			NameID: claimdomain.NameIdConfiguration{Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", SourceAttribute: "user_id"},
@@ -106,7 +110,7 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := identity.UserRepo.Save(context.Background(), &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user-1"), PreferredUsername: "alice", PasswordHash: passwordHash}); err != nil {
+	if err := testing_put.User(context.Background(), identity.UserRepo, &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user-1"), PreferredUsername: "alice", PasswordHash: passwordHash}); err != nil {
 		t.Fatal(err)
 	}
 	keys, certificate := wsfedSigner(t)
@@ -158,7 +162,7 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 	ctx := context.Background()
 	current := &authdomain.AuthenticationContext{UserID: wsfedEntraAdmin.id, AuthTime: time.Now().Unix()}
 	e, events, certificate := newWsFedStack(t, func(d *httpadapter.Deps) {
-		if err := d.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
+		if err := testing_put.UserAttributeSchema(ctx, d.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{
 			TenantID: tenancydomain.DefaultTenantID,
 			Attributes: []userdomain.UserAttributeDef{{
 				Key: "object_guid", Type: idmdomain.AttributeTypeString, Unique: true, Visibility: idmdomain.AttrVisibilityAdminReadable,
@@ -169,13 +173,11 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 		all := append([]wsfedEntraUser{wsfedEntraAdmin}, users...)
 		now := time.Now().UTC()
 		d.Application = appModule(t)
-		if err := d.Application.Repo.Save(ctx, &appdomain.Application{
+		testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{ //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
 			ID: wsfedEntraAppID, TenantID: tenancydomain.DefaultTenantID, Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,
 			Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
 			Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: wsfedEntraRealm},
-		}); err != nil {
-			t.Fatal(err)
-		}
+		})
 		federateWsFedApplication(ctx, t, wsfedEntraAppID, wsfedEntraTenant)
 		for _, u := range all {
 			user := &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: u.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: u.upn}
@@ -186,10 +188,10 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 				anchor := u.sourceAnchor
 				user.Attributes = map[string]userdomain.AttributeValue{"object_guid": {Type: idmdomain.AttributeTypeString, String: &anchor}}
 			}
-			if err := d.UserRepo.Save(ctx, user); err != nil {
+			if err := testing_put.User(ctx, d.UserRepo, user); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.Application.AssignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{
+			if err := d.Application.AssignmentRepo.Replace(ctx, &appdomain.ApplicationAssignment{
 				TenantID: tenancydomain.DefaultTenantID, ApplicationID: wsfedEntraAppID, SubjectType: appdomain.AssignmentSubjectUser,
 				SubjectID: u.id, Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 			}); err != nil {

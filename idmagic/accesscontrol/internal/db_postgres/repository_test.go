@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/accesscontrol/internal/testing_contract"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -28,7 +30,7 @@ func seedTenant(t *testing.T, db sharedpg.DB) string {
 		ID: id, Realm: fmt.Sprintf("authz-tenant-%d", realmSeq.Add(1)), DisplayName: "Authorization Test Tenant",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return id

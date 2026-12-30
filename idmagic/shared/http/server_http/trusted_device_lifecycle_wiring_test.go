@@ -30,7 +30,7 @@ func seedTrustedDevice(t *testing.T, devices trusteddeviceports.TrustedDeviceRep
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := devices.Save(testing_tenant.Default(context.Background()), device); err != nil {
+	if err := devices.Create(testing_tenant.Default(context.Background()), device); err != nil {
 		t.Fatal(err)
 	}
 	return device.ID

@@ -30,6 +30,9 @@ UPDATE provisioning_connections SET
   updated_at=$21
 WHERE tenant_id=$1 AND application_id=$2;
 
+-- name: LockProvisioningConnection :one
+SELECT application_id FROM provisioning_connections WHERE tenant_id=$1 AND application_id=$2 FOR UPDATE;
+
 -- name: FindProvisioningConnection :one
 SELECT application_id, tenant_id, status, base_url, credential_id, auth_method,
 credential_oauth2_token_url, credential_oauth2_client_id, credential_oauth2_scope,
@@ -73,7 +76,8 @@ INSERT INTO provisioning_remote_links (connection_id, tenant_id, source_type, so
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (connection_id, source_type, source_id) DO UPDATE SET
   remote_id=EXCLUDED.remote_id, external_id=EXCLUDED.external_id, etag=EXCLUDED.etag, active=EXCLUDED.active,
-  last_synced_version=EXCLUDED.last_synced_version, updated_at=EXCLUDED.updated_at;
+  last_synced_version=EXCLUDED.last_synced_version, updated_at=EXCLUDED.updated_at
+WHERE provisioning_remote_links.last_synced_version < EXCLUDED.last_synced_version;
 
 -- name: InsertProvisioningTask :one
 INSERT INTO provisioning_tasks (id, tenant_id, connection_id, source_type, source_id, source_version, operation, status, job_id, last_error, created_at, updated_at, completed_at)
@@ -136,10 +140,10 @@ WHERE tenant_id=$1 AND id=$2 AND status='pending'
 UPDATE provisioning_tasks SET status='pending',updated_at=now()
 WHERE tenant_id=$1 AND id=$2 AND job_id=$3 AND status='in_flight';
 
--- name: UpdateProvisioningTaskStatus :exec
+-- name: UpdateProvisioningTaskStatus :execrows
 UPDATE provisioning_tasks SET status=$3, last_error=$4, updated_at=now(),
   completed_at = CASE WHEN $3 IN ('succeeded','dead_letter') THEN now() ELSE completed_at END
-WHERE tenant_id=$1 AND id=$2;
+WHERE tenant_id=$1 AND id=$2 AND status NOT IN ('succeeded','dead_letter');
 
 -- name: RetryDeadLetterProvisioningTask :execrows
 UPDATE provisioning_tasks SET status='pending', job_id=NULL, last_error=NULL, updated_at=now()

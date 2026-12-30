@@ -62,7 +62,7 @@ func (r *WebAuthnCredentialRepository) FindByCredentialID(
 // webauthn_credentials の一意制約は主キーの credential_id だけである。
 const sqlstateUniqueViolation = "23505"
 
-func (r *WebAuthnCredentialRepository) Save(ctx context.Context, c *webauthndomain.WebAuthnCredential) error {
+func (r *WebAuthnCredentialRepository) Create(ctx context.Context, c *webauthndomain.WebAuthnCredential) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}

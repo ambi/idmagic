@@ -1,9 +1,6 @@
--- name: SavePARRequest :exec
+-- name: CreatePARRequest :exec
 INSERT INTO oauth2_par_requests (request_uri, tenant_id, used, expires_at, payload)
-VALUES (@request_uri, @tenant_id, @used, @expires_at, @payload)
-ON CONFLICT (request_uri) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, used = EXCLUDED.used,
-        expires_at = EXCLUDED.expires_at, payload = EXCLUDED.payload, updated_at = now();
+VALUES (@request_uri, @tenant_id, @used, @expires_at, @payload);
 
 -- name: FindPARRequest :one
 -- 期限フィルタは付けない (期限判定は呼び出し側の domain が行う)。

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/application"
@@ -327,7 +329,7 @@ func TestGetDefaultSignInPolicyNullRules(t *testing.T) {
 		TenantID: rows.ID("acme"),
 		Rules:    nil,
 	}
-	_ = policyDeps.DefaultRepo.Save(ctx, policy)
+	_ = testing_signinpolicy.PutDefault(ctx, policyDeps.DefaultRepo, policy)
 
 	got, err := policyusecases.GetDefaultSignInPolicy(ctx, policyDeps)
 	if err != nil {

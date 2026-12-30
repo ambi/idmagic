@@ -35,7 +35,7 @@ func TestCompleteLoginRequiresCompletedAuthenticationAndConsent(t *testing.T) {
 				sub := "user-1"
 				req.UserID = &sub
 			}
-			if err := requests.Save(ctx, req); err != nil {
+			if err := requests.Create(ctx, req); err != nil {
 				t.Fatal(err)
 			}
 			out, err := CompleteLogin(ctx, CompleteLoginDeps{RequestStore: requests, CodeStore: codes}, CompleteLoginInput{
@@ -90,7 +90,7 @@ func TestCompleteLogin(t *testing.T) {
 			CodeChallenge:       "challenge-value",
 			CodeChallengeMethod: "S256",
 		}
-		if err := requestStore.Save(ctx, req); err != nil {
+		if err := requestStore.Create(ctx, req); err != nil {
 			t.Fatal(err)
 		}
 
@@ -152,7 +152,7 @@ func TestCompleteLogin(t *testing.T) {
 			State:     spec.AuthFlowReceived,
 			ExpiresAt: now.Add(10 * time.Minute),
 		}
-		if err := requestStore.Save(ctx, req); err != nil {
+		if err := requestStore.Create(ctx, req); err != nil {
 			t.Fatal(err)
 		}
 
@@ -176,7 +176,7 @@ func TestCompleteLogin(t *testing.T) {
 			State:     spec.AuthFlowReceived,
 			ExpiresAt: now.Add(-1 * time.Minute),
 		}
-		if err := requestStore.Save(ctx, req); err != nil {
+		if err := requestStore.Create(ctx, req); err != nil {
 			t.Fatal(err)
 		}
 
@@ -206,7 +206,7 @@ func TestCompleteLogin(t *testing.T) {
 			State:     spec.AuthFlowCodeIssued,
 			ExpiresAt: now.Add(10 * time.Minute),
 		}
-		if err := requestStore.Save(ctx, req); err != nil {
+		if err := requestStore.Create(ctx, req); err != nil {
 			t.Fatal(err)
 		}
 

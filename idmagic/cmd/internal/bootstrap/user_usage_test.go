@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -25,14 +29,14 @@ func TestRetentionSweepRecountsUserUsage(t *testing.T) {
 	deps.OAuth2.EventSink = &recordingEventSink{}
 	saveUser := func(tenantID, id string, lifecycle userdomain.UserLifecycle) {
 		t.Helper()
-		if err := deps.IdManagement.UserRepo.Save(ctx, &userdomain.User{
+		if err := testing_put.User(ctx, deps.IdManagement.UserRepo, &userdomain.User{
 			ID: rows.ID(id), TenantID: tenantID, PreferredUsername: id, PasswordHash: "hash", Lifecycle: lifecycle, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
-		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		if err := deps.Tenancy.QuotaRepo.CheckAndIncrement(ctx, id, tenancydomain.ResourceGroups, 2); err != nil {
@@ -84,7 +88,7 @@ func TestRetentionSweepKeepsUserUsageWhenTheCountFails(t *testing.T) {
 	}
 	deps.OAuth2.EventSink = &recordingEventSink{}
 	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
-		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		if err := deps.Tenancy.QuotaRepo.CheckAndIncrement(ctx, id, tenancydomain.ResourceUsers, 4); err != nil {

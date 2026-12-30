@@ -40,6 +40,38 @@ func (q *Queries) ConsumeTOTPStep(ctx context.Context, arg ConsumeTOTPStepParams
 	return result.RowsAffected(), nil
 }
 
+const createMfaFactor = `-- name: CreateMfaFactor :exec
+INSERT INTO mfa_factors (user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at, last_used_step)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type CreateMfaFactorParams struct {
+	UserID           string
+	Type             string
+	Secret           pgtype.Text
+	SecretKeyVersion pgtype.Int4
+	SecretCiphertext []byte
+	Label            pgtype.Text
+	CreatedAt        time.Time
+	LastUsedAt       pgtype.Timestamptz
+	LastUsedStep     pgtype.Int8
+}
+
+func (q *Queries) CreateMfaFactor(ctx context.Context, arg CreateMfaFactorParams) error {
+	_, err := q.db.Exec(ctx, createMfaFactor,
+		arg.UserID,
+		arg.Type,
+		arg.Secret,
+		arg.SecretKeyVersion,
+		arg.SecretCiphertext,
+		arg.Label,
+		arg.CreatedAt,
+		arg.LastUsedAt,
+		arg.LastUsedStep,
+	)
+	return err
+}
+
 const deleteMfaFactor = `-- name: DeleteMfaFactor :exec
 DELETE FROM mfa_factors WHERE user_id = $1 AND type = $2
 `
@@ -150,44 +182,4 @@ func (q *Queries) ListMfaFactorsBySub(ctx context.Context, userID string) ([]*Li
 		return nil, err
 	}
 	return items, nil
-}
-
-const upsertMfaFactor = `-- name: UpsertMfaFactor :exec
-INSERT INTO mfa_factors (user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at, last_used_step)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-ON CONFLICT (user_id, type) DO UPDATE SET
-    secret = EXCLUDED.secret,
-    secret_key_version = EXCLUDED.secret_key_version,
-    secret_ciphertext = EXCLUDED.secret_ciphertext,
-    label = EXCLUDED.label,
-    last_used_at = EXCLUDED.last_used_at,
-    last_used_step = EXCLUDED.last_used_step,
-    updated_at = now()
-`
-
-type UpsertMfaFactorParams struct {
-	UserID           string
-	Type             string
-	Secret           pgtype.Text
-	SecretKeyVersion pgtype.Int4
-	SecretCiphertext []byte
-	Label            pgtype.Text
-	CreatedAt        time.Time
-	LastUsedAt       pgtype.Timestamptz
-	LastUsedStep     pgtype.Int8
-}
-
-func (q *Queries) UpsertMfaFactor(ctx context.Context, arg UpsertMfaFactorParams) error {
-	_, err := q.db.Exec(ctx, upsertMfaFactor,
-		arg.UserID,
-		arg.Type,
-		arg.Secret,
-		arg.SecretKeyVersion,
-		arg.SecretCiphertext,
-		arg.Label,
-		arg.CreatedAt,
-		arg.LastUsedAt,
-		arg.LastUsedStep,
-	)
-	return err
 }

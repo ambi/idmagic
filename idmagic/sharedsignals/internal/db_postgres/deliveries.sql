@@ -10,19 +10,15 @@ WHERE tenant_id=$1 AND stream_id=$2 AND status='dead_letter'
 RETURNING id,tenant_id,stream_id,set_jti,set_payload,status,attempt_count,next_attempt_at,
 last_error,created_at,delivered_at,audit_event;
 
--- name: SaveSecurityEventDelivery :exec
+-- name: CreateSecurityEventDelivery :exec
 INSERT INTO security_event_deliveries (id,tenant_id,stream_id,set_jti,set_payload,status,
  attempt_count,next_attempt_at,last_error,created_at,delivered_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-ON CONFLICT (id) DO UPDATE SET
- status=EXCLUDED.status,attempt_count=EXCLUDED.attempt_count,
- next_attempt_at=EXCLUDED.next_attempt_at,last_error=EXCLUDED.last_error,
- delivered_at=EXCLUDED.delivered_at;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
 
--- name: SaveSecurityEventDeliveryAttempt :exec
+-- name: SaveSecurityEventDeliveryAttempt :execrows
 UPDATE security_event_deliveries SET status=sqlc.arg(status),attempt_count=sqlc.arg(attempt_count),
  next_attempt_at=sqlc.arg(next_attempt_at),last_error=sqlc.arg(last_error),delivered_at=sqlc.arg(delivered_at)
-WHERE tenant_id=sqlc.arg(tenant_id) AND id=sqlc.arg(id);
+WHERE tenant_id=sqlc.arg(tenant_id) AND id=sqlc.arg(id) AND status IN ('pending','failed');
 
 -- name: CaptureAuditEventDeliveries :exec
 INSERT INTO security_event_deliveries (id,tenant_id,stream_id,set_jti,set_payload,status,audit_event,created_at)

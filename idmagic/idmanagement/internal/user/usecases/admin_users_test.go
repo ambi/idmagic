@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -519,14 +521,14 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 	}
 	// Seed cascade artifacts.
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-a")
-	if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutConsent(ctx, consentRepo, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: user.ID, ClientID: "client-a",
 		Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
+	if err := refreshStore.Create(ctx, &oauthdomain.RefreshTokenRecord{
 		ID: pgstore.ID("rt-1"), TenantID: tenancydomain.DefaultTenantID, Hash: "hash-1",
 		FamilyID: pgstore.ID("fam-1"), ClientID: "client-a", UserID: user.ID,
 		Scopes: []string{"openid"}, IssuedAt: now,
@@ -534,7 +536,7 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := sessionStore.Save(ctx, &sessiondomain.LoginSession{
+	if err := sessionStore.Create(ctx, &sessiondomain.LoginSession{
 		ID: pgstore.ID("sess-1"), TenantID: tenancydomain.DefaultTenantID, UserID: user.ID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver",
 		ExpiresAt: now.Add(time.Hour),
@@ -542,7 +544,7 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 		t.Fatal(err)
 	}
 	totpSecret := "JBSWY3DPEHPK3PXP"
-	if err := mfaRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: &totpSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -704,7 +706,7 @@ func TestSoftDeleteUserSetsPendingDeletionWithoutCascade(t *testing.T) {
 		Roles: []string{"support"}, CreatedAt: now, UpdatedAt: now,
 	})
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-a")
-	if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutConsent(ctx, consentRepo, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("alice-1"), ClientID: "client-a",
 		Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
@@ -940,7 +942,7 @@ func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 	pgstore.SeedClients(t, tenantID, "client-a", "client-b")
 	users := pgstore.NewUserRepository(t)
 	users.Seed(&userdomain.User{ID: pgstore.ID("someone-else"), PreferredUsername: "someone-else", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
-	if err := pgstore.NewAgentRepository(t).Save(ctx, &agentdomain.Agent{
+	if err := pgstore.NewAgentRepository(t).Create(ctx, &agentdomain.Agent{
 		ID: pgstore.ID("agent-1"), TenantID: tenantID, Name: "agent-1", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: pgstore.ID("someone-else"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -952,26 +954,26 @@ func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 		holding bool
 	}{
 		{func() error {
-			return consentRepo.Save(ctx, tenantID, &oauthdomain.Consent{
+			return testing_oauth2.PutConsent(ctx, consentRepo, tenantID, &oauthdomain.Consent{
 				UserID: user.ID, ClientID: "client-a", Scopes: []string{"openid"},
 				State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
 			})
 		}, true},
 		{func() error {
-			return consentRepo.Save(ctx, tenantID, &oauthdomain.Consent{
+			return testing_oauth2.PutConsent(ctx, consentRepo, tenantID, &oauthdomain.Consent{
 				UserID: user.ID, ClientID: "client-b", Scopes: []string{"openid"},
 				State: oauthdomain.ConsentRevoked, GrantedAt: now.Add(-2 * time.Hour), ExpiresAt: now.AddDate(1, 0, 0),
 				RevokedAt: &revokedAt,
 			})
 		}, false},
 		{func() error {
-			return consentRepo.SaveAgentDelegation(ctx, tenantID, &oauthdomain.Consent{
+			return testing_oauth2.PutAgentDelegation(ctx, consentRepo, tenantID, &oauthdomain.Consent{
 				UserID: user.ID, AgentID: pgstore.ID("agent-1"), Scopes: []string{"documents:read"},
 				State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
 			})
 		}, true},
 		{func() error {
-			return consentRepo.Save(ctx, tenantID, &oauthdomain.Consent{
+			return testing_oauth2.PutConsent(ctx, consentRepo, tenantID, &oauthdomain.Consent{
 				UserID: pgstore.ID("someone-else"), ClientID: "client-a", Scopes: []string{"openid"},
 				State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
 			})

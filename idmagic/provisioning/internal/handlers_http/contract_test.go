@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -71,7 +73,7 @@ func TestQuarantineRejectsManualSynchronizationWithoutSideEffects(t *testing.T) 
 	if err := conn.Quarantine("downstream unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	for _, operation := range []struct {
@@ -160,7 +162,7 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	if err := conn.Quarantine("contract quarantine", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.Update(context.Background(), conn, nil); err != nil {
+	if err := testing_connections.Put(context.Background(), connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	resumed := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/resume", nil), http.StatusOK)
@@ -202,7 +204,7 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	lastError := "downstream_unavailable"
-	if err := tasks.UpdateStatus(context.Background(), tenancydomain.DefaultTenantID, id, provisioningdomain.TaskDeadLetter, &lastError); err != nil {
+	if _, err := tasks.UpdateStatus(context.Background(), tenancydomain.DefaultTenantID, id, provisioningdomain.TaskDeadLetter, &lastError); err != nil {
 		t.Fatal(err)
 	}
 	retried := provisioningContractJSON(t, request("admin", http.MethodPost, taskPath+"/retry", nil), http.StatusOK)

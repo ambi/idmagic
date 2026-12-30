@@ -89,7 +89,7 @@ func TestAgentRefusalsUseDeclaredStatuses(t *testing.T) {
 		fixture := newIdmRefusalServer(t)
 		admin := fixture.seedSession(t, "sess-admin-killed-agent", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 		now := time.Now().UTC()
-		if err := fixture.agents.Save(context.Background(), &agentdomain.Agent{
+		if err := fixture.agents.Create(context.Background(), &agentdomain.Agent{
 			ID: pgstore.ID("agent-killed"), TenantID: tenancydomain.DefaultTenantID, Name: "killed-agent",
 			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: idmRefusalAdmin,
 			Status: idmdomain.AgentStatusKilled, KilledAt: &now, CreatedAt: now, UpdatedAt: now,
@@ -105,7 +105,7 @@ func TestAgentRefusalsUseDeclaredStatuses(t *testing.T) {
 		fixture := newIdmRefusalServer(t)
 		admin := fixture.seedSession(t, "sess-admin-bound-client", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 		now := time.Now().UTC()
-		if err := fixture.agents.Save(context.Background(), &agentdomain.Agent{
+		if err := fixture.agents.Create(context.Background(), &agentdomain.Agent{
 			ID: pgstore.ID("agent-second"), TenantID: tenancydomain.DefaultTenantID, Name: "second-agent",
 			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: idmRefusalAdmin,
 			Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,

@@ -9,12 +9,19 @@ import (
 )
 
 type ClientSessionStore interface {
+	// Upsert は参加を記録する。すでにあれば、最後にトークンを発行した時刻だけを進める。
 	Upsert(ctx context.Context, session *logoutdomain.ClientSession) error
 	ListBySid(ctx context.Context, tenantID, sid string) ([]*logoutdomain.ClientSession, error)
 }
 
 type LogoutNotificationStore interface {
-	Save(ctx context.Context, notification *logoutdomain.LogoutNotification) error
+	// Create は新しい通知を記録する。同じ ID の通知があれば失敗し、その通知を変えない。
+	Create(ctx context.Context, notification *logoutdomain.LogoutNotification) error
+	// LinkJob は配送のジョブの識別子だけを書く。投入したジョブが先に配送を終えていても、その結果を変えない。
+	LinkJob(ctx context.Context, tenantID, id, jobID string) error
+	// RecordAttempt は配送の一回の試行の結果（状態、試行の回数、最後のエラー、配送の時刻）を、通知が Pending の
+	// ときだけ書く。別の試行が先に Delivered か Failed に確定していれば false を返し、その結果を変えない。
+	RecordAttempt(ctx context.Context, notification *logoutdomain.LogoutNotification) (bool, error)
 	FindByID(ctx context.Context, tenantID, id string) (*logoutdomain.LogoutNotification, error)
 }
 

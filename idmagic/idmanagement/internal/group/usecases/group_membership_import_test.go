@@ -122,7 +122,7 @@ func newMembershipFixture(t *testing.T, membershipType groupdomain.GroupMembersh
 			MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := groups.Save(ctx, group); err != nil {
+		if err := groups.Create(ctx, group); err != nil {
 			t.Fatal(err)
 		}
 	}

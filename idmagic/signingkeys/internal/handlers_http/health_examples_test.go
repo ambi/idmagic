@@ -21,6 +21,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -75,12 +79,12 @@ func newHealthServer(t *testing.T, keyStore signingports.KeyStore, groups groupp
 		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now()},
 		{ID: tenantAID, Realm: tenantA, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now()},
 	} {
-		if err := tenants.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 	users := identities(t).UserRepo
-	_ = users.Save(context.Background(), actor)
+	_ = testing_put.User(context.Background(), users, actor)
 	e := newSigningKeyServer(signingKeyServer{
 		Issuer: exampleIssuer, KeyStore: keyStore, TenantRepo: tenants,
 		IdManagement:   idmanagement.Module{UserRepo: users, GroupRepo: groups},
@@ -228,13 +232,13 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 	}
 
 	groups := identities(t).GroupRepo
-	if err := groups.Save(t.Context(), &groupdomain.Group{
+	if err := testing_put.Group(t.Context(), groups, &groupdomain.Group{
 		ID: rows.ID("ops"), TenantID: tenantAID, Name: "ops", Roles: []string{"system_admin"},
 		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := identities(t).UserRepo.Save(t.Context(), healthUser("tenant-operator", tenantAID)); err != nil {
+	if err := testing_put.User(t.Context(), identities(t).UserRepo, healthUser("tenant-operator", tenantAID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddMember(t.Context(), &groupdomain.GroupMember{

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
@@ -27,7 +29,7 @@ func newAuthenticatorResetDeps(t *testing.T) (mfausecases.AuthenticatorResetDeps
 	ctx := testing_tenant.Default(context.Background())
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -72,7 +74,7 @@ func TestResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 	deps, userRepo, events := newAuthenticatorResetDeps(t)
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
 	secret := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-	if err := deps.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := deps.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: pgstore.ID("user-alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed totp factor: %v", err)
@@ -82,7 +84,7 @@ func TestResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed recovery code: %v", err)
 	}
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -128,17 +130,17 @@ func TestResetUserAuthenticatorsPartialResetKeepsMfaEnrolled(t *testing.T) {
 	deps, userRepo, events := newAuthenticatorResetDeps(t)
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
 	secret := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
-	if err := deps.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := deps.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: pgstore.ID("user-alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed totp factor: %v", err)
 	}
-	if err := deps.WebAuthnCredentialRepo.Save(ctx, &webauthndomain.WebAuthnCredential{
+	if err := deps.WebAuthnCredentialRepo.Create(ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: "cred-1", UserID: pgstore.ID("user-alice"), PublicKey: "pub", CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed webauthn credential: %v", err)
 	}
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -183,7 +185,7 @@ func TestResetUserAuthenticatorsRejectsCrossTenantTarget(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, userRepo, _ := newAuthenticatorResetDeps(t)
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: pgstore.ID("user-bob"), TenantID: pgstore.ID("other-tenant"), PreferredUsername: "bob", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

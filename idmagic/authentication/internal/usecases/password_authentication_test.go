@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
@@ -39,7 +41,7 @@ func passwordFixture(t *testing.T, password string, maxAgeDays int, edit func(*u
 	if edit != nil {
 		edit(user)
 	}
-	if err := users.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), users, user); err != nil {
 		t.Fatal(err)
 	}
 	tenant := &tenancydomain.Tenant{

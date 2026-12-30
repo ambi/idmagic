@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -92,7 +94,7 @@ func (f *groupImportFixture) seedGroup(t *testing.T, id, name string, membership
 		ID: pgstore.ID(id), TenantID: pgstore.ID("acme"), Name: name, Roles: roles,
 		MembershipType: membership, CreatedAt: f.now, UpdatedAt: f.now,
 	}
-	if err := f.groupRepo.Save(f.ctx, group); err != nil {
+	if err := testing_put.Group(f.ctx, f.groupRepo, group); err != nil {
 		t.Fatalf("seed group %q: %v", name, err)
 	}
 	return group
@@ -104,7 +106,7 @@ func (f *groupImportFixture) seedMember(t *testing.T, groupID, userID string) {
 		ID: pgstore.ID(userID), TenantID: pgstore.ID("acme"), PreferredUsername: userID, PasswordHash: "hash",
 		Roles: []string{}, CreatedAt: f.now, UpdatedAt: f.now,
 	}
-	if err := f.userRepo.Save(f.ctx, user); err != nil {
+	if err := f.userRepo.Create(f.ctx, user); err != nil {
 		t.Fatalf("seed user %q: %v", userID, err)
 	}
 	if _, err := f.groupRepo.AddMember(f.ctx, &groupdomain.GroupMember{
@@ -189,7 +191,7 @@ func TestGroupImportUneditedExportRoundTripsAsUnchanged(t *testing.T) {
 	first.Attributes = map[string]userdomain.AttributeValue{
 		"cost_center": {Type: idmdomain.AttributeTypeString, String: &center},
 	}
-	if err := f.groupRepo.Save(f.ctx, first); err != nil {
+	if err := testing_put.Group(f.ctx, f.groupRepo, first); err != nil {
 		t.Fatal(err)
 	}
 	f.seedGroup(t, "group-2", "sales", groupdomain.GroupMembershipManual, "invoice:read")

@@ -15,11 +15,11 @@ type MfaEnrollmentBypassRepository struct{ Pool sharedpg.DB }
 
 func (r *MfaEnrollmentBypassRepository) queries() *Queries { return New(r.Pool) }
 
-func (r *MfaEnrollmentBypassRepository) Save(ctx context.Context, bypass *mfadomain.MfaEnrollmentBypass) error {
+func (r *MfaEnrollmentBypassRepository) Create(ctx context.Context, bypass *mfadomain.MfaEnrollmentBypass) error {
 	if err := bypass.Validate(); err != nil {
 		return err
 	}
-	return r.queries().SaveMfaEnrollmentBypass(ctx, SaveMfaEnrollmentBypassParams{
+	return r.queries().CreateMfaEnrollmentBypass(ctx, CreateMfaEnrollmentBypassParams{
 		ID: bypass.ID, TenantID: bypass.TenantID, UserID: bypass.UserID, IssuedBy: bypass.IssuedBy,
 		IssuedAt: bypass.IssuedAt, ExpiresAt: bypass.ExpiresAt,
 	})

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -248,7 +250,7 @@ func TestDisablingTheOwnerDisablesTheirAgents(t *testing.T) {
 	admin := fixture.seedSession(t, "sess-admin-owner", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 	agent := fixture.agent(t, idmRefusalAgent)
 	agent.OwnerUserID = idmRefusalAlice
-	if err := fixture.agents.Save(context.Background(), agent); err != nil {
+	if err := testing_put.Agent(context.Background(), fixture.agents, agent); err != nil {
 		t.Fatal(err)
 	}
 	if status := fixture.agent(t, idmRefusalAgent).Status; status != idmdomain.AgentStatusActive {

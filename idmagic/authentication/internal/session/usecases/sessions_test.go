@@ -25,7 +25,7 @@ import (
 
 func seedSession(t *testing.T, store *pgstore.SessionRepository, id, sub string, authTime time.Time) {
 	t.Helper()
-	if err := store.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
+	if err := store.Create(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
 		ID: id, TenantID: tenancydomain.DefaultTenantID, UserID: sub, AuthTime: authTime.Unix(),
 		AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver",
 		ExpiresAt: authTime.Add(time.Hour),

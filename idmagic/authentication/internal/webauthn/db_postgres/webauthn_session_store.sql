@@ -1,4 +1,4 @@
--- name: SaveWebauthnSession :exec
+-- name: ReplaceWebauthnSession :exec
 INSERT INTO webauthn_sessions (tenant_id, session_key, data, expires_at)
 VALUES (@tenant_id, @session_key, @data, @expires_at)
 ON CONFLICT (tenant_id, session_key) DO UPDATE

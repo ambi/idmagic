@@ -75,7 +75,7 @@ func StartLink(ctx context.Context, deps Deps, in StartLinkInput) (string, error
 		return "", err
 	}
 	now := deps.now()
-	if err := deps.Attempts.Save(ctx, &upstreamoauthdomain.ConnectionAttempt{
+	if err := deps.Attempts.Replace(ctx, &upstreamoauthdomain.ConnectionAttempt{
 		ID: uuid.NewV4().String(), TenantID: in.TenantID, ConnectorID: in.ConnectorID, UserID: in.UserID,
 		StateHash: hashState(state), CodeVerifier: verifier, RequestedScopes: scopes,
 		ExpiresAt: now.Add(upstreamoauthdomain.AttemptTTL),

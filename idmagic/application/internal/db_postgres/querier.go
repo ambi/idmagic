@@ -10,6 +10,9 @@ import (
 
 type Querier interface {
 	CountApplicationsByTenant(ctx context.Context, tenantID string) (int64, error)
+	CreateApplication(ctx context.Context, arg CreateApplicationParams) error
+	CreateApplicationCategory(ctx context.Context, arg CreateApplicationCategoryParams) error
+	CreateApplicationIcon(ctx context.Context, arg CreateApplicationIconParams) error
 	DeleteApplication(ctx context.Context, arg DeleteApplicationParams) error
 	DeleteApplicationAssignment(ctx context.Context, arg DeleteApplicationAssignmentParams) error
 	DeleteApplicationAssignmentsByApplication(ctx context.Context, arg DeleteApplicationAssignmentsByApplicationParams) error
@@ -46,15 +49,16 @@ type Querier interface {
 	ListApplicationsByTenantPageAfter(ctx context.Context, arg ListApplicationsByTenantPageAfterParams) ([]*Application, error)
 	ListApplicationsByTenantPageBefore(ctx context.Context, arg ListApplicationsByTenantPageBeforeParams) ([]*Application, error)
 	ListApplicationsByTenantPageEnd(ctx context.Context, arg ListApplicationsByTenantPageEndParams) ([]*Application, error)
+	LockApplicationCategory(ctx context.Context, arg LockApplicationCategoryParams) (*ApplicationCategory, error)
 	LockApplicationForDeletion(ctx context.Context, arg LockApplicationForDeletionParams) (string, error)
 	RemoveApplicationCategory(ctx context.Context, arg RemoveApplicationCategoryParams) error
-	UpsertApplication(ctx context.Context, arg UpsertApplicationParams) error
+	// kind と protocol_type は作成の後に変えない。
+	UpdateApplication(ctx context.Context, arg UpdateApplicationParams) error
+	UpdateApplicationCategory(ctx context.Context, arg UpdateApplicationCategoryParams) error
 	// ListApplicationAssignmentsBySubjects は (subject_type, subject_id) ペア配列との
 	// UNNEST 突き合わせが必要で、sqlc の静的解析が UNNEST の引数型を解決できない
 	// (動的クエリのエスケープハッチ)。手書き pgx として applications.go に残す。
 	UpsertApplicationAssignment(ctx context.Context, arg UpsertApplicationAssignmentParams) error
-	UpsertApplicationCategory(ctx context.Context, arg UpsertApplicationCategoryParams) error
-	UpsertApplicationIcon(ctx context.Context, arg UpsertApplicationIconParams) error
 	UpsertApplicationOrdering(ctx context.Context, arg UpsertApplicationOrderingParams) error
 }
 

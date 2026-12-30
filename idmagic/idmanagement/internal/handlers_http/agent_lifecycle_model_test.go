@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
@@ -190,7 +192,7 @@ func (m *agentLifecycleModel) seed(state string) {
 	case idmdomain.AgentStatusKilled:
 		agent.KilledAt = &now
 	}
-	if err := m.fixture.agents.Save(context.Background(), agent); err != nil {
+	if err := testing_put.Agent(context.Background(), m.fixture.agents, agent); err != nil {
 		m.t.Fatal(err)
 	}
 }
@@ -254,7 +256,7 @@ func (m *agentLifecycleModel) setDescription(description string) {
 		return
 	}
 	agent.Description = &description
-	if err := m.fixture.agents.Save(context.Background(), agent); err != nil {
+	if err := testing_put.Agent(context.Background(), m.fixture.agents, agent); err != nil {
 		m.t.Fatal(err)
 	}
 }

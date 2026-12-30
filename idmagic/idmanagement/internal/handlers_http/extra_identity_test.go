@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
@@ -114,7 +118,7 @@ func TestAdminAgentLifecycle(t *testing.T) {
 	e := h.echo
 	csrf, cookie := adminCSRF(t, e)
 	clientName := "Agent Client"
-	if err := h.clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(context.Background(), h.clients, &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName,
 		ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 		// Agent に束縛できるのは鍵の所有を証明する方式のクライアントだけである (REQ-IDMANAGEMENT-074)。
@@ -426,7 +430,7 @@ func TestEmailChangeLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	rawToken := issued.RawToken
-	if err := tokenStore.Save(context.Background(), issued.Envelope); err != nil {
+	if err := tokenStore.Create(context.Background(), issued.Envelope); err != nil {
 		t.Fatal(err)
 	}
 
@@ -451,7 +455,7 @@ func TestIdentityAPIErrors(t *testing.T) {
 	regularUser, _ := repo.FindBySub(context.Background(), pgstore.ID("regular"))
 	regularUser.Email = &email
 	regularUser.EmailVerified = true
-	if err := repo.Save(context.Background(), regularUser); err != nil {
+	if err := testing_put.User(context.Background(), repo, regularUser); err != nil {
 		t.Fatal(err)
 	}
 
@@ -460,7 +464,7 @@ func TestIdentityAPIErrors(t *testing.T) {
 		ID: pgstore.ID("group-1"), Name: "Group One", TenantID: tenancydomain.DefaultTenantID,
 		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
-	if err := groupRepo.Save(context.Background(), group); err != nil {
+	if err := groupRepo.Create(context.Background(), group); err != nil {
 		t.Fatal(err)
 	}
 

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -27,7 +29,7 @@ func TestRejectAgentClientWithoutKeyProof(t *testing.T) {
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client")
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("owner_1"))
 	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
-	if err := agentRepo.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, agentRepo, &agentdomain.Agent{
 		ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,

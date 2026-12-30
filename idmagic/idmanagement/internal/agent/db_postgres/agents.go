@@ -167,8 +167,12 @@ func (r *AgentRepository) FindByID(ctx context.Context, tenantID, id string) (*a
 	return agentFromRow(row)
 }
 
-func (r *AgentRepository) Save(ctx context.Context, agent *agentdomain.Agent) error {
-	return writeAgent(ctx, r.Pool, agent)
+func (r *AgentRepository) Create(ctx context.Context, agent *agentdomain.Agent) error {
+	row, err := agentRow(agent)
+	if err != nil {
+		return err
+	}
+	return New(r.Pool).CreateAgent(ctx, row)
 }
 
 // Update は行を FOR UPDATE で固定して読み直し、change を当てて同じトランザクションで保存する。
@@ -199,7 +203,15 @@ func (r *AgentRepository) Update(
 	if !changed {
 		return agent, nil
 	}
-	if err := writeAgent(ctx, tx, agent); err != nil {
+	updated, err := agentRow(agent)
+	if err != nil {
+		return nil, err
+	}
+	if err := New(tx).UpdateAgent(ctx, UpdateAgentParams{
+		TenantID: tenantID, ID: id, Name: updated.Name, NameKey: updated.NameKey, Description: updated.Description, Kind: updated.Kind,
+		OwnerUserID: updated.OwnerUserID, OwnerGroupID: updated.OwnerGroupID, Status: updated.Status,
+		UpdatedAt: updated.UpdatedAt, DisabledAt: updated.DisabledAt, KilledAt: updated.KilledAt,
+	}); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -208,9 +220,10 @@ func (r *AgentRepository) Update(
 	return agent, nil
 }
 
-func writeAgent(ctx context.Context, db DBTX, agent *agentdomain.Agent) error {
+// agentRow は、検査した Agent を保存の形にする。
+func agentRow(agent *agentdomain.Agent) (CreateAgentParams, error) {
 	if err := agent.Validate(); err != nil {
-		return err
+		return CreateAgentParams{}, err
 	}
 	var owners [2]pgtype.UUID
 	for i, id := range []string{agent.OwnerUserID, agent.OwnerGroupID} {
@@ -218,10 +231,10 @@ func writeAgent(ctx context.Context, db DBTX, agent *agentdomain.Agent) error {
 			continue
 		}
 		if err := owners[i].Scan(id); err != nil {
-			return err
+			return CreateAgentParams{}, err
 		}
 	}
-	return New(db).SaveAgent(ctx, SaveAgentParams{
+	return CreateAgentParams{
 		ID:           agent.ID,
 		TenantID:     agent.TenantID,
 		Name:         agent.Name,
@@ -235,7 +248,7 @@ func writeAgent(ctx context.Context, db DBTX, agent *agentdomain.Agent) error {
 		UpdatedAt:    agent.UpdatedAt,
 		DisabledAt:   timestamptzOrNil(agent.DisabledAt),
 		KilledAt:     timestamptzOrNil(agent.KilledAt),
-	})
+	}, nil
 }
 
 func (r *AgentRepository) Delete(ctx context.Context, tenantID, id string) error {

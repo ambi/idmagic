@@ -194,6 +194,7 @@
 - 複数の `Active` の資格情報を持つクライアントの認証を受けたとき、OAuth2 は、どの `Active` の資格情報のシークレットも受け付ける。
 - 管理者が `Active` の資格情報を個別に失効させたとき、OAuth2 は、その資格情報を `Revoked` にし、以後そのシークレットを `invalid_client` で拒否し、`ClientSecretRevoked` を発行する。
 - 管理者が `Revoked` の資格情報を再び失効させたとき、OAuth2 は、成功を返し、`ClientSecretRevoked` を発行しない。
+- 同じ資格情報の失効が重なったとき、OAuth2 は、どちらにも成功を返し、`ClientSecretRevoked` を一度だけ発行する。
 - `ClientSecretIssued` と `ClientSecretRevoked` を発行するとき、OAuth2 は、操作者、クライアント、資格情報、期限の非機密のメタデータだけを載せる。
 - 1 から 730 の範囲の外の `expires_in_days` を受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - `Active` の資格情報がすでに 2 件あるクライアントへの追加発行を受けた場合、OAuth2 は、422 と `client_secret_limit_exceeded` で拒否し、既存の資格情報を変えない。
@@ -204,6 +205,7 @@
 #### REQ-OAUTH2-037 管理者は互換インターフェースからクライアントシークレットを無停止でローテーションできる
 
 - 管理者が `grace_days` を指定してシークレットをローテーションしたとき、OAuth2 は、新しいシークレットを一度だけ返し、以前のシークレットを `grace_until` まで受け付け、操作者、クライアント、`grace_until` だけを載せた `ClientSecretRotated` を発行する。
+- ローテーションの間に以前のシークレットが失効したとき、OAuth2 は、そのシークレットを `Revoked` のまま残し、`grace_until` の前でも受け付けない。
 - `grace_until` を過ぎた以前のシークレットのクライアント認証を受けた場合、OAuth2 は、401 と `invalid_client` で拒否する。
 - 0 から 30 の範囲の外の `grace_days` を受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - `private_key_jwt`、mTLS、公開のクライアントのローテーションを受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。

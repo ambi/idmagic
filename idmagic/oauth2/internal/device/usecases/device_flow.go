@@ -102,7 +102,7 @@ func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDep
 	if err := rec.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.DeviceCodeStore.Save(ctx, rec); err != nil {
+	if err := deps.DeviceCodeStore.Create(ctx, rec); err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &oauthdomain.DeviceAuthorizationRequested{At: now, TenantID: tenantID, ClientID: client.ClientID, Scopes: scopes})
@@ -480,7 +480,7 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		}
 		refresh.Record.TenantID = tenantID
 		refresh.Record.AuthTime = rec.AuthTime
-		if err := deps.RefreshStore.Save(ctx, refresh.Record); err != nil {
+		if err := deps.RefreshStore.Create(ctx, refresh.Record); err != nil {
 			return nil, err
 		}
 		emit(deps.Emit, &oauthdomain.RefreshTokenIssued{At: now, TenantID: tenantID, TokenID: refresh.Record.ID, FamilyID: refresh.Record.FamilyID, ClientID: client.ClientID, UserID: user.ID})

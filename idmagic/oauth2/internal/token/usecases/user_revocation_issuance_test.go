@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -111,7 +113,7 @@ func TestIssuerAfterUserRevocationWaitsOnlyWithinTheEpochSecond(t *testing.T) {
 func TestTokenIssuedRightAfterUserRevocationStaysActive(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: idJagUser, TenantID: kernel.DefaultTenantID, PreferredUsername: "user", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {

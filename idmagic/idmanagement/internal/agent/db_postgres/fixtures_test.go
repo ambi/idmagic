@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -58,7 +62,7 @@ func seedTenant(t *testing.T, db sharedpg.DB) *tenancydomain.Tenant {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant
@@ -78,7 +82,7 @@ func seedUser(t *testing.T, db sharedpg.DB, tenantID string) *userdomain.User {
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := (&userpg.UserRepository{Pool: db}).Save(context.Background(), user); err != nil {
+	if err := (&userpg.UserRepository{Pool: db}).Create(context.Background(), user); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 	return user
@@ -109,7 +113,7 @@ func seedClientWithID(t *testing.T, db sharedpg.DB, tenantID, clientID string) *
 		CreatedAt:                now,
 		UpdatedAt:                now,
 	}
-	if err := oauth2.NewPostgresModule(db).ClientRepo.Save(context.Background(), client); err != nil {
+	if err := testing_oauth2.PutClient(context.Background(), oauth2.NewPostgresModule(db).ClientRepo, client); err != nil {
 		t.Fatalf("seed client: %v", err)
 	}
 	return client

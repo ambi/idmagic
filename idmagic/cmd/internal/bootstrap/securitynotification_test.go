@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -35,7 +39,7 @@ func newSecurityNotificationDeps(t *testing.T) (*Dependencies, *captureEmailSend
 	db := rows.Isolated(t)
 	module := tenancy.NewPostgresModule(db)
 	tenants := module.TenantRepo
-	if err := tenants.Save(ctx, &tenancydomain.Tenant{
+	if err := testing_tenant.Put(ctx, tenants, &tenancydomain.Tenant{
 		ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -43,7 +47,7 @@ func newSecurityNotificationDeps(t *testing.T) (*Dependencies, *captureEmailSend
 	}
 	users := idmanagement.NewPostgresModule(db).UserRepo
 	email := "alice@example.test"
-	err := users.Save(context.Background(), &userdomain.User{
+	err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice",
 		Email: &email, EmailVerified: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},

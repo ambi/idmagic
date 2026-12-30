@@ -116,7 +116,7 @@ func RequestEmailChange(ctx context.Context, deps RequestEmailChangeDeps, in Req
 	if err != nil {
 		return err
 	}
-	if err := deps.TokenStore.Save(ctx, issued.Envelope); err != nil {
+	if err := deps.TokenStore.Create(ctx, issued.Envelope); err != nil {
 		return err
 	}
 

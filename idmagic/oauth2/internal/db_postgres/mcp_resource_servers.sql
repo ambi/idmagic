@@ -20,19 +20,9 @@ FROM mcp_resource_servers
 WHERE tenant_id = sqlc.arg(tenant_id) AND client_id = sqlc.arg(client_id)::text
 ORDER BY resource;
 
--- name: UpsertMcpResourceServer :exec
+-- name: CreateMcpResourceServer :exec
 INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, state, created_at, updated_at, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream, scope_descriptions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-ON CONFLICT (id) DO UPDATE SET
-  name = EXCLUDED.name,
-  scopes = EXCLUDED.scopes,
-  scope_descriptions = EXCLUDED.scope_descriptions,
-  access_token_ttl_seconds = EXCLUDED.access_token_ttl_seconds,
-  dpop_bound_access_tokens_required = EXCLUDED.dpop_bound_access_tokens_required,
-  client_id = EXCLUDED.client_id,
-  downstream = EXCLUDED.downstream,
-  state = EXCLUDED.state,
-  updated_at = EXCLUDED.updated_at;
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
 
 -- name: DeleteMcpResourceServer :exec
 DELETE FROM mcp_resource_servers WHERE tenant_id = $1 AND id = $2;

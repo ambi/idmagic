@@ -48,7 +48,7 @@ func TestAccountSessionTokenFromAnotherTenantLeavesSessionActive(t *testing.T) {
 	stack := newApiTokenStack(t)
 	now := time.Now().UTC()
 	const sessionID = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a33"
-	if err := stack.sessions.Save(context.Background(), &sessiondomain.LoginSession{
+	if err := stack.sessions.Create(context.Background(), &sessiondomain.LoginSession{
 		ID: sessionID, TenantID: tenancydomain.DefaultTenantID, UserID: apiTokenTargetSub,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: now.Add(time.Hour),

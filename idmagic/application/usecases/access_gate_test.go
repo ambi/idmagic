@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
@@ -26,7 +30,7 @@ func TestBoundApplicationActiveIgnoresAssignments(t *testing.T) {
 	for clientID, status := range map[string]appdomain.ApplicationStatus{
 		"active": appdomain.ApplicationActive, "disabled": appdomain.ApplicationDisabled,
 	} {
-		if err := apps.Save(ctx, &appdomain.Application{
+		if err := apps.Create(ctx, &appdomain.Application{
 			TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-" + clientID), Name: clientID,
 			Kind: appdomain.ApplicationFederated, Status: status,
 			Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: clientID},
@@ -60,7 +64,7 @@ func TestApplicationAccessAllowedGatesUnassignedSubjects(t *testing.T) {
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := apps.Save(ctx, app); err != nil {
+	if err := apps.Create(ctx, app); err != nil {
 		t.Fatal(err)
 	}
 	d := &appusecases.AccessGate{ApplicationRepo: apps, ApplicationAssignmentRepo: assignments}
@@ -80,7 +84,7 @@ func TestApplicationAccessAllowedGatesUnassignedSubjects(t *testing.T) {
 	}
 
 	// 割当後は許可。
-	if err := assignments.Save(ctx, &appdomain.ApplicationAssignment{
+	if err := assignments.Replace(ctx, &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser,
 		SubjectID: rows.ID("alice"), Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 	}); err != nil {
@@ -91,10 +95,7 @@ func TestApplicationAccessAllowedGatesUnassignedSubjects(t *testing.T) {
 	}
 
 	// disabled application は割当済みでも拒否。
-	app.Status = appdomain.ApplicationDisabled
-	if err := apps.Save(ctx, app); err != nil {
-		t.Fatal(err)
-	}
+	testapps.SetStatus(t, apps, app.TenantID, app.ID, appdomain.ApplicationDisabled)
 	if allowed, err := accessAllowed("c1"); err != nil || allowed {
 		t.Fatalf("disabled application must be denied: allowed=%v err=%v", allowed, err)
 	}
@@ -111,16 +112,16 @@ func TestApplicationAccessEvaluatesSignInPolicy(t *testing.T) {
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := apps.Save(ctx, app); err != nil {
+	if err := apps.Create(ctx, app); err != nil {
 		t.Fatal(err)
 	}
-	if err := assignments.Save(ctx, &appdomain.ApplicationAssignment{
+	if err := assignments.Replace(ctx, &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"),
 		Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := policies.Save(ctx, &policydomain.AppSignInPolicy{
+	if err := testing_signinpolicy.PutApplication(ctx, policies, &policydomain.AppSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), UpdatedAt: now,
 		Rules: []policydomain.SignInRule{{RuleID: "rule-1", Name: "MFA", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}}},
 	}); err != nil {
@@ -153,17 +154,17 @@ func TestApplicationAccessAppliesTenantDefaultPolicy(t *testing.T) {
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := apps.Save(ctx, app); err != nil {
+	if err := apps.Create(ctx, app); err != nil {
 		t.Fatal(err)
 	}
-	if err := assignments.Save(ctx, &appdomain.ApplicationAssignment{
+	if err := assignments.Replace(ctx, &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"),
 		Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	// テナントデフォルトで MFA を要求。アプリ個別ポリシーは未設定。
-	if err := defaults.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(ctx, defaults, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, UpdatedAt: now,
 		Rules: []policydomain.SignInRule{{RuleID: "def-1", Name: "MFA", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}}},
 	}); err != nil {
@@ -185,7 +186,7 @@ func TestApplicationAccessAppliesTenantDefaultPolicy(t *testing.T) {
 	}
 
 	// アプリ独自ポリシー (パスワードのみ) はデフォルトを上書きし、より弱くても適用される。
-	if err := policies.Save(ctx, &policydomain.AppSignInPolicy{
+	if err := testing_signinpolicy.PutApplication(ctx, policies, &policydomain.AppSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), UpdatedAt: now,
 		Rules: []policydomain.SignInRule{{RuleID: "app-1", Name: "Password", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnPassword}}},
 	}); err != nil {
@@ -225,19 +226,19 @@ func TestAllowsContinuedUseReadsStatusAndAssignments(t *testing.T) {
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := apps.Save(ctx, app); err != nil {
+	if err := apps.Create(ctx, app); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range []*appdomain.ApplicationAssignment{
 		{TenantID: tenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"), Visibility: appdomain.AssignmentHidden, CreatedAt: now},
 		{TenantID: tenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectGroup, SubjectID: rows.ID("staff"), Visibility: appdomain.AssignmentVisible, CreatedAt: now},
 	} {
-		if err := assignments.Save(ctx, a); err != nil {
+		if err := assignments.Replace(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// 使用時の確認は認証の文脈を持たないので、MFA を求めるポリシーがあっても許可を変えない。
-	if err := policies.Save(ctx, &policydomain.AppSignInPolicy{
+	if err := testing_signinpolicy.PutApplication(ctx, policies, &policydomain.AppSignInPolicy{
 		TenantID: tenantID, ApplicationID: rows.ID("app-1"), UpdatedAt: now,
 		Rules: []policydomain.SignInRule{{RuleID: "rule-1", Name: "MFA", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}}},
 	}); err != nil {
@@ -260,15 +261,9 @@ func TestAllowsContinuedUseReadsStatusAndAssignments(t *testing.T) {
 	allows(t, "c1", rows.ID("carol"), false)
 	allows(t, "outside-catalog", rows.ID("carol"), true)
 
-	app.Status = appdomain.ApplicationDisabled
-	if err := apps.Save(ctx, app); err != nil {
-		t.Fatal(err)
-	}
+	testapps.SetStatus(t, apps, app.TenantID, app.ID, appdomain.ApplicationDisabled)
 	allows(t, "c1", rows.ID("alice"), false)
-	app.Status = appdomain.ApplicationActive
-	if err := apps.Save(ctx, app); err != nil {
-		t.Fatal(err)
-	}
+	testapps.SetStatus(t, apps, app.TenantID, app.ID, appdomain.ApplicationActive)
 	allows(t, "c1", rows.ID("alice"), true)
 
 	gate.GroupMemberships = unreadableGroups{}

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
@@ -42,7 +44,7 @@ func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 	}
 	now = time.Date(2026, 6, 20, 14, 0, 0, 0, time.UTC)
 	user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
-	if err := idm.UserRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, idm.UserRepo, user); err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]

@@ -103,7 +103,7 @@ func CompleteLogin(ctx context.Context, deps CompleteLoginDeps, in CompleteLogin
 	if err := record.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.CodeStore.Save(ctx, record); err != nil {
+	if err := deps.CodeStore.Create(ctx, record); err != nil {
 		return nil, err
 	}
 	return &CompleteLoginOutput{Request: req, Code: record}, nil

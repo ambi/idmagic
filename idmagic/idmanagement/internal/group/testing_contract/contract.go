@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -33,7 +35,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 	t.Run("agent members", func(t *testing.T) { agentMembers(t, newFixture(t)) })
 	f := newFixture(t)
 	ctx := context.Background()
-	if err := f.Repository.Save(ctx, f.Group); err != nil {
+	if err := f.Repository.Create(ctx, f.Group); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Repository.FindByID(ctx, f.TenantID, f.Group.ID)
@@ -41,7 +43,24 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
 	testing_invariants.RequireRejected(t, *f.Group,
-		func(g *groupdomain.Group) error { return f.Repository.Save(ctx, g) },
+		func(g *groupdomain.Group) error {
+			_, err := f.Repository.Update(ctx, f.TenantID, f.Group.ID, func(*groupdomain.Group, []*groupdomain.GroupMember, *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
+				return g, nil
+			})
+			return err
+		},
+		func() (*groupdomain.Group, error) { return f.Repository.FindByID(ctx, f.TenantID, f.Group.ID) })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Repository.Update(ctx, f.TenantID, f.Group.ID, func(current *groupdomain.Group, _ []*groupdomain.GroupMember, _ *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
+	other := *f.Group
+	other.Name = "other-group"
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(g *groupdomain.Group) error { return f.Repository.Create(ctx, g) },
 		func() (*groupdomain.Group, error) { return f.Repository.FindByID(ctx, f.TenantID, f.Group.ID) })
 	all, err := f.Repository.ListAll(ctx, f.TenantID)
 	if err != nil || len(all) == 0 || all[0].ID != f.Group.ID {
@@ -102,7 +121,7 @@ func groupQueryContract(t *testing.T, f Fixture) {
 		if email != "" {
 			row.Email = &email
 		}
-		if err := f.Repository.Save(ctx, &row); err != nil {
+		if err := f.Repository.Create(ctx, &row); err != nil {
 			t.Fatalf("Save %s: %v", name, err)
 		}
 		return row
@@ -163,7 +182,7 @@ func groupListContract(t *testing.T, f Fixture) {
 		}
 		row := *f.Group
 		row.ID, row.Name = id, name
-		if err := f.Repository.Save(ctx, &row); err != nil {
+		if err := f.Repository.Create(ctx, &row); err != nil {
 			t.Fatal(err)
 		}
 		rows = append(rows, row)
@@ -194,7 +213,7 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 				expression = `user.department == "Engineering"`
 				member.Source, member.RuleVersion = groupdomain.MembershipSourceDynamicRule, new(int64(1))
 			}
-			if err := f.Repository.Save(ctx, g); err != nil {
+			if err := f.Repository.Create(ctx, g); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
@@ -204,14 +223,24 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 			})
 			if dynamic {
 				rule := groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}
-				if err := f.Repository.SaveDynamicRule(ctx, &rule); err != nil {
+				if err := testing_put.DynamicRule(ctx, f.Repository, &rule); err != nil {
 					t.Fatal(err)
 				}
 				testing_invariants.RequireRejected(t, rule,
-					func(r *groupdomain.DynamicGroupRule) error { return f.Repository.SaveDynamicRule(ctx, r) },
+					func(r *groupdomain.DynamicGroupRule) error {
+						_, err := f.Repository.UpdateDynamicRule(ctx, f.TenantID, g.ID, func(*groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) { return r, nil })
+						return err
+					},
 					func() (*groupdomain.DynamicGroupRule, error) {
 						return f.Repository.FindDynamicRule(ctx, f.TenantID, g.ID)
 					})
+				testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+					_, err := f.Repository.UpdateDynamicRule(ctx, f.TenantID, g.ID, func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+						during()
+						return current, nil
+					})
+					return err
+				})
 			}
 			if _, err := f.Repository.AddMember(ctx, member); err != nil {
 				t.Fatal(err)
@@ -231,29 +260,29 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 			assertRoles([]string{"catalog:read"})
 			// ロールの変更は、所属を残したまま承認を無効にする。
 			g.Roles = []string{"catalog:write"}
-			if err := f.Repository.Save(ctx, g); err != nil {
+			if err := testing_put.Group(ctx, f.Repository, g); err != nil {
 				t.Fatal(err)
 			}
 			assertRoles(nil)
 			g.Roles = []string{"catalog:read"}
-			if err := f.Repository.Save(ctx, g); err != nil {
+			if err := testing_put.Group(ctx, f.Repository, g); err != nil {
 				t.Fatal(err)
 			}
 			assertRoles(g.Roles)
 			if dynamic {
 				// 所属のバージョンが一致しても、式が違えば以前の承認は使えない。
-				if err := f.Repository.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: `user.department != ""`, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
+				if err := testing_put.DynamicRule(ctx, f.Repository, &groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: `user.department != ""`, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
 					t.Fatal(err)
 				}
 				assertRoles(nil)
-				if err := f.Repository.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
+				if err := testing_put.DynamicRule(ctx, f.Repository, &groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
 					t.Fatal(err)
 				}
 				assertRoles(g.Roles)
 			}
 			// 通常の保存は承認を消すことも、上流管理を解除することもできない。
 			g.UpstreamManaged = false
-			if err := f.Repository.Save(ctx, g); err != nil {
+			if err := testing_put.Group(ctx, f.Repository, g); err != nil {
 				t.Fatal(err)
 			}
 			assertRoles([]string{"catalog:read"})
@@ -261,7 +290,7 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 				t.Fatal(err)
 			}
 			g.RoleDelegation = approval
-			if err := f.Repository.Save(ctx, g); err != nil {
+			if err := testing_put.Group(ctx, f.Repository, g); err != nil {
 				t.Fatal(err)
 			}
 			assertRoles(nil)
@@ -278,7 +307,7 @@ func agentMembers(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
 	group := f.AgentGroup
-	if err := f.Repository.Save(ctx, group); err != nil {
+	if err := f.Repository.Create(ctx, group); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got, err := f.Repository.FindByID(ctx, f.TenantID, group.ID); err != nil || got == nil || got.MemberType.Effective() != groupdomain.GroupMemberAgent {

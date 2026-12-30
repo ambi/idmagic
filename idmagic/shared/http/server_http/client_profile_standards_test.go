@@ -25,6 +25,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -70,7 +74,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 
 	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	secretHash := oauthdomain.HashClientSecret(cpClientSecret)
-	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID,
 		ClientID: cpClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{cpRedirectURI},
@@ -93,7 +97,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	}
 	email := "alice@example.test"
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: cpUserID, PreferredUsername: cpUsername, PasswordHash: passwordHash,
 		Email: &email, EmailVerified: true,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,

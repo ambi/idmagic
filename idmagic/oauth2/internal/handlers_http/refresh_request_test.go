@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -64,7 +66,7 @@ func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 		t.Fatalf("別のリソースの準備: %v", err)
 	}
 	other.State = oauthdomain.McpResourceServerActive
-	if err := f.resourceServers.Save(ctx, other); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(ctx, f.resourceServers, other); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -108,13 +110,13 @@ func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 					}
 				} else {
 					r.State = tc.changeState
-					if err := f.resourceServers.Save(ctx, r); err != nil {
+					if err := testing_oauth2.PutMcpResourceServer(ctx, f.resourceServers, r); err != nil {
 						t.Fatal(err)
 					}
 				}
 				t.Cleanup(func() {
 					r.State = oauthdomain.McpResourceServerActive
-					if err := f.resourceServers.Save(ctx, r); err != nil {
+					if err := testing_oauth2.PutMcpResourceServer(ctx, f.resourceServers, r); err != nil {
 						t.Error(err)
 					}
 				})
@@ -152,7 +154,7 @@ func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
 		t.Fatalf("認可コードの記録が見つからない: record=%v err=%v", record, err)
 	}
 	record.AuthTime, record.AMR, record.ACR = authenticatedAt, amr, &acr
-	if err := f.codes.Save(ctx, record); err != nil {
+	if err := testing_oauth2.ReplaceCode(ctx, f.db, f.codes, record); err != nil {
 		t.Fatal(err)
 	}
 	first := f.mustToken(t, f.codeExchangeForm(code, nil))
@@ -183,7 +185,7 @@ func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
 		if err := f.refreshTokens.DeleteAllForSub(ctx, legacy.UserID); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.refreshTokens.Save(ctx, legacy); err != nil {
+		if err := f.refreshTokens.Create(ctx, legacy); err != nil {
 			t.Fatal(err)
 		}
 		out := f.mustToken(t, refreshRequest(token, nil))

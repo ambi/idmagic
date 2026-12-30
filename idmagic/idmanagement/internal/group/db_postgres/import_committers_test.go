@@ -61,6 +61,7 @@ func TestGroupImportRowCommitterRecordsAuditAndEnqueuesOneReconcile(t *testing.T
 		if err := committer.CommitGroupImportRow(ctx, mutation); err != nil {
 			t.Fatalf("CommitGroupImportRow: %v", err)
 		}
+		mutation.Before = group
 	}
 
 	events := importAuditEvents(ctx, t, tenant.ID)

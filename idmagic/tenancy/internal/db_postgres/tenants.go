@@ -99,7 +99,7 @@ func (r *TenantRepository) ListPage(ctx context.Context, page tenantports.Tenant
 	return out, nil
 }
 
-func (r *TenantRepository) Save(ctx context.Context, tenant *tenancydomain.Tenant) error {
+func (r *TenantRepository) Create(ctx context.Context, tenant *tenancydomain.Tenant) error {
 	if err := tenant.Validate(); err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func (r *TenantRepository) Save(ctx context.Context, tenant *tenancydomain.Tenan
 	if err != nil {
 		return err
 	}
-	return New(r.Pool).SaveTenant(ctx, SaveTenantParams{
+	return New(r.Pool).CreateTenant(ctx, CreateTenantParams{
 		ID:            tenant.ID,
 		Realm:         tenant.Realm,
 		DisplayName:   tenant.DisplayName,
@@ -131,7 +131,9 @@ func (r *TenantRepository) Save(ctx context.Context, tenant *tenancydomain.Tenan
 func (r *TenantRepository) Update(ctx context.Context, id string, change func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*tenancydomain.Tenant, error) {
 		q := New(tx)
-		if _, err := q.LockTenantForUpdate(ctx, id); err != nil {
+		if _, err := q.LockTenantForUpdate(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
 			return nil, err
 		}
 		bound := &TenantRepository{Pool: sharedpg.BindTransaction(tx)}
@@ -143,7 +145,20 @@ func (r *TenantRepository) Update(ctx context.Context, id string, change func(*t
 		if err != nil {
 			return nil, err
 		}
-		if err := bound.Save(ctx, updated); err != nil {
+		if err := updated.Validate(); err != nil {
+			return nil, err
+		}
+		override, err := marshalPolicyOverride(updated.PasswordPolicyOverride)
+		if err != nil {
+			return nil, err
+		}
+		if err := q.UpdateTenant(ctx, UpdateTenantParams{
+			ID: id, Realm: updated.Realm, DisplayName: updated.DisplayName, Status: string(updated.Status),
+			DefaultLocale: textPtrOrNil(updated.DefaultLocale), EndpointStyle: string(updated.EffectiveEndpointStyle()),
+			PasswordPolicyOverride: override, PasswordPolicyUpdatedAt: timestamptzOrNil(updated.PasswordPolicyUpdatedAt),
+			MaxDelegationDepth: int4OrNil(updated.MaxDelegationDepth), TrustedDeviceMaxAgeSeconds: int4OrNil(updated.TrustedDeviceMaxAgeSeconds),
+			UpdatedAt: updated.UpdatedAt, DisabledAt: timestamptzOrNil(updated.DisabledAt),
+		}); err != nil {
 			return nil, err
 		}
 		return bound.FindByID(ctx, id)

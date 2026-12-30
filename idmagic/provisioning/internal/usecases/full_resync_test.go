@@ -6,6 +6,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -53,7 +57,7 @@ func newFullResyncFixture(t *testing.T, userIDs ...string) *fullResyncFixture {
 	}
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	for _, id := range userIDs {
-		_ = users.Save(context.Background(), &userdomain.User{ID: id, TenantID: testTenantID, PreferredUsername: id, CreatedAt: now, UpdatedAt: now})
+		_ = testing_put.User(context.Background(), users, &userdomain.User{ID: id, TenantID: testTenantID, PreferredUsername: id, CreatedAt: now, UpdatedAt: now})
 	}
 	f := &fullResyncFixture{t: t, handler: handlerDeps, client: client, taskRepo: taskRepo}
 	f.admin = provisioningusecases.AdminDeps{ConnectionRepo: connRepo, TaskRepo: taskRepo, UserRepo: users, Emit: f.record}
@@ -148,7 +152,7 @@ func TestFullResyncCountsADuplicatedSubjectOnce(t *testing.T) {
 	}
 	conn.FeatureFlags.PushGroups = true
 	conn.GroupPush = &provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{rows.ID("g1"), rows.ID("g1")}}
-	if err := f.admin.ConnectionRepo.Update(context.Background(), conn, nil); err != nil {
+	if err := testing_connections.Put(context.Background(), f.admin.ConnectionRepo, conn); err != nil {
 		t.Fatal(err)
 	}
 	tasks := f.start()

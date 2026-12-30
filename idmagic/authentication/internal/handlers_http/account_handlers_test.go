@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -91,7 +95,7 @@ func (f *accountHandlerFixture) seedUser(t *testing.T, sub string, roles ...stri
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := f.users.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), f.users, user); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -143,12 +147,12 @@ func TestHandleGetAccountSecurityReturnsEnrolledFactors(t *testing.T) {
 	f.seedUser(t, "alice")
 	now := time.Now().UTC()
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := f.factors.Save(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
+	if err := f.factors.Create(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
 		UserID: pgstore.ID("alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.webauthn.Save(testing_tenant.Default(t.Context()), &webauthndomain.WebAuthnCredential{
+	if err := f.webauthn.Create(testing_tenant.Default(t.Context()), &webauthndomain.WebAuthnCredential{
 		CredentialID: "cred-1", UserID: pgstore.ID("alice"), PublicKey: "pub", Transports: []string{"usb"}, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -185,7 +189,7 @@ func TestHandleGetAccountSecurityAnnouncesUpcomingMfaEnforcement(t *testing.T) {
 	now := time.Now().UTC()
 	start := now.Add(72 * time.Hour).Truncate(time.Second)
 	grace := 3600
-	if err := f.policies.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), f.policies, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "default", Name: "Require MFA", Enabled: true,
@@ -198,12 +202,12 @@ func TestHandleGetAccountSecurityAnnouncesUpcomingMfaEnforcement(t *testing.T) {
 		t.Fatal(err)
 	}
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := f.factors.Save(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
+	if err := f.factors.Create(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
 		UserID: pgstore.ID("bob"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.webauthn.Save(testing_tenant.Default(t.Context()), &webauthndomain.WebAuthnCredential{
+	if err := f.webauthn.Create(testing_tenant.Default(t.Context()), &webauthndomain.WebAuthnCredential{
 		CredentialID: "carol-key", UserID: pgstore.ID("carol"), PublicKey: "pub", CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

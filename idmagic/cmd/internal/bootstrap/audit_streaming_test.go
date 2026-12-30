@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -48,13 +50,13 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	module := deps.SharedSignals
-	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := module.StreamRepo.Save(ctx, &ssdomain.SsfStream{ID: rows.ID("s1"), TenantID: tenantID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"*"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
+	if err := module.StreamRepo.Create(ctx, &ssdomain.SsfStream{ID: rows.ID("s1"), TenantID: tenantID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"*"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := module.TransmitterConfigRepo.Save(ctx, tenantID, &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
+	if err := module.TransmitterConfigRepo.Create(ctx, tenantID, &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	if err := deps.SigningKeys.ProvisionTenantKeys(ctx, tenantID, now); err != nil {
@@ -106,7 +108,7 @@ func TestPostgresAppendCapturesIntoStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := module.StreamRepo.Save(ctx, &ssdomain.SsfStream{ID: streamID, TenantID: tenant.ID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"UserCreated"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
+	if err := module.StreamRepo.Create(ctx, &ssdomain.SsfStream{ID: streamID, TenantID: tenant.ID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"UserCreated"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	repo := audit.NewPostgresModule(db).WithCapture(captureAuditRecordInTx).AuditEventRepo

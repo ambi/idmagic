@@ -14,7 +14,7 @@ import (
 func SeedOIDCConnection(t *testing.T, module authentication.Module, tenantID, id, issuer, jwksURI string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := module.FederationConnectionRepo.Save(context.Background(), &federationdomain.IdentityProviderConnection{
+	if err := module.FederationConnectionRepo.Create(context.Background(), &federationdomain.IdentityProviderConnection{
 		ID: id, TenantID: tenantID, DisplayName: id, Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
 		Issuer: issuer, ClientID: "rp", JWKSURI: jwksURI, LinkingPolicy: federationdomain.LinkingNone,
 		AuthorizationEndpoint: issuer + "/authorize", TokenEndpoint: issuer + "/token",

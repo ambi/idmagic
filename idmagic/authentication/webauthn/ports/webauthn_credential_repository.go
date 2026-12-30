@@ -17,7 +17,8 @@ var ErrWebAuthnCredentialExists = errors.New("webauthn credential id already reg
 type WebAuthnCredentialRepository interface {
 	ListBySub(ctx context.Context, sub string) ([]*webauthndomain.WebAuthnCredential, error)
 	FindByCredentialID(ctx context.Context, credentialID string) (*webauthndomain.WebAuthnCredential, error)
-	Save(ctx context.Context, credential *webauthndomain.WebAuthnCredential) error
+	// Create は新しい資格情報を保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, credential *webauthndomain.WebAuthnCredential) error
 	// UpdateSignCount は assertion 成功時に署名カウンタと最終利用時刻を更新する。
 	UpdateSignCount(ctx context.Context, credentialID string, signCount uint32, lastUsedAt time.Time) error
 	Delete(ctx context.Context, sub, credentialID string) error

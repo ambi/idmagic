@@ -7,7 +7,8 @@ import (
 )
 
 type DeviceCodeStore interface {
-	Save(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error
+	// Create は新しいデバイス認可を保存する。同じ識別子の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error
 	FindByDeviceCodeHash(ctx context.Context, hash string) (*oauthdomain.DeviceAuthorization, error)
 	FindByUserCode(ctx context.Context, userCode string) (*oauthdomain.DeviceAuthorization, error)
 	// Update は保存先の最新の記録を change に渡し、change が返した記録を同じ確定の中で保存して返す。

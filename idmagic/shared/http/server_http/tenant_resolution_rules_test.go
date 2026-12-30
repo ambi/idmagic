@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -41,7 +43,7 @@ func disabledTenantFixture(t *testing.T) *echo.Echo {
 			CreatedAt: now, UpdatedAt: now, DisabledAt: &now,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}

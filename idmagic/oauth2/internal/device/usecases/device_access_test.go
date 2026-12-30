@@ -54,12 +54,13 @@ func TestApproveUserCodeEnforcesApplicationAccess(t *testing.T) {
 					// 割り当てのテナントは Application から決まるので、別のテナントの Application に割り当てる。
 					foreign := *record
 					foreign.TenantID, foreign.ID = pgstore.ID("tenant-b"), pgstore.ID("foreign-app")
-					if err := app.Repo.Save(ctx, &foreign); err != nil {
+					foreign.Kind, foreign.Protocol, foreign.LaunchURL = appdomain.ApplicationWeblink, nil, "https://foreign.example.com"
+					if err := app.Repo.Create(ctx, &foreign); err != nil {
 						t.Fatal(err)
 					}
 					assignment.TenantID, assignment.ApplicationID = foreign.TenantID, foreign.ID
 				}
-				if err := app.AssignmentRepo.Save(ctx, assignment); err != nil {
+				if err := app.AssignmentRepo.Replace(ctx, assignment); err != nil {
 					t.Fatal(err)
 				}
 			}

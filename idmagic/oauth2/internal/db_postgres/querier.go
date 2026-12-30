@@ -19,6 +19,15 @@ type Querier interface {
 	// 単発消費の CAS。未使用かつ未期限の行だけを used=true にして 1 行返す。それ以外は 0 行。
 	ConsumePARRequest(ctx context.Context, arg ConsumePARRequestParams) ([]byte, error)
 	CountPendingResourceServerApprovals(ctx context.Context, arg CountPendingResourceServerApprovalsParams) (int64, error)
+	CreateApprovalRequest(ctx context.Context, arg CreateApprovalRequestParams) error
+	CreateAuthorizationCode(ctx context.Context, arg CreateAuthorizationCodeParams) error
+	CreateAuthorizationRequest(ctx context.Context, arg CreateAuthorizationRequestParams) error
+	CreateClient(ctx context.Context, arg CreateClientParams) error
+	// device_code_hash を PK、(tenant_id,user_code) を UNIQUE 鍵に持つ。
+	CreateDeviceCode(ctx context.Context, arg CreateDeviceCodeParams) error
+	CreateLogoutNotification(ctx context.Context, arg CreateLogoutNotificationParams) error
+	CreateMcpResourceServer(ctx context.Context, arg CreateMcpResourceServerParams) error
+	CreatePARRequest(ctx context.Context, arg CreatePARRequestParams) error
 	DecideApprovalRequest(ctx context.Context, arg DecideApprovalRequestParams) (*DecideApprovalRequestRow, error)
 	DeleteAgentGuardrailPolicy(ctx context.Context, arg DeleteAgentGuardrailPolicyParams) error
 	DeleteApprovalRequestsForUser(ctx context.Context, arg DeleteApprovalRequestsForUserParams) error
@@ -43,6 +52,8 @@ type Querier interface {
 	// 単発 exchange の CAS。state='approved' の行だけを exchanged にして 1 行返す。
 	ExchangeDeviceCode(ctx context.Context, arg ExchangeDeviceCodeParams) (*ExchangeDeviceCodeRow, error)
 	ExpireApprovalRequest(ctx context.Context, arg ExpireApprovalRequestParams) (*ExpireApprovalRequestRow, error)
+	// 期限だけを書く。同時に確定した失効を取り消さない。
+	ExpireClientSecretCredential(ctx context.Context, arg ExpireClientSecretCredentialParams) (int64, error)
 	FindApprovalRequestByAuthReqIDHash(ctx context.Context, arg FindApprovalRequestByAuthReqIDHashParams) (*FindApprovalRequestByAuthReqIDHashRow, error)
 	FindApprovalRequestByID(ctx context.Context, arg FindApprovalRequestByIDParams) (*FindApprovalRequestByIDRow, error)
 	// 期限フィルタなし (parity)。state / redeemed_at / issued_family_id / issued_access_jti は read で payload に overlay。
@@ -68,6 +79,10 @@ type Querier interface {
 	GetMcpResourceServerByResource(ctx context.Context, arg GetMcpResourceServerByResourceParams) (*McpResourceServer, error)
 	GetRefreshTokenByHash(ctx context.Context, hash string) (*GetRefreshTokenByHashRow, error)
 	GetRefreshTokenRotationState(ctx context.Context, id string) (*GetRefreshTokenRotationStateRow, error)
+	// 撤回していない行があれば書かない。使用量を予約した付与だけが、行を新しく占める。
+	GrantAgentDelegation(ctx context.Context, arg GrantAgentDelegationParams) (int64, error)
+	// 撤回していない行があれば書かない。使用量を予約した付与だけが、行を新しく占める。
+	GrantConsent(ctx context.Context, arg GrantConsentParams) (int64, error)
 	InsertAgentGuardrailPolicy(ctx context.Context, arg InsertAgentGuardrailPolicyParams) (int64, error)
 	InsertClientMetadataDocument(ctx context.Context, arg InsertClientMetadataDocumentParams) (int64, error)
 	InsertClientSecretCredential(ctx context.Context, arg InsertClientSecretCredentialParams) error
@@ -79,6 +94,7 @@ type Querier interface {
 	LinkApplication(ctx context.Context, arg LinkApplicationParams) error
 	LinkAuthorizationCodeAccessToken(ctx context.Context, arg LinkAuthorizationCodeAccessTokenParams) (int64, error)
 	LinkAuthorizationCodeFamily(ctx context.Context, arg LinkAuthorizationCodeFamilyParams) (int64, error)
+	LinkLogoutNotificationJob(ctx context.Context, arg LinkLogoutNotificationJobParams) error
 	ListAgentDelegationsByTenantPage(ctx context.Context, arg ListAgentDelegationsByTenantPageParams) ([]*ListAgentDelegationsByTenantPageRow, error)
 	ListAgentDelegationsByTenantPageAfter(ctx context.Context, arg ListAgentDelegationsByTenantPageAfterParams) ([]*ListAgentDelegationsByTenantPageAfterRow, error)
 	ListAgentDelegationsByTenantPageBefore(ctx context.Context, arg ListAgentDelegationsByTenantPageBeforeParams) ([]*ListAgentDelegationsByTenantPageBeforeRow, error)
@@ -124,36 +140,33 @@ type Querier interface {
 	MarkAuthorizationCodeExpired(ctx context.Context, arg MarkAuthorizationCodeExpiredParams) (*MarkAuthorizationCodeExpiredRow, error)
 	MarkRefreshTokenRotated(ctx context.Context, id string) error
 	RecordApprovalRequestPoll(ctx context.Context, arg RecordApprovalRequestPollParams) (*RecordApprovalRequestPollRow, error)
+	// 重なった配送が先に確定した結果を上書きしない。
+	RecordLogoutNotificationAttempt(ctx context.Context, arg RecordLogoutNotificationAttemptParams) (int64, error)
 	// 単発 redeem の CAS。state='issued' の行だけを redeemed にして 1 行返す。既 redeemed は 0 行。
 	RedeemAuthorizationCode(ctx context.Context, arg RedeemAuthorizationCodeParams) (*RedeemAuthorizationCodeRow, error)
+	RenewAgentDelegation(ctx context.Context, arg RenewAgentDelegationParams) (int64, error)
+	RenewConsent(ctx context.Context, arg RenewConsentParams) (int64, error)
 	// SETNX + TTL の写像。live な予約は ON CONFLICT の DO UPDATE ... WHERE が
 	// false で 0 行 (ErrNoRows)、期限切れの残骸は上書きして 1 行、未存在は INSERT で 1 行。
 	// 行が返れば新規予約成功。kind で dpop / client_assertion を名前空間分けする。
 	ReserveOauth2ReplayJTI(ctx context.Context, arg ReserveOauth2ReplayJTIParams) (string, error)
-	RevokeAgentDelegation(ctx context.Context, arg RevokeAgentDelegationParams) error
-	RevokeConsent(ctx context.Context, arg RevokeConsentParams) error
+	RevokeAgentDelegation(ctx context.Context, arg RevokeAgentDelegationParams) (int64, error)
+	// 先に確定した失効の時刻を書き換えない。
+	RevokeClientSecretCredential(ctx context.Context, arg RevokeClientSecretCredentialParams) (int64, error)
+	RevokeConsent(ctx context.Context, arg RevokeConsentParams) (int64, error)
 	// revoked = FALSE の行だけを対象にし、この呼び出しで新たに失効させた id を返す。
 	// 既に revoked だった行を対象から外すことで、繰り返し呼んでも同じ id を返さない。
 	RevokeRefreshTokenFamily(ctx context.Context, familyID string) ([]string, error)
 	RevokeRefreshTokensBySid(ctx context.Context, sid pgtype.UUID) error
 	RevokeRefreshTokensForGrant(ctx context.Context, arg RevokeRefreshTokensForGrantParams) ([]string, error)
-	SaveApprovalRequest(ctx context.Context, arg SaveApprovalRequestParams) error
-	SaveAuthorizationCode(ctx context.Context, arg SaveAuthorizationCodeParams) error
-	SaveAuthorizationRequest(ctx context.Context, arg SaveAuthorizationRequestParams) error
-	// Save / Update 共通の upsert。device_code_hash を PK、(tenant_id,user_code) を UNIQUE 鍵に持つ。
-	SaveDeviceCode(ctx context.Context, arg SaveDeviceCodeParams) error
-	SaveLogoutNotification(ctx context.Context, arg SaveLogoutNotificationParams) error
-	SavePARRequest(ctx context.Context, arg SavePARRequestParams) error
 	TouchAgentDelegation(ctx context.Context, arg TouchAgentDelegationParams) error
 	UpdateAgentGuardrailPolicy(ctx context.Context, arg UpdateAgentGuardrailPolicyParams) (int64, error)
 	UpdateAuthorizationRequestPayload(ctx context.Context, arg UpdateAuthorizationRequestPayloadParams) error
-	UpdateClientSecretCredential(ctx context.Context, arg UpdateClientSecretCredentialParams) error
+	// client_id、作成の時刻、文書から解決したクライアントの別は変えない。
+	UpdateClient(ctx context.Context, arg UpdateClientParams) error
+	UpdateDeviceCode(ctx context.Context, arg UpdateDeviceCodeParams) error
 	UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg UpdateMcpResourceServerIfUnchangedParams) (int64, error)
-	UpsertAgentDelegation(ctx context.Context, arg UpsertAgentDelegationParams) error
-	UpsertClient(ctx context.Context, arg UpsertClientParams) error
 	UpsertClientSession(ctx context.Context, arg UpsertClientSessionParams) error
-	UpsertConsent(ctx context.Context, arg UpsertConsentParams) error
-	UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpResourceServerParams) error
 }
 
 var _ Querier = (*Queries)(nil)

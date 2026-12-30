@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -62,11 +64,11 @@ func (r *MfaFactorRepository) Find(
 	return r.mfaFactorFromRow(ctx, row)
 }
 
-func (r *MfaFactorRepository) Save(ctx context.Context, factor *totpdomain.MfaFactor) error {
+func (r *MfaFactorRepository) Create(ctx context.Context, factor *totpdomain.MfaFactor) error {
 	if err := factor.Validate(); err != nil {
 		return err
 	}
-	params := UpsertMfaFactorParams{
+	params := CreateMfaFactorParams{
 		UserID:     factor.UserID,
 		Type:       string(factor.Type),
 		Label:      textOrNil(factor.Label),
@@ -87,7 +89,11 @@ func (r *MfaFactorRepository) Save(ctx context.Context, factor *totpdomain.MfaFa
 		params.SecretKeyVersion = pgtype.Int4{Int32: int32(version), Valid: true} //nolint:gosec // G115: DEK version is a small monotonic counter, well under int32 max
 		params.SecretCiphertext = ciphertext
 	}
-	return r.queries().UpsertMfaFactor(ctx, params)
+	err := r.queries().CreateMfaFactor(ctx, params)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+		return totpports.ErrMfaFactorExists
+	}
+	return err
 }
 
 func (r *MfaFactorRepository) ConsumeTOTPStep(ctx context.Context, sub string, step int64, now time.Time) (bool, error) {

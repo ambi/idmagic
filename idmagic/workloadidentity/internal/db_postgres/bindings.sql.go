@@ -12,6 +12,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createAgentWorkloadBinding = `-- name: CreateAgentWorkloadBinding :exec
+INSERT INTO agent_workload_bindings (id,tenant_id,trust_bundle_id,subject_pattern,agent_id,status,
+ created_at,updated_at,disabled_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+`
+
+type CreateAgentWorkloadBindingParams struct {
+	ID             string
+	TenantID       string
+	TrustBundleID  string
+	SubjectPattern string
+	AgentID        string
+	Status         string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DisabledAt     pgtype.Timestamptz
+}
+
+func (q *Queries) CreateAgentWorkloadBinding(ctx context.Context, arg CreateAgentWorkloadBindingParams) error {
+	_, err := q.db.Exec(ctx, createAgentWorkloadBinding,
+		arg.ID,
+		arg.TenantID,
+		arg.TrustBundleID,
+		arg.SubjectPattern,
+		arg.AgentID,
+		arg.Status,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.DisabledAt,
+	)
+	return err
+}
+
 const deleteAgentWorkloadBinding = `-- name: DeleteAgentWorkloadBinding :exec
 DELETE FROM agent_workload_bindings WHERE tenant_id=$1 AND id=$2
 `
@@ -93,37 +126,47 @@ func (q *Queries) ListAgentWorkloadBindingsByTrustBundle(ctx context.Context, ar
 	return items, nil
 }
 
-const saveAgentWorkloadBinding = `-- name: SaveAgentWorkloadBinding :exec
-INSERT INTO agent_workload_bindings (id,tenant_id,trust_bundle_id,subject_pattern,agent_id,status,
- created_at,updated_at,disabled_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-ON CONFLICT (id) DO UPDATE SET status=EXCLUDED.status,updated_at=EXCLUDED.updated_at,
- disabled_at=EXCLUDED.disabled_at
+const lockAgentWorkloadBinding = `-- name: LockAgentWorkloadBinding :one
+SELECT id FROM agent_workload_bindings WHERE tenant_id=$1 AND id=$2 FOR UPDATE
 `
 
-type SaveAgentWorkloadBindingParams struct {
-	ID             string
-	TenantID       string
-	TrustBundleID  string
+type LockAgentWorkloadBindingParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) LockAgentWorkloadBinding(ctx context.Context, arg LockAgentWorkloadBindingParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockAgentWorkloadBinding, arg.TenantID, arg.ID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const updateAgentWorkloadBinding = `-- name: UpdateAgentWorkloadBinding :exec
+UPDATE agent_workload_bindings SET subject_pattern = $1,agent_id = $2,status = $3,
+ updated_at = $4,disabled_at = $5
+WHERE tenant_id = $6 AND id = $7
+`
+
+type UpdateAgentWorkloadBindingParams struct {
 	SubjectPattern string
 	AgentID        string
 	Status         string
-	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	DisabledAt     pgtype.Timestamptz
+	TenantID       string
+	ID             string
 }
 
-func (q *Queries) SaveAgentWorkloadBinding(ctx context.Context, arg SaveAgentWorkloadBindingParams) error {
-	_, err := q.db.Exec(ctx, saveAgentWorkloadBinding,
-		arg.ID,
-		arg.TenantID,
-		arg.TrustBundleID,
+func (q *Queries) UpdateAgentWorkloadBinding(ctx context.Context, arg UpdateAgentWorkloadBindingParams) error {
+	_, err := q.db.Exec(ctx, updateAgentWorkloadBinding,
 		arg.SubjectPattern,
 		arg.AgentID,
 		arg.Status,
-		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.DisabledAt,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

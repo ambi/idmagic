@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -30,7 +32,7 @@ func TestIntrospectToken_AgentRevocationEpoch(t *testing.T) {
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user_1"))
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client")
 	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
-	if err := agentRepo.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
+	if err := testing_put.Agent(testing_tenant.Default(context.Background()), agentRepo, &agentdomain.Agent{
 		ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
 		// 無効化でエポックを進めた後に再有効化した Agent である。
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("user_1"), Status: idmdomain.AgentStatusActive,

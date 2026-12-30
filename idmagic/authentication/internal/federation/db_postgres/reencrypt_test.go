@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_postgres"
+	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	"github.com/ambi/idmagic/idmagic/datakeys"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
@@ -32,7 +33,7 @@ func TestConnectionSecretReencryptionSkipsDisabledKeys(t *testing.T) {
 	repo := &db_postgres.ConnectionRepository{Pool: pool, Cipher: module.FieldCipher()}
 	disabled := testConnection(t, tenant.ID, now)
 	disabled.ID, disabled.SecretReference = "a-disabled", "disabled-secret"
-	if err := repo.Save(ctx, disabled); err != nil {
+	if err := repo.Create(ctx, disabled); err != nil {
 		t.Fatal(err)
 	}
 	before, err := db_postgres.New(pool).FindIdentityProviderConnection(ctx, db_postgres.FindIdentityProviderConnectionParams{TenantID: tenant.ID, ID: disabled.ID})
@@ -47,7 +48,7 @@ func TestConnectionSecretReencryptionSkipsDisabledKeys(t *testing.T) {
 	}
 	retiring := testConnection(t, tenant.ID, now)
 	retiring.ID, retiring.SecretReference = "z-retiring", "retiring-secret"
-	if err := repo.Save(ctx, retiring); err != nil {
+	if err := repo.Create(ctx, retiring); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := module.RotateTenantDataKey(ctx, tenant.ID, now); err != nil {
@@ -114,7 +115,7 @@ func TestConnectionSecretReencryptorMigratesResolvableLegacyReference(t *testing
 	connection := testConnection(t, tenant.ID, now)
 	connection.ID = "resolvable"
 	connection.SecretReference = "env:OIDC_SECRET"
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("seed Save: %v", err)
 	}
 
@@ -179,7 +180,7 @@ func TestConnectionSecretReencryptorSkipsUnresolvableLegacyReference(t *testing.
 	connection := testConnection(t, tenant.ID, now)
 	connection.ID = "unresolvable"
 	connection.SecretReference = "env:MISSING_SECRET"
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("seed Save: %v", err)
 	}
 
@@ -214,7 +215,7 @@ func TestConnectionSecretReencryptorSkipsRowsWithNoSecretConfigured(t *testing.T
 	connection := testConnection(t, tenant.ID, now)
 	connection.ID = "no-secret"
 	connection.SecretReference = ""
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("seed Save: %v", err)
 	}
 
@@ -252,16 +253,15 @@ func TestConnectionSecretReencryptorKeepsSecretChangedDuringBatch(t *testing.T) 
 	connection := testConnection(t, tenant.ID, now)
 	connection.ID = "changing"
 	connection.SecretReference = "env:OIDC_SECRET"
-	if err := legacy.Save(ctx, connection); err != nil {
+	if err := legacy.Create(ctx, connection); err != nil {
 		t.Fatalf("seed Save: %v", err)
 	}
 
 	admin := &db_postgres.ConnectionRepository{Pool: pool, Cipher: cipher}
 	racing := &racingSecretCipher{FieldCipher: cipher}
 	racing.onEncrypt = func() {
-		connection.SecretReference = "new-admin-secret"
-		if err := admin.Save(ctx, connection); err != nil {
-			t.Errorf("admin Save: %v", err)
+		if saved, err := admin.Update(ctx, tenant.ID, connection.ID, "new-admin-secret", func(*federationdomain.IdentityProviderConnection) error { return nil }); err != nil || saved == nil {
+			t.Errorf("admin Update = (%+v, %v)", saved, err)
 		}
 	}
 	migrator := &db_postgres.ConnectionSecretReencryptor{

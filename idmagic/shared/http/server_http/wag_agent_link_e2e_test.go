@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 )
@@ -204,7 +206,7 @@ func TestWAGRequiresAnActiveOwner(t *testing.T) {
 	}
 	disabled := *owner
 	disabled.Lifecycle.Status = idmdomain.UserStatusDisabled
-	if err := f.stack.Users.Save(f.stack.RealmContext(t, wagRealm), &disabled); err != nil {
+	if err := testing_put.User(f.stack.RealmContext(t, wagRealm), f.stack.Users, &disabled); err != nil {
 		t.Fatal(err)
 	}
 	f.requireRefusal("orphaned", "workload/one", "invalid_grant")

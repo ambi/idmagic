@@ -74,7 +74,7 @@ func runConnectionDeletion(t *testing.T, f Fixture, connection *provisioningdoma
 					}
 				}
 			} else if status != provisioningdomain.TaskPending {
-				if err := f.Tasks.UpdateStatus(ctx, conn.TenantID, task.ID, status, nil); err != nil {
+				if changed, err := f.Tasks.UpdateStatus(ctx, conn.TenantID, task.ID, status, nil); err != nil || !changed {
 					t.Fatal(err)
 				}
 			}

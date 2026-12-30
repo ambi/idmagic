@@ -105,6 +105,82 @@ func (q *Queries) GetConsent(ctx context.Context, arg GetConsentParams) (*GetCon
 	return &i, err
 }
 
+const grantAgentDelegation = `-- name: GrantAgentDelegation :execrows
+INSERT INTO consents (user_id, agent_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
+VALUES ($1, $2, $3, $4, $5, NULL, $6)
+ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
+  scopes = EXCLUDED.scopes,
+  granted_at = EXCLUDED.granted_at,
+  expires_at = EXCLUDED.expires_at,
+  revoked_at = NULL,
+  updated_at = now()
+WHERE consents.revoked_at IS NOT NULL
+`
+
+type GrantAgentDelegationParams struct {
+	UserID    string
+	AgentID   pgtype.UUID
+	Scopes    []byte
+	GrantedAt time.Time
+	ExpiresAt time.Time
+	TenantID  string
+}
+
+// 撤回していない行があれば書かない。使用量を予約した付与だけが、行を新しく占める。
+func (q *Queries) GrantAgentDelegation(ctx context.Context, arg GrantAgentDelegationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, grantAgentDelegation,
+		arg.UserID,
+		arg.AgentID,
+		arg.Scopes,
+		arg.GrantedAt,
+		arg.ExpiresAt,
+		arg.TenantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const grantConsent = `-- name: GrantConsent :execrows
+INSERT INTO consents (user_id, client_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
+  scopes = EXCLUDED.scopes,
+  granted_at = EXCLUDED.granted_at,
+  expires_at = EXCLUDED.expires_at,
+  revoked_at = EXCLUDED.revoked_at,
+  updated_at = now()
+WHERE consents.revoked_at IS NOT NULL
+`
+
+type GrantConsentParams struct {
+	UserID    string
+	ClientID  pgtype.Text
+	Scopes    []byte
+	GrantedAt time.Time
+	ExpiresAt time.Time
+	RevokedAt pgtype.Timestamptz
+	TenantID  string
+}
+
+// 撤回していない行があれば書かない。使用量を予約した付与だけが、行を新しく占める。
+func (q *Queries) GrantConsent(ctx context.Context, arg GrantConsentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, grantConsent,
+		arg.UserID,
+		arg.ClientID,
+		arg.Scopes,
+		arg.GrantedAt,
+		arg.ExpiresAt,
+		arg.RevokedAt,
+		arg.TenantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listAgentDelegationsByTenantPage = `-- name: ListAgentDelegationsByTenantPage :many
 SELECT c.user_id, c.agent_id, c.scopes, c.granted_at, c.expires_at, c.revoked_at, c.last_used_at
 FROM consents c
@@ -611,7 +687,65 @@ func (q *Queries) ListDelegationsForAgent(ctx context.Context, arg ListDelegatio
 	return items, nil
 }
 
-const revokeAgentDelegation = `-- name: RevokeAgentDelegation :exec
+const renewAgentDelegation = `-- name: RenewAgentDelegation :execrows
+UPDATE consents SET scopes = $1, granted_at = $2, expires_at = $3, updated_at = now()
+WHERE user_id = $4 AND agent_id = $5 AND tenant_id = $6 AND revoked_at IS NULL
+`
+
+type RenewAgentDelegationParams struct {
+	Scopes    []byte
+	GrantedAt time.Time
+	ExpiresAt time.Time
+	UserID    string
+	AgentID   pgtype.UUID
+	TenantID  string
+}
+
+func (q *Queries) RenewAgentDelegation(ctx context.Context, arg RenewAgentDelegationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewAgentDelegation,
+		arg.Scopes,
+		arg.GrantedAt,
+		arg.ExpiresAt,
+		arg.UserID,
+		arg.AgentID,
+		arg.TenantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renewConsent = `-- name: RenewConsent :execrows
+UPDATE consents SET scopes = $1, granted_at = $2, expires_at = $3, updated_at = now()
+WHERE user_id = $4 AND client_id = $5 AND tenant_id = $6 AND revoked_at IS NULL
+`
+
+type RenewConsentParams struct {
+	Scopes    []byte
+	GrantedAt time.Time
+	ExpiresAt time.Time
+	UserID    string
+	ClientID  pgtype.Text
+	TenantID  string
+}
+
+func (q *Queries) RenewConsent(ctx context.Context, arg RenewConsentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewConsent,
+		arg.Scopes,
+		arg.GrantedAt,
+		arg.ExpiresAt,
+		arg.UserID,
+		arg.ClientID,
+		arg.TenantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeAgentDelegation = `-- name: RevokeAgentDelegation :execrows
 UPDATE consents SET revoked_at = $1, updated_at = $1
 WHERE user_id = $2 AND agent_id = $3 AND revoked_at IS NULL
   AND tenant_id = $4
@@ -624,17 +758,20 @@ type RevokeAgentDelegationParams struct {
 	TenantID  string
 }
 
-func (q *Queries) RevokeAgentDelegation(ctx context.Context, arg RevokeAgentDelegationParams) error {
-	_, err := q.db.Exec(ctx, revokeAgentDelegation,
+func (q *Queries) RevokeAgentDelegation(ctx context.Context, arg RevokeAgentDelegationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAgentDelegation,
 		arg.RevokedAt,
 		arg.UserID,
 		arg.AgentID,
 		arg.TenantID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const revokeConsent = `-- name: RevokeConsent :exec
+const revokeConsent = `-- name: RevokeConsent :execrows
 UPDATE consents SET revoked_at = $1, updated_at = $1
 WHERE user_id = $2 AND client_id = $3 AND revoked_at IS NULL
   AND tenant_id = $4
@@ -647,14 +784,17 @@ type RevokeConsentParams struct {
 	TenantID  string
 }
 
-func (q *Queries) RevokeConsent(ctx context.Context, arg RevokeConsentParams) error {
-	_, err := q.db.Exec(ctx, revokeConsent,
+func (q *Queries) RevokeConsent(ctx context.Context, arg RevokeConsentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeConsent,
 		arg.RevokedAt,
 		arg.UserID,
 		arg.ClientID,
 		arg.TenantID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchAgentDelegation = `-- name: TouchAgentDelegation :exec
@@ -675,72 +815,6 @@ func (q *Queries) TouchAgentDelegation(ctx context.Context, arg TouchAgentDelega
 		arg.LastUsedAt,
 		arg.UserID,
 		arg.AgentID,
-		arg.TenantID,
-	)
-	return err
-}
-
-const upsertAgentDelegation = `-- name: UpsertAgentDelegation :exec
-INSERT INTO consents (user_id, agent_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
-VALUES ($1, $2, $3, $4, $5, NULL, $6)
-ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
-  scopes = EXCLUDED.scopes,
-  granted_at = EXCLUDED.granted_at,
-  expires_at = EXCLUDED.expires_at,
-  revoked_at = NULL,
-  updated_at = now()
-`
-
-type UpsertAgentDelegationParams struct {
-	UserID    string
-	AgentID   pgtype.UUID
-	Scopes    []byte
-	GrantedAt time.Time
-	ExpiresAt time.Time
-	TenantID  string
-}
-
-func (q *Queries) UpsertAgentDelegation(ctx context.Context, arg UpsertAgentDelegationParams) error {
-	_, err := q.db.Exec(ctx, upsertAgentDelegation,
-		arg.UserID,
-		arg.AgentID,
-		arg.Scopes,
-		arg.GrantedAt,
-		arg.ExpiresAt,
-		arg.TenantID,
-	)
-	return err
-}
-
-const upsertConsent = `-- name: UpsertConsent :exec
-INSERT INTO consents (user_id, client_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
-  scopes = EXCLUDED.scopes,
-  granted_at = EXCLUDED.granted_at,
-  expires_at = EXCLUDED.expires_at,
-  revoked_at = EXCLUDED.revoked_at,
-  updated_at = now()
-`
-
-type UpsertConsentParams struct {
-	UserID    string
-	ClientID  pgtype.Text
-	Scopes    []byte
-	GrantedAt time.Time
-	ExpiresAt time.Time
-	RevokedAt pgtype.Timestamptz
-	TenantID  string
-}
-
-func (q *Queries) UpsertConsent(ctx context.Context, arg UpsertConsentParams) error {
-	_, err := q.db.Exec(ctx, upsertConsent,
-		arg.UserID,
-		arg.ClientID,
-		arg.Scopes,
-		arg.GrantedAt,
-		arg.ExpiresAt,
-		arg.RevokedAt,
 		arg.TenantID,
 	)
 	return err

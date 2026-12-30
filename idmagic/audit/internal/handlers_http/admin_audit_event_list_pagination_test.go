@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -30,7 +32,7 @@ func newAuditAdminPaginationServer(t *testing.T, events []*auditports.AuditEvent
 	t.Helper()
 	actor := auditUser("admin", acmeID, []string{"admin"})
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = userRepo.Save(context.Background(), actor)
+	_ = testing_put.User(context.Background(), userRepo, actor)
 	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	for _, ev := range events {
 		if err := auditStore.Append(t.Context(), ev); err != nil {
@@ -273,7 +275,7 @@ func (r *countFailingAuditRepo) Count(context.Context, auditports.AuditEventQuer
 func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
 	actor := auditUser("admin", acmeID, []string{"admin"})
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = userRepo.Save(context.Background(), actor)
+	_ = testing_put.User(context.Background(), userRepo, actor)
 	store := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	if err := store.Append(t.Context(), auditEvent(acmeID, "TypeA", "admin", clock.Now())); err != nil {
 		t.Fatalf("append: %v", err)

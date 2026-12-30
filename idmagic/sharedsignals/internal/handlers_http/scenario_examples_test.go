@@ -27,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -84,11 +86,11 @@ type countingTransmitterConfigs struct {
 	saves int
 }
 
-func (r *countingTransmitterConfigs) Save(ctx context.Context, tenantID string, c *ssdomain.SsfTransmitterConfig) error {
+func (r *countingTransmitterConfigs) Create(ctx context.Context, tenantID string, c *ssdomain.SsfTransmitterConfig) error {
 	r.mu.Lock()
 	r.saves++
 	r.mu.Unlock()
-	return r.SsfTransmitterConfigRepository.Save(ctx, tenantID, c)
+	return r.SsfTransmitterConfigRepository.Create(ctx, tenantID, c)
 }
 
 type countingReceiverConfigs struct {
@@ -97,11 +99,11 @@ type countingReceiverConfigs struct {
 	saves int
 }
 
-func (r *countingReceiverConfigs) Save(ctx context.Context, tenantID string, c *ssdomain.SsfReceiverConfig) error {
+func (r *countingReceiverConfigs) Create(ctx context.Context, tenantID string, c *ssdomain.SsfReceiverConfig) error {
 	r.mu.Lock()
 	r.saves++
 	r.mu.Unlock()
-	return r.SsfReceiverConfigRepository.Save(ctx, tenantID, c)
+	return r.SsfReceiverConfigRepository.Create(ctx, tenantID, c)
 }
 
 type exampleStack struct {
@@ -134,7 +136,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 		user.PasswordHash = "unused"
 		user.Lifecycle = userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}
 		user.CreatedAt, user.UpdatedAt = now, now
-		_ = users.Save(context.Background(), user)
+		_ = testing_put.User(context.Background(), users, user)
 	}
 
 	quotas := tenancy.NewQuotaRepository(rows.Isolated(t))
@@ -305,7 +307,7 @@ func assertSETRejected(t *testing.T, rec *httptest.ResponseRecorder) {
 func (s *exampleStack) seedAgent(t *testing.T, tenantID, agentID string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := s.agents.Save(context.Background(), &agentdomain.Agent{
+	if err := testing_put.Agent(context.Background(), s.agents, &agentdomain.Agent{
 		ID: agentID, TenantID: tenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ensureOwner(t, tenantID), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

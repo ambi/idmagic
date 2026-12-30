@@ -71,7 +71,7 @@ func newDevice(t *testing.T, f Fixture) *devicedomain.DeviceAuthorization {
 
 func save(t *testing.T, f Fixture, rec *devicedomain.DeviceAuthorization) {
 	t.Helper()
-	if err := f.Store.Save(f.in(f.Owner), rec); err != nil {
+	if err := f.Store.Create(f.in(f.Owner), rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 }
@@ -115,9 +115,17 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindByUserCode = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
-	testing_invariants.RequireRejected(t, *full,
-		func(d *devicedomain.DeviceAuthorization) error { return f.Store.Save(f.in(f.Owner), d) },
-		func() (*devicedomain.DeviceAuthorization, error) { return byHash(t, f, full.DeviceCodeHash), nil })
+	testing_invariants.RequireRejected(t, *full, func(d *devicedomain.DeviceAuthorization) error { return f.Store.Create(f.in(f.Owner), d) }, func() (*devicedomain.DeviceAuthorization, error) { return byHash(t, f, full.DeviceCodeHash), nil })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Store.Update(f.in(f.Owner), full.DeviceCodeHash, func(current *devicedomain.DeviceAuthorization) (*devicedomain.DeviceAuthorization, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
+	recreated := *full
+	recreated.State, recreated.UserID, recreated.AuthTime, recreated.IssuedFamilyID = spec.DeviceFlowIssued, nil, nil, nil
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(d *devicedomain.DeviceAuthorization) error { return f.Store.Create(f.in(f.Owner), d) }, func() (*devicedomain.DeviceAuthorization, error) { return byHash(t, f, full.DeviceCodeHash), nil })
 }
 
 // tenant は、別のテナントから引いた記録を、承認と交換が拒否できることを確かめる。どちらも読み出した記録のテナントが

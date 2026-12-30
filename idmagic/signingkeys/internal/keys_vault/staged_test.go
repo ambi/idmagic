@@ -12,6 +12,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingpostgres "github.com/ambi/idmagic/idmagic/signingkeys/internal/db_postgres"
@@ -39,7 +41,7 @@ func TestVaultOIDCSigningKeySurvivesAnotherProcess(t *testing.T) {
 	now := pgtest.Now()
 	tenantID := uuid.NewV4().String()
 	tenant := &tenancydomain.Tenant{ID: tenantID, Realm: "oidc-" + tenantID, DisplayName: "OIDC", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(t.Context(), tenant); err != nil {
+	if err := testing_tenant.Put(t.Context(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	engine := newFakeTransit()
@@ -97,7 +99,7 @@ func TestVaultPreparedSelectionSurvivesRestart(t *testing.T) {
 	db := pgtest.Require(t)
 	now := pgtest.Now()
 	tenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	ctx := signingports.WithKeyUsage(tenantports.WithTenant(context.Background(), tenant, "", ""), signingdomain.KeyUsageXMLFederationSigning)
@@ -177,7 +179,7 @@ func TestVaultKeyScopesContract(t *testing.T) {
 			now := pgtest.Now()
 			id := uuid.NewV4().String()
 			tenant := &tenancydomain.Tenant{ID: id, Realm: "contract-" + id, DisplayName: "Contract", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-			if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+			if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 				t.Fatal(err)
 			}
 			store := adaptercrypto.NewVaultKeyStoreWithState(newFakeTransit(), "idmagic-signing-", signingpostgres.VaultKeyStateStore{Pool: db})
@@ -206,13 +208,13 @@ func TestVaultDisableKeyContract(t *testing.T) {
 			now := pgtest.Now()
 			id := uuid.NewV4().String()
 			tenant := &tenancydomain.Tenant{ID: id, Realm: "disable-" + id, DisplayName: "Contract", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-			if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+			if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 				t.Fatal(err)
 			}
 			other := *tenant
 			other.ID = uuid.NewV4().String()
 			other.Realm = "disable-" + other.ID
-			if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), &other); err != nil {
+			if err := tenancy.NewPostgresModule(db).TenantRepo.Create(context.Background(), &other); err != nil {
 				t.Fatal(err)
 			}
 			store := adaptercrypto.NewVaultKeyStoreWithState(newFakeTransit(), "idmagic-signing-", signingpostgres.VaultKeyStateStore{Pool: db})
@@ -269,7 +271,7 @@ func TestVaultProvisionContract(t *testing.T) {
 			now := pgtest.Now()
 			id := uuid.NewV4().String()
 			tenant := &tenancydomain.Tenant{ID: id, Realm: "provision-" + id, DisplayName: "Provision", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-			if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+			if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 				t.Fatal(err)
 			}
 			store := adaptercrypto.NewVaultKeyStoreWithState(newFakeTransit(), "idmagic-signing-", signingpostgres.VaultKeyStateStore{Pool: db})

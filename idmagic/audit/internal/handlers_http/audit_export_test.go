@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -86,7 +88,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 			}
 			actor := auditUser("owner", tenantID, roles)
 			users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-			if err := users.Save(ctx, actor); err != nil {
+			if err := testing_put.User(ctx, users, actor); err != nil {
 				t.Fatal(err)
 			}
 			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: actor.ID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"}}}
@@ -166,7 +168,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 				t.Fatalf("terminal cancel=%d", rec.Code)
 			}
 			other := auditUser("other", tenantID, roles)
-			if err := users.Save(ctx, other); err != nil {
+			if err := testing_put.User(ctx, users, other); err != nil {
 				t.Fatal(err)
 			}
 			resolver.ctx.UserID = other.ID
@@ -191,7 +193,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 				t.Fatalf("cancel=%d %s", rec.Code, rec.Body.String())
 			}
 			actor.Roles = nil
-			if err := users.Save(ctx, actor); err != nil {
+			if err := testing_put.User(ctx, users, actor); err != nil {
 				t.Fatal(err)
 			}
 			for _, suffix := range []string{"", "/download"} {
@@ -228,7 +230,7 @@ func TestAuditExportUnavailable(t *testing.T) {
 		t.Run(scope.name, func(t *testing.T) {
 			actor := auditUser("owner", scope.tenant, []string{scope.role})
 			users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-			if err := users.Save(t.Context(), actor); err != nil {
+			if err := testing_put.User(t.Context(), users, actor); err != nil {
 				t.Fatal(err)
 			}
 			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{

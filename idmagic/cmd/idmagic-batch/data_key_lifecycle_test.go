@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -64,7 +66,7 @@ func newDataKeyLifecycleWorld(t *testing.T, failingTenant string) (*dataKeyLifec
 				now := time.Now().UTC()
 				for _, id := range []string{rows.ID("due"), rows.ID("due-too"), rows.ID("fresh"), rows.ID("empty")} {
 					tenant := &tenancydomain.Tenant{ID: id, Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-					if err := deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+					if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, tenant); err != nil {
 						t.Fatal(err)
 					}
 				}

@@ -12,6 +12,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceUserPurge = `-- name: AdvanceUserPurge :execrows
+UPDATE users SET lifecycle=CASE WHEN $1::text='' THEN lifecycle-'pending_purge'
+ ELSE jsonb_set(lifecycle,'{pending_purge,step}',to_jsonb($1::text)) END
+WHERE id = $2 AND lifecycle->'pending_purge'->>'step'=$3::text
+`
+
+type AdvanceUserPurgeParams struct {
+	NextStep string
+	ID       string
+	Step     string
+}
+
+func (q *Queries) AdvanceUserPurge(ctx context.Context, arg AdvanceUserPurgeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceUserPurge, arg.NextStep, arg.ID, arg.Step)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countUsersByTenant = `-- name: CountUsersByTenant :one
 SELECT count(*) FROM users
 WHERE tenant_id=$1 AND (lifecycle->>'status' IS DISTINCT FROM 'deleted')
@@ -56,6 +76,55 @@ func (q *Queries) CountUsersHoldingQuota(ctx context.Context, tenantID string) (
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createUser = `-- name: CreateUser :exec
+INSERT INTO users (id,tenant_id,preferred_username,password_hash,name,given_name,family_name,email,
+ email_verified,mfa_enrolled,created_at,updated_at,roles,lifecycle,attributes,preferred_username_key,email_key)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+`
+
+type CreateUserParams struct {
+	ID                   string
+	TenantID             string
+	PreferredUsername    string
+	PasswordHash         string
+	Name                 pgtype.Text
+	GivenName            pgtype.Text
+	FamilyName           pgtype.Text
+	Email                pgtype.Text
+	EmailVerified        bool
+	MfaEnrolled          bool
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Roles                []byte
+	Lifecycle            []byte
+	Attributes           []byte
+	PreferredUsernameKey string
+	EmailKey             pgtype.Text
+}
+
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
+	_, err := q.db.Exec(ctx, createUser,
+		arg.ID,
+		arg.TenantID,
+		arg.PreferredUsername,
+		arg.PasswordHash,
+		arg.Name,
+		arg.GivenName,
+		arg.FamilyName,
+		arg.Email,
+		arg.EmailVerified,
+		arg.MfaEnrolled,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.Roles,
+		arg.Lifecycle,
+		arg.Attributes,
+		arg.PreferredUsernameKey,
+		arg.EmailKey,
+	)
+	return err
 }
 
 const deleteUserUniqueAttributeValues = `-- name: DeleteUserUniqueAttributeValues :exec
@@ -892,22 +961,17 @@ func (q *Queries) LockUniqueAttributeValuesShared(ctx context.Context, tenantID 
 	return err
 }
 
-const saveUser = `-- name: SaveUser :exec
-INSERT INTO users (id,tenant_id,preferred_username,password_hash,name,given_name,family_name,email,
- email_verified,mfa_enrolled,created_at,updated_at,roles,lifecycle,attributes,preferred_username_key,email_key)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-ON CONFLICT (id) DO UPDATE SET preferred_username=EXCLUDED.preferred_username,
- preferred_username_key=EXCLUDED.preferred_username_key,email_key=EXCLUDED.email_key,
- password_hash=EXCLUDED.password_hash,name=EXCLUDED.name,given_name=EXCLUDED.given_name,
- family_name=EXCLUDED.family_name,email=EXCLUDED.email,email_verified=EXCLUDED.email_verified,
- mfa_enrolled=EXCLUDED.mfa_enrolled,roles=EXCLUDED.roles,lifecycle=EXCLUDED.lifecycle,
- attributes=EXCLUDED.attributes,updated_at=EXCLUDED.updated_at
+const updateUser = `-- name: UpdateUser :exec
+UPDATE users SET preferred_username = $1,preferred_username_key = $2,email_key = $3,
+ password_hash = $4,name = $5,given_name = $6,family_name = $7,email = $8,email_verified = $9,
+ mfa_enrolled = $10,roles = $11,lifecycle = $12,attributes = $13,updated_at = $14
+WHERE id = $15
 `
 
-type SaveUserParams struct {
-	ID                   string
-	TenantID             string
+type UpdateUserParams struct {
 	PreferredUsername    string
+	PreferredUsernameKey string
+	EmailKey             pgtype.Text
 	PasswordHash         string
 	Name                 pgtype.Text
 	GivenName            pgtype.Text
@@ -915,20 +979,18 @@ type SaveUserParams struct {
 	Email                pgtype.Text
 	EmailVerified        bool
 	MfaEnrolled          bool
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
 	Roles                []byte
 	Lifecycle            []byte
 	Attributes           []byte
-	PreferredUsernameKey string
-	EmailKey             pgtype.Text
+	UpdatedAt            time.Time
+	ID                   string
 }
 
-func (q *Queries) SaveUser(ctx context.Context, arg SaveUserParams) error {
-	_, err := q.db.Exec(ctx, saveUser,
-		arg.ID,
-		arg.TenantID,
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
+	_, err := q.db.Exec(ctx, updateUser,
 		arg.PreferredUsername,
+		arg.PreferredUsernameKey,
+		arg.EmailKey,
 		arg.PasswordHash,
 		arg.Name,
 		arg.GivenName,
@@ -936,13 +998,11 @@ func (q *Queries) SaveUser(ctx context.Context, arg SaveUserParams) error {
 		arg.Email,
 		arg.EmailVerified,
 		arg.MfaEnrolled,
-		arg.CreatedAt,
-		arg.UpdatedAt,
 		arg.Roles,
 		arg.Lifecycle,
 		arg.Attributes,
-		arg.PreferredUsernameKey,
-		arg.EmailKey,
+		arg.UpdatedAt,
+		arg.ID,
 	)
 	return err
 }

@@ -10,6 +10,36 @@ import (
 	"time"
 )
 
+const createTenantBrandingAsset = `-- name: CreateTenantBrandingAsset :exec
+INSERT INTO tenant_branding_assets (tenant_id, kind, id, content_type, size_bytes, data, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type CreateTenantBrandingAssetParams struct {
+	TenantID    string
+	Kind        string
+	ID          string
+	ContentType string
+	SizeBytes   int32
+	Data        []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) CreateTenantBrandingAsset(ctx context.Context, arg CreateTenantBrandingAssetParams) error {
+	_, err := q.db.Exec(ctx, createTenantBrandingAsset,
+		arg.TenantID,
+		arg.Kind,
+		arg.ID,
+		arg.ContentType,
+		arg.SizeBytes,
+		arg.Data,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const deleteTenantBrandingAssetsByKind = `-- name: DeleteTenantBrandingAssetsByKind :exec
 DELETE FROM tenant_branding_assets WHERE tenant_id = $1 AND kind = $2
 `
@@ -61,39 +91,4 @@ func (q *Queries) GetTenantBrandingAsset(ctx context.Context, arg GetTenantBrand
 		&i.UpdatedAt,
 	)
 	return &i, err
-}
-
-const upsertTenantBrandingAsset = `-- name: UpsertTenantBrandingAsset :exec
-INSERT INTO tenant_branding_assets (tenant_id, kind, id, content_type, size_bytes, data, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (id) DO UPDATE SET
-    content_type = EXCLUDED.content_type,
-    size_bytes = EXCLUDED.size_bytes,
-    data = EXCLUDED.data,
-    updated_at = EXCLUDED.updated_at
-`
-
-type UpsertTenantBrandingAssetParams struct {
-	TenantID    string
-	Kind        string
-	ID          string
-	ContentType string
-	SizeBytes   int32
-	Data        []byte
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-func (q *Queries) UpsertTenantBrandingAsset(ctx context.Context, arg UpsertTenantBrandingAssetParams) error {
-	_, err := q.db.Exec(ctx, upsertTenantBrandingAsset,
-		arg.TenantID,
-		arg.Kind,
-		arg.ID,
-		arg.ContentType,
-		arg.SizeBytes,
-		arg.Data,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
 }

@@ -139,7 +139,33 @@ func (r *ProvisioningConnectionRepository) Register(ctx context.Context, conn *p
 	return err
 }
 
-func (r *ProvisioningConnectionRepository) Update(ctx context.Context, conn *provisioningdomain.ProvisioningConnection, secret *string) error {
+func (r *ProvisioningConnectionRepository) Update(ctx context.Context, tenantID, applicationID string, change provisioningports.ConnectionChange) (*provisioningdomain.ProvisioningConnection, error) {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return nil, nil
+	}
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*provisioningdomain.ProvisioningConnection, error) {
+		_, err := New(tx).LockProvisioningConnection(ctx, LockProvisioningConnectionParams{TenantID: tenantID, ApplicationID: applicationID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		bound := &ProvisioningConnectionRepository{Pool: sharedpg.BindTransaction(tx)}
+		conn, err := bound.Find(ctx, tenantID, applicationID)
+		if err != nil || conn == nil {
+			return nil, err
+		}
+		secret, err := change(conn)
+		if err != nil {
+			return nil, err
+		}
+		return conn, bound.updateLocked(ctx, conn, secret)
+	})
+}
+
+// updateLocked は、Update が固定した行を書き換える。
+func (r *ProvisioningConnectionRepository) updateLocked(ctx context.Context, conn *provisioningdomain.ProvisioningConnection, secret *string) error {
 	if err := conn.Validate(); err != nil {
 		return err
 	}
@@ -681,13 +707,14 @@ func (r *ProvisioningTaskRepository) AttachJob(ctx context.Context, tenantID, ta
 	return affected == 1, err
 }
 
-func (r *ProvisioningTaskRepository) UpdateStatus(ctx context.Context, tenantID, taskID string, status provisioningdomain.ProvisioningTaskStatus, lastError *string) error {
-	return New(r.Pool).UpdateProvisioningTaskStatus(ctx, UpdateProvisioningTaskStatusParams{
+func (r *ProvisioningTaskRepository) UpdateStatus(ctx context.Context, tenantID, taskID string, status provisioningdomain.ProvisioningTaskStatus, lastError *string) (bool, error) {
+	affected, err := New(r.Pool).UpdateProvisioningTaskStatus(ctx, UpdateProvisioningTaskStatusParams{
 		TenantID:  tenantID,
 		ID:        taskID,
 		Status:    string(status),
 		LastError: pgText(lastError),
 	})
+	return affected == 1, err
 }
 
 func (r *ProvisioningTaskRepository) Suspend(ctx context.Context, tenantID, taskID, jobID string) (bool, error) {

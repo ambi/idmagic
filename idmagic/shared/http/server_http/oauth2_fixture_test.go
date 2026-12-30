@@ -16,6 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -64,7 +70,7 @@ func newAuthorizeTestServer(
 	consentRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo
 	secretHash := oauthdomain.HashClientSecret(authClientSec)
 	now := time.Now().UTC()
-	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: authClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{authRedirectURI},
@@ -77,7 +83,7 @@ func newAuthorizeTestServer(
 		CreatedAt:                now,
 	}))
 	// first-party クライアント : consent をスキップする検証用。
-	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: authFirstPartyClientID, ClientType: spec.ClientPublic,
 		RedirectURIs:             []string{authRedirectURI},
@@ -91,13 +97,13 @@ func newAuthorizeTestServer(
 		CreatedAt:                now,
 	}))
 	if authn != nil {
-		mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+		mustSave(t, testing_put.User(context.Background(), userRepo, &userdomain.User{
 			ID: authn.UserID, PreferredUsername: "alice",
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 		}))
 	}
 	if consent != nil {
-		mustSave(t, consentRepo.Save(context.Background(), tenancydomain.DefaultTenantID, consent))
+		mustSave(t, testing_oauth2.PutConsent(context.Background(), consentRepo, tenancydomain.DefaultTenantID, consent))
 	}
 	e := echo.New()
 	emitted := &[]spec.DomainEvent{}
@@ -156,7 +162,7 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 	t.Helper()
 	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	// テスト用クライアントをシード
-	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, &oauthdomain.OAuth2Client{
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID:                "device-client",
 		ClientType:              spec.ClientPublic,
@@ -171,7 +177,7 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 
 	deviceStore := oauth2.NewPostgresModule(rows.Isolated(t)).DeviceCodeStore
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: rows.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}))
@@ -197,7 +203,7 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 		UserRepo:      userRepo,
 	}
 	// default tenant をシード
-	mustSave(t, deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
+	mustSave(t, testing_tenant.Put(context.Background(), deps.TenantRepo, &tenancydomain.Tenant{
 		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID,
 		Realm:  tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
@@ -306,7 +312,7 @@ func (r *singleTenantRepo) ListPage(ctx context.Context, page tenantports.Tenant
 	return tenantports.PageTenants(all, page), err
 }
 
-func (r *singleTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
+func (r *singleTenantRepo) Create(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
 
 func (r *singleTenantRepo) Update(context.Context, string, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
 	panic("unexpected mutation in read-only tenant fixture")

@@ -6,11 +6,14 @@ FROM wsfed_relying_parties WHERE tenant_id = $1 AND wtrealm = $2 AND entra_appli
 SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 ORDER BY wtrealm, entra_application_key;
 
--- name: UpsertWsFedRelyingParty :exec
+-- name: CreateWsFedRelyingParty :exec
 INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, display_name, reply_urls, audience, token_type, claim_policy, created_at, updated_at, username_token_identifier)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-ON CONFLICT (tenant_id, wtrealm, entra_application_key) DO UPDATE SET display_name=EXCLUDED.display_name, reply_urls=EXCLUDED.reply_urls,
- audience=EXCLUDED.audience, token_type=EXCLUDED.token_type, claim_policy=EXCLUDED.claim_policy, updated_at=EXCLUDED.updated_at, username_token_identifier=EXCLUDED.username_token_identifier;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10);
+
+-- name: UpdateWsFedRelyingParty :exec
+UPDATE wsfed_relying_parties SET display_name = @display_name, reply_urls = @reply_urls, audience = @audience, token_type = @token_type,
+ claim_policy = @claim_policy, updated_at = @updated_at, username_token_identifier = @username_token_identifier
+WHERE tenant_id = @tenant_id AND wtrealm = @wtrealm AND entra_application_key = '';
 
 -- name: DeleteWsFedRelyingParty :exec
 DELETE FROM wsfed_relying_parties WHERE tenant_id = $1 AND wtrealm = $2 AND entra_application_key = '';

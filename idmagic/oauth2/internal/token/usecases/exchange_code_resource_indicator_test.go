@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -17,7 +19,7 @@ func TestExchangeCodeResourceDPoPPolicy(t *testing.T) {
 			f := newExchangeFixture(t, []string{"openid", "offline_access"})
 			resource := "https://mcp.example.com/tools"
 			f.code.Resource = &resource
-			if err := f.codeStore.Save(ctx, f.code); err != nil {
+			if err := f.replaceCode(ctx, f.code); err != nil {
 				t.Fatal(err)
 			}
 			server, err := f.deps.McpResourceServerRepo.FindByResource(ctx, f.code.TenantID, resource)
@@ -25,7 +27,7 @@ func TestExchangeCodeResourceDPoPPolicy(t *testing.T) {
 				t.Fatalf("server = %v, %v", server, err)
 			}
 			server.DPoPRequired = &required
-			if err := f.deps.McpResourceServerRepo.Save(ctx, server); err != nil {
+			if err := testing_oauth2.PutMcpResourceServer(ctx, f.deps.McpResourceServerRepo, server); err != nil {
 				t.Fatal(err)
 			}
 			in := exchangeInput("verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ")
@@ -73,7 +75,7 @@ func TestExchangeCodeForToken_resourceBoundAtAuthorize_audienceBoundAtRedemption
 	f := newExchangeFixture(t, []string{"openid"})
 	resource := "https://mcp.example.com/tools"
 	f.code.Resource = &resource
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 
@@ -108,7 +110,7 @@ func TestExchangeCodeForToken_tokenRequestResourceMismatch_rejectedAsInvalidTarg
 	f := newExchangeFixture(t, []string{"openid"})
 	resource := "https://mcp.example.com/tools"
 	f.code.Resource = &resource
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 
@@ -133,7 +135,7 @@ func TestExchangeCodeForToken_resourceBoundAtAuthorize_propagatesToRefreshTokenR
 	f := newExchangeFixture(t, []string{"openid", "offline_access"})
 	resource := "https://mcp.example.com/tools"
 	f.code.Resource = &resource
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 	out, err := ExchangeCodeForToken(testing_tenant.Default(context.Background()), f.deps,
@@ -158,7 +160,7 @@ func TestExchangeCodeForToken_tokenRequestResourceMatching_accepted(t *testing.T
 	f := newExchangeFixture(t, []string{"openid"})
 	resource := "https://mcp.example.com/tools"
 	f.code.Resource = &resource
-	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
+	if err := f.replaceCode(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)
 	}
 	in := exchangeInput("verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ")

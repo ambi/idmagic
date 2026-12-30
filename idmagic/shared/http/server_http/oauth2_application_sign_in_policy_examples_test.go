@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
@@ -47,15 +51,13 @@ func signInPolicyStack(t *testing.T) (
 	assignments := appModule(t).AssignmentRepo
 	policies := signinpolicy.NewPostgresModule(rows.Isolated(t)).ApplicationRepo
 	defaults := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
-	if err := applications.Save(context.Background(), &appdomain.Application{
+	testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: signInPolicyApplicationID, Name: "Policy application",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: authClientID},
 		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
-	if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
+	})
+	if err := assignments.Replace(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: signInPolicyApplicationID,
 		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: authn.UserID,
 		Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
@@ -111,7 +113,7 @@ func TestAppSignInPolicyIsEvaluatedBeforeTheAuthorizationCodeIsIssued(t *testing
 	}
 
 	now := time.Now().UTC()
-	if err := policies.Save(context.Background(), &policydomain.AppSignInPolicy{
+	if err := testing_signinpolicy.PutApplication(context.Background(), policies, &policydomain.AppSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: signInPolicyApplicationID,
 		Rules:     []policydomain.SignInRule{mfaRequiredRule(policydomain.AccessCondition{})},
 		CreatedAt: now, UpdatedAt: now,
@@ -134,7 +136,7 @@ func TestSignInPolicyRefusesAClientIPOutsideTheAllowedCIDR(t *testing.T) {
 	e, emitted, policies, _ := signInPolicyStack(t)
 
 	now := time.Now().UTC()
-	if err := policies.Save(context.Background(), &policydomain.AppSignInPolicy{
+	if err := testing_signinpolicy.PutApplication(context.Background(), policies, &policydomain.AppSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: signInPolicyApplicationID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "network", Name: "Office only", Enabled: true,
@@ -169,7 +171,7 @@ func TestTenantDefaultSignInPolicyAppliesToAnApplicationWithoutItsOwn(t *testing
 	}
 
 	now := time.Now().UTC()
-	if err := defaults.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), defaults, &policydomain.TenantDefaultSignInPolicy{
 		TenantID:  tenancydomain.DefaultTenantID,
 		Rules:     []policydomain.SignInRule{mfaRequiredRule(policydomain.AccessCondition{})},
 		CreatedAt: now, UpdatedAt: now,
@@ -192,7 +194,7 @@ func TestEmptyTenantDefaultSignInPolicyImposesNoExtraRequirement(t *testing.T) {
 	e, _, _, defaults := signInPolicyStack(t)
 
 	now := time.Now().UTC()
-	if err := defaults.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), defaults, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, Rules: []policydomain.SignInRule{},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

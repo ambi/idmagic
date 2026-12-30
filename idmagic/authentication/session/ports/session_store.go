@@ -13,7 +13,14 @@ import (
 // sessions so authentication resolution stays fail-closed, and Revoke
 // tombstones a session instead of deleting it.
 type SessionStore interface {
-	Save(ctx context.Context, s *sessiondomain.LoginSession) error
+	// Create は新しいセッションを保存する。同じ ID の行があれば失敗し、その行を変えない。
+	Create(ctx context.Context, s *sessiondomain.LoginSession) error
+
+	// Update は、now で有効なセッションの行を固定して読み直し、change をその最新の値に当てて
+	// 保存し、change を当てたセッションを返す。change が false を返すと保存しない。
+	// 失効か期限切れか不在なら change を呼ばずに nil を返す。
+	// サインインのリスクと失効は書かない。
+	Update(ctx context.Context, sessionID string, now time.Time, change SessionChange) (*sessiondomain.LoginSession, error)
 
 	// Find resolves a session that is unrevoked and unexpired at now for
 	// authentication. A nil result must be treated as unauthenticated.
@@ -51,3 +58,7 @@ type SessionStore interface {
 	// 削除件数を返す。housekeeping cleanup に使う。
 	DeleteExpiredBatch(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
+
+// SessionChange は、Update が最新のセッションに当てる変更である。false を返すと保存しない。
+// 行を固定している間に呼ばれるので、外部の作用を起こさない。
+type SessionChange func(session *sessiondomain.LoginSession) (bool, error)

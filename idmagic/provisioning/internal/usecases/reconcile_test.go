@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
@@ -56,7 +58,7 @@ func (f *reconcileFixture) saveUser(tenantID, id string, status idmdomain.UserSt
 		ID: id, TenantID: tenantID, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: status},
 		CreatedAt: clock.Now().Add(-time.Hour), UpdatedAt: clock.Now().Add(-time.Hour),
 	}
-	if err := f.userRepo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), f.userRepo, user); err != nil {
 		f.t.Fatalf("Save(user) error = %v", err)
 	}
 }
@@ -130,7 +132,7 @@ func TestReconcileConnections_ScopesAnAssignedOnlyConnectionByAssignments(t *tes
 	f := newReconcileFixture(t, activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAssignedOnly))
 	f.saveUser(testTenantID, rows.ID("u-assigned"), idmdomain.UserStatusActive)
 	f.saveUser(testTenantID, rows.ID("u-unassigned"), idmdomain.UserStatusActive)
-	if err := f.assignmentRepo.Save(context.Background(), &appdomain.ApplicationAssignment{
+	if err := f.assignmentRepo.Replace(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: testTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("u-assigned"),
 		CreatedAt: clock.Now(), UpdatedAt: clock.Now(), Visibility: appdomain.AssignmentVisible,
 	}); err != nil {

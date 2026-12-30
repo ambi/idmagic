@@ -142,7 +142,7 @@ func (r *singleTenantRepo) ListPage(ctx context.Context, page tenantports.Tenant
 	return tenantports.PageTenants(all, page), err
 }
 
-func (r *singleTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
+func (r *singleTenantRepo) Create(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
 
 func (r *singleTenantRepo) Update(context.Context, string, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
 	panic("unexpected mutation in read-only tenant fixture")

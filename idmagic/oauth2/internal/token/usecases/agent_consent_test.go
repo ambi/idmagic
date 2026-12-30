@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -54,12 +56,12 @@ func TestConsentToTheAgentClientPermitsOnlyThatAgentsDirectTokens(t *testing.T) 
 					UserID: pgstore.ID("user-1"), ClientID: clientID, Scopes: tc.scopes, State: oauthdomain.ConsentGranted,
 					GrantedAt: c.now, ExpiresAt: c.now.Add(time.Hour),
 				}
-				if err := consents.Save(testing_tenant.Default(context.Background()), kernel.DefaultTenantID, consent); err != nil {
+				if err := testing_oauth2.PutConsent(testing_tenant.Default(context.Background()), consents, kernel.DefaultTenantID, consent); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if tc.revoked {
-				if err := consents.Revoke(testing_tenant.Default(context.Background()), kernel.DefaultTenantID, pgstore.ID("user-1"), agentClient, c.now); err != nil {
+				if _, err := consents.Revoke(testing_tenant.Default(context.Background()), kernel.DefaultTenantID, pgstore.ID("user-1"), agentClient, c.now); err != nil {
 					t.Fatal(err)
 				}
 			}

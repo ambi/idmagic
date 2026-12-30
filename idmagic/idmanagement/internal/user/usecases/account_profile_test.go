@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
@@ -44,7 +46,7 @@ func accountTestDeps(t *testing.T) (context.Context, userusecases.AccountProfile
 	user.Attributes = map[string]userdomain.AttributeValue{
 		"department": {Type: idmdomain.AttributeTypeString, String: new("Platform")},
 	}
-	if err := userRepo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, userRepo, user); err != nil {
 		t.Fatal(err)
 	}
 	deps := userusecases.AccountProfileDeps{

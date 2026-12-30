@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
@@ -29,13 +31,11 @@ func TestFederationEntryPointsEnforceApplicationAccess(t *testing.T) {
 		t.Run(entry, func(t *testing.T) {
 			probe := newFederationEntryProbe(t, entry)
 			ctx := probe.s.RealmContext(t, "default")
-			if err := probe.s.Applications.Save(ctx, probe.app); err != nil {
-				t.Fatal(err)
-			}
+
 			for _, state := range []string{"unassigned", "assigned", "disabled"} {
 				t.Run(state, func(t *testing.T) {
 					if state == "assigned" {
-						if err := probe.s.ApplicationAssignments.Save(ctx, &appdomain.ApplicationAssignment{
+						if err := probe.s.ApplicationAssignments.Replace(ctx, &appdomain.ApplicationAssignment{
 							TenantID: probe.app.TenantID, ApplicationID: probe.app.ID, SubjectType: appdomain.AssignmentSubjectUser,
 							SubjectID: probe.userID, Visibility: appdomain.AssignmentVisible, CreatedAt: time.Now().UTC(),
 						}); err != nil {
@@ -43,10 +43,7 @@ func TestFederationEntryPointsEnforceApplicationAccess(t *testing.T) {
 						}
 					}
 					if state == "disabled" {
-						probe.app.Status = appdomain.ApplicationDisabled
-						if err := probe.s.Applications.Save(ctx, probe.app); err != nil {
-							t.Fatal(err)
-						}
+						testapps.SetStatus(t, probe.s.Applications, probe.app.TenantID, probe.app.ID, appdomain.ApplicationDisabled) //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
 					}
 					before := len(probe.s.Events.All())
 					allowed := state == "assigned"
@@ -124,7 +121,7 @@ func newFederationEntryProbe(t *testing.T, entry string) federationEntryProbe {
 		query := stack.AuthorizationQuery(setupVerifier, map[string]string{"client_id": clientID, "redirect_uri": setupRedirect, "scope": "openid profile"})
 		if entry == "oidc-session" {
 			now := time.Now().UTC()
-			if err := f.s.Consents.Save(f.s.RealmContext(t, "default"), f.s.TenantID(t, "default"), &oauthdomain.Consent{UserID: userID, ClientID: clientID, Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+			if err := f.s.Consents.Grant(f.s.RealmContext(t, "default"), f.s.TenantID(t, "default"), &oauthdomain.Consent{UserID: userID, ClientID: clientID, Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 				t.Fatal(err)
 			}
 		}

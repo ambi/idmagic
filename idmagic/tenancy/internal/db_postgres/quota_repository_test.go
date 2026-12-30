@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
@@ -30,7 +32,7 @@ func seedQuotaTenant(ctx context.Context, t *testing.T, db sharedpg.DB) *tenancy
 	}
 	now := time.Now().UTC()
 	tenant := &tenancydomain.Tenant{ID: id, Realm: "quota-" + id, DisplayName: "Quota", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := (&TenantRepository{Pool: db}).Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, (&TenantRepository{Pool: db}), tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant

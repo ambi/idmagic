@@ -68,6 +68,7 @@ Agent への代行の付与は、同じ同意の `(subject, agent_id)` の行で
 - 同意がないか、`Granted` でないか、要求したスコープを含まないか、`prompt=consent` か、`authorization_details` を含む認可を受けたとき、OAuth2 は、認可のリクエストを `ConsentPending` にし、同意の画面へ進ませる。
 - 第一者のクライアントの認可を受けたとき、OAuth2 は、同意の画面を出さずに認可を続ける。
 - 利用者が同意の画面で許可したとき、OAuth2 は、要求したスコープと 365 日後の `expires_at` で同意を `Granted` にし、`ConsentGranted` を発行し、認可を続けさせる。
+- 同じ利用者とクライアントの同意の付与か撤回が重なったとき、OAuth2 は、所属テナントの `consents` の使用量を `Granted` の同意の数に合わせる。
 - 利用者が同意の画面で拒否したとき、OAuth2 は、認可のリクエストを `Rejected` にし、`redirect_uri` へ `access_denied` を返させる。
 - `prompt=none` で同意の画面が必要な場合、OAuth2 は、同意の画面を出さずに `redirect_uri` へ `consent_required` を返す。
 - 認可のトランザクションを解決できない場合、OAuth2 は、401 と `transaction_unavailable` で拒否する。
@@ -103,6 +104,7 @@ Agent への代行の付与は、同じ同意の `(subject, agent_id)` の行で
 - 既に付与のある Agent へ付与したとき、OAuth2 は、スコープ、期限、`granted_at` を置き換える。
 - 期限を省いた付与を受けたとき、OAuth2 は、`expires_at` を 365 日後にする。
 - 新しい付与か、`Revoked` の付与を置き換えるとき、OAuth2 は、所属テナントの `consents` の使用量を 1 足す。
+- 同じ利用者と Agent の付与か撤回が重なったとき、OAuth2 は、所属テナントの `consents` の使用量を `Granted` の付与の数に合わせる。
 - `consents` の使用量が上限に達している場合、OAuth2 は、422 と `quota_exceeded` で拒否し、付与を変えない。
 - スコープが空か、期限が過去か 365 日より先の付与を受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - 所属テナントに存在しないか `Active` でない Agent への付与を受けた場合、OAuth2 は、404 と `agent_not_found` で拒否する。

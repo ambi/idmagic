@@ -20,23 +20,40 @@ func RunBindingMapping(t *testing.T, f BindingMappingFixture) {
 	t.Helper()
 	ctx := t.Context()
 	original := &workloaddomain.AgentWorkloadBinding{ID: f.BindingID, TenantID: f.TenantA, TrustBundleID: f.BundleID, SubjectPattern: "old", AgentID: f.AgentID, Status: workloaddomain.AgentWorkloadBindingStatusEnabled, CreatedAt: f.Now}
-	if err := f.Repository.Save(ctx, original); err != nil {
+	if err := f.Repository.Create(ctx, original); err != nil {
 		t.Fatal(err)
 	}
-	testing_invariants.RequireRejected(t, *original,
-		func(b *workloaddomain.AgentWorkloadBinding) error { return f.Repository.Save(ctx, b) },
-		func() (*workloaddomain.AgentWorkloadBinding, error) {
-			return f.Repository.FindByID(ctx, f.TenantA, f.BindingID)
+	create := func(b *workloaddomain.AgentWorkloadBinding) error { return f.Repository.Create(ctx, b) }
+	load := func() (*workloaddomain.AgentWorkloadBinding, error) {
+		return f.Repository.FindByID(ctx, f.TenantA, f.BindingID)
+	}
+	update := func(b *workloaddomain.AgentWorkloadBinding) error {
+		_, err := f.Repository.Update(ctx, f.TenantA, f.BindingID, func(current *workloaddomain.AgentWorkloadBinding) (bool, error) {
+			*current = *b
+			return true, nil
 		})
+		return err
+	}
+	testing_invariants.RequireRejected(t, *original, create, load)
+	testing_invariants.RequireRejected(t, *original, update, load)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Repository.Update(ctx, f.TenantA, f.BindingID, func(*workloaddomain.AgentWorkloadBinding) (bool, error) { during(); return true, nil })
+		return err
+	})
+	recreated := *original
+	recreated.SubjectPattern, recreated.AgentID = "recreated", f.ReplacementAgentID
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, create, load)
 	updated, err := f.Repository.UpdateMapping(ctx, f.TenantA, f.BindingID, new("new-*"), new(f.ReplacementAgentID), f.Now.Add(time.Minute))
 	if err != nil || updated == nil || updated.SubjectPattern != "new-*" || updated.AgentID != f.ReplacementAgentID {
 		t.Fatalf("updated=(%+v,%v)", updated, err)
 	}
-	// 更新前に読み込まれた状態変更も、新しい対応付けを巻き戻さない。
-	original.Status = workloaddomain.AgentWorkloadBindingStatusDisabled
-	original.DisabledAt = &f.Now
-	if err := f.Repository.Save(ctx, original); err != nil {
-		t.Fatal(err)
+	// 状態の変更は最新の対応付けに当たり、対応付けを巻き戻さない。
+	original.Status, original.DisabledAt = workloaddomain.AgentWorkloadBindingStatusDisabled, &f.Now
+	if changed, err := f.Repository.Update(ctx, f.TenantA, f.BindingID, func(current *workloaddomain.AgentWorkloadBinding) (bool, error) {
+		current.Status, current.DisabledAt = original.Status, original.DisabledAt
+		return true, nil
+	}); err != nil || changed == nil {
+		t.Fatalf("Update = (%+v, %v)", changed, err)
 	}
 	saved, err := f.Repository.FindByID(ctx, f.TenantA, f.BindingID)
 	if err != nil || saved.SubjectPattern != "new-*" || saved.AgentID != f.ReplacementAgentID || saved.Status != workloaddomain.AgentWorkloadBindingStatusDisabled {
@@ -57,7 +74,7 @@ func RunBindingMapping(t *testing.T, f BindingMappingFixture) {
 	other := *original
 	other.ID = f.OtherID
 	other.SubjectPattern = "reserved"
-	if err := f.Repository.Save(ctx, &other); err != nil {
+	if err := f.Repository.Create(ctx, &other); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Repository.UpdateMapping(ctx, f.TenantA, f.BindingID, new("reserved"), new(f.AgentID), f.Now); !errors.Is(err, workloadports.ErrBindingPatternConflict) {

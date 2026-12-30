@@ -102,6 +102,43 @@ func (q *Queries) ClaimDueSecurityEventDeliveries(ctx context.Context, arg Claim
 	return items, nil
 }
 
+const createSecurityEventDelivery = `-- name: CreateSecurityEventDelivery :exec
+INSERT INTO security_event_deliveries (id,tenant_id,stream_id,set_jti,set_payload,status,
+ attempt_count,next_attempt_at,last_error,created_at,delivered_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+`
+
+type CreateSecurityEventDeliveryParams struct {
+	ID            string
+	TenantID      string
+	StreamID      string
+	SetJti        string
+	SetPayload    []byte
+	Status        string
+	AttemptCount  int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+	CreatedAt     time.Time
+	DeliveredAt   pgtype.Timestamptz
+}
+
+func (q *Queries) CreateSecurityEventDelivery(ctx context.Context, arg CreateSecurityEventDeliveryParams) error {
+	_, err := q.db.Exec(ctx, createSecurityEventDelivery,
+		arg.ID,
+		arg.TenantID,
+		arg.StreamID,
+		arg.SetJti,
+		arg.SetPayload,
+		arg.Status,
+		arg.AttemptCount,
+		arg.NextAttemptAt,
+		arg.LastError,
+		arg.CreatedAt,
+		arg.DeliveredAt,
+	)
+	return err
+}
+
 const discardUndeliveredSecurityEventDeliveries = `-- name: DiscardUndeliveredSecurityEventDeliveries :exec
 DELETE FROM security_event_deliveries WHERE tenant_id=$1 AND stream_id=$2 AND status IN ('pending','failed')
 `
@@ -218,51 +255,10 @@ func (q *Queries) RedeliverDeadLetteredSecurityEventDeliveries(ctx context.Conte
 	return items, nil
 }
 
-const saveSecurityEventDelivery = `-- name: SaveSecurityEventDelivery :exec
-INSERT INTO security_event_deliveries (id,tenant_id,stream_id,set_jti,set_payload,status,
- attempt_count,next_attempt_at,last_error,created_at,delivered_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-ON CONFLICT (id) DO UPDATE SET
- status=EXCLUDED.status,attempt_count=EXCLUDED.attempt_count,
- next_attempt_at=EXCLUDED.next_attempt_at,last_error=EXCLUDED.last_error,
- delivered_at=EXCLUDED.delivered_at
-`
-
-type SaveSecurityEventDeliveryParams struct {
-	ID            string
-	TenantID      string
-	StreamID      string
-	SetJti        string
-	SetPayload    []byte
-	Status        string
-	AttemptCount  int32
-	NextAttemptAt pgtype.Timestamptz
-	LastError     pgtype.Text
-	CreatedAt     time.Time
-	DeliveredAt   pgtype.Timestamptz
-}
-
-func (q *Queries) SaveSecurityEventDelivery(ctx context.Context, arg SaveSecurityEventDeliveryParams) error {
-	_, err := q.db.Exec(ctx, saveSecurityEventDelivery,
-		arg.ID,
-		arg.TenantID,
-		arg.StreamID,
-		arg.SetJti,
-		arg.SetPayload,
-		arg.Status,
-		arg.AttemptCount,
-		arg.NextAttemptAt,
-		arg.LastError,
-		arg.CreatedAt,
-		arg.DeliveredAt,
-	)
-	return err
-}
-
-const saveSecurityEventDeliveryAttempt = `-- name: SaveSecurityEventDeliveryAttempt :exec
+const saveSecurityEventDeliveryAttempt = `-- name: SaveSecurityEventDeliveryAttempt :execrows
 UPDATE security_event_deliveries SET status=$1,attempt_count=$2,
  next_attempt_at=$3,last_error=$4,delivered_at=$5
-WHERE tenant_id=$6 AND id=$7
+WHERE tenant_id=$6 AND id=$7 AND status IN ('pending','failed')
 `
 
 type SaveSecurityEventDeliveryAttemptParams struct {
@@ -275,8 +271,8 @@ type SaveSecurityEventDeliveryAttemptParams struct {
 	ID            string
 }
 
-func (q *Queries) SaveSecurityEventDeliveryAttempt(ctx context.Context, arg SaveSecurityEventDeliveryAttemptParams) error {
-	_, err := q.db.Exec(ctx, saveSecurityEventDeliveryAttempt,
+func (q *Queries) SaveSecurityEventDeliveryAttempt(ctx context.Context, arg SaveSecurityEventDeliveryAttemptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveSecurityEventDeliveryAttempt,
 		arg.Status,
 		arg.AttemptCount,
 		arg.NextAttemptAt,
@@ -285,5 +281,8 @@ func (q *Queries) SaveSecurityEventDeliveryAttempt(ctx context.Context, arg Save
 		arg.TenantID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -100,5 +100,5 @@ func enqueue(ctx context.Context, deliveries ssports.SecurityEventDeliveryReposi
 	if err := delivery.Validate(); err != nil {
 		return err
 	}
-	return deliveries.Save(ctx, delivery)
+	return deliveries.Create(ctx, delivery)
 }

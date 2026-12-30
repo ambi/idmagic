@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -93,7 +97,7 @@ func (w *retentionWorld) add(step string, exists existsFunc, expired, kept strin
 func (w *retentionWorld) saveUser(ctx context.Context, lifecycle userdomain.UserLifecycle, now time.Time) string {
 	w.t.Helper()
 	id := fixtures.NewUUID(w.t)
-	if err := w.deps.IdManagement.UserRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, w.deps.IdManagement.UserRepo, &userdomain.User{
 		ID: id, TenantID: w.tenantID, PreferredUsername: "user-" + id, PasswordHash: "hash", Roles: []string{},
 		Lifecycle: lifecycle, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -107,7 +111,7 @@ func (w *retentionWorld) seed(ctx context.Context, now time.Time) {
 	t.Helper()
 	uuid := func() string { return fixtures.NewUUID(t) }
 	tenant := &tenancydomain.Tenant{ID: uuid(), Realm: "retention", DisplayName: "retention", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := w.deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, w.deps.Tenancy.TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	w.tenantID = tenant.ID

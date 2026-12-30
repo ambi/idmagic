@@ -29,7 +29,7 @@ func TestPersonalApiTokenRefusals(t *testing.T) {
 	// セッションは、別の ID で作る。
 	stored.ID = rows.ID("stale-session")
 	stored.AuthTime = time.Now().Add(-time.Hour).Unix()
-	if err := s.Sessions.Store.Save(s.RealmContext(t, realm), stored); err != nil {
+	if err := s.Sessions.Store.Create(s.RealmContext(t, realm), stored); err != nil {
 		t.Fatal(err)
 	}
 	client := sessionClient{s: s, sessionID: stored.ID, csrfHeader: csrfTokenValue}

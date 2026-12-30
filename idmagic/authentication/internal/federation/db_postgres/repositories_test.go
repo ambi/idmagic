@@ -46,7 +46,7 @@ func TestConnectionRepositoryEncryptsRealSecretAtRest(t *testing.T) {
 	connections := &db_postgres.ConnectionRepository{Pool: pool, Cipher: newTestCipher(t, tenant.ID)}
 	connection := testConnection(t, tenant.ID, now)
 	connection.SecretReference = "s3cr3t-client-secret"
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -80,7 +80,7 @@ func TestConnectionRepositoryDualReadsLegacyEnvReference(t *testing.T) {
 	ctx, now := context.Background(), pgtest.Now()
 	connections := &db_postgres.ConnectionRepository{Pool: pool, Cipher: newTestCipher(t, tenant.ID)}
 	connection := testConnection(t, tenant.ID, now)
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
@@ -99,33 +99,32 @@ func TestConnectionRepositoryDualReadsLegacyEnvReference(t *testing.T) {
 	}
 }
 
-// RED: re-saving a connection whose secret is an unresolved legacy env: reference —
-// without the caller touching the secret field — must not corrupt it into ciphertext.
-// This guards the "keep existing secret unchanged" copy-forward pattern used by
-// handlers_http.updateAdmin: Find returns the raw reference string, and re-Save must
-// recognize it as still legacy, not encrypt the literal "env:..." text.
-func TestConnectionRepositoryPreservesLegacyReferenceAcrossUnrelatedSave(t *testing.T) {
+// シークレットを渡さない更新は、平文の列に残る env: の参照も、暗号化したシークレットも変えない。
+// 渡した更新は、もう一方の列を空にして入れ替える。
+func TestConnectionRepositoryUpdateReplacesOnlyAProvidedSecret(t *testing.T) {
 	pool := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, pool)
 	ctx, now := context.Background(), pgtest.Now()
 	connections := &db_postgres.ConnectionRepository{Pool: pool, Cipher: newTestCipher(t, tenant.ID)}
 	connection := testConnection(t, tenant.ID, now)
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 
-	found, err := connections.Find(ctx, tenant.ID, connection.ID)
-	if err != nil || found == nil {
-		t.Fatalf("Find=(%+v,%v)", found, err)
-	}
-	found.DisplayName = "Renamed"
-	if err := connections.Save(ctx, found); err != nil {
-		t.Fatalf("unrelated Save: %v", err)
-	}
-
-	again, err := connections.Find(ctx, tenant.ID, connection.ID)
-	if err != nil || again == nil || again.SecretReference != "env:OIDC_SECRET" {
-		t.Fatalf("Find after unrelated save=(%+v,%v), want unchanged env: reference", again, err)
+	for _, step := range []struct{ secret, want string }{
+		{"", "env:OIDC_SECRET"}, {"real-secret", "real-secret"}, {"", "real-secret"}, {"env:OTHER", "env:OTHER"},
+	} {
+		saved, err := connections.Update(ctx, tenant.ID, connection.ID, step.secret, func(c *federationdomain.IdentityProviderConnection) error {
+			c.DisplayName += "."
+			return nil
+		})
+		if err != nil || saved == nil || saved.SecretReference != "" || !saved.ClientSecretConfigured {
+			t.Fatalf("Update(%q)=(%+v,%v), want a configured secret without its value", step.secret, saved, err)
+		}
+		found, err := connections.Find(ctx, tenant.ID, connection.ID)
+		if err != nil || found == nil || found.SecretReference != step.want || found.DisplayName != saved.DisplayName {
+			t.Fatalf("Find after Update(%q)=(%+v,%v), want secret %q", step.secret, found, err, step.want)
+		}
 	}
 }
 
@@ -135,7 +134,7 @@ func TestConnectionRepositoryRoundTrip(t *testing.T) {
 	ctx, now := context.Background(), pgtest.Now()
 	connections := &db_postgres.ConnectionRepository{Pool: pool}
 	connection := testConnection(t, tenant.ID, now)
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatalf("Save connection: %v", err)
 	}
 	if found, err := connections.Find(ctx, tenant.ID, connection.ID); err != nil || found == nil || found.SecretReference != connection.SecretReference {
@@ -149,7 +148,7 @@ func TestAttemptStoreConsumesOnceAndScopesTenant(t *testing.T) {
 	ctx, now := context.Background(), time.Now().UTC()
 	connections := &db_postgres.ConnectionRepository{Pool: pool}
 	connection := testConnection(t, tenantA.ID, now)
-	if err := connections.Save(ctx, connection); err != nil {
+	if err := connections.Create(ctx, connection); err != nil {
 		t.Fatal(err)
 	}
 	attempts := &db_postgres.AttemptStore{Pool: pool}
@@ -157,7 +156,7 @@ func TestAttemptStoreConsumesOnceAndScopesTenant(t *testing.T) {
 		State: "state", TenantID: tenantA.ID, ProviderID: connection.ID, Protocol: federationdomain.ProtocolOIDC,
 		CreatedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
-	if err := attempts.Save(ctx, attempt); err != nil {
+	if err := attempts.Create(ctx, attempt); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := attempts.Consume(ctx, tenantB.ID, attempt.State, now); !errors.Is(err, federationports.ErrAttemptNotFound) {

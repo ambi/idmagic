@@ -93,7 +93,7 @@ func seedAgent(ctx context.Context, t *testing.T, repo agentports.AgentRepositor
 		OwnerUserID: ownerUserID, Status: idmdomain.AgentStatusActive,
 		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}
-	if err := repo.Save(ctx, agent); err != nil {
+	if err := repo.Create(ctx, agent); err != nil {
 		t.Fatalf("seed agent %s: %v", id, err)
 	}
 }

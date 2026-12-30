@@ -68,11 +68,17 @@ func reconcileConnection(ctx context.Context, deps ReconcileDeps, conn provision
 	plan := provisioningdomain.PlanReconciliation(in)
 	if plan.QuarantineReason != "" {
 		// インクリメンタル同期の開始時に読んだ接続ではなく最新の接続を隔離し、その間の管理操作を上書きしない。
-		current, err := deps.ConnectionRepo.Find(ctx, conn.TenantID, conn.ApplicationID)
-		if err != nil || current == nil || current.Health == provisioningdomain.HealthQuarantined {
+		current, err := deps.ConnectionRepo.Update(ctx, conn.TenantID, conn.ApplicationID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+			return nil, current.Quarantine(plan.QuarantineReason, now)
+		})
+		if errors.Is(err, provisioningdomain.ErrConnectionAlreadyQuarantined) {
+			return 0, nil
+		}
+		if err != nil || current == nil {
 			return 0, err
 		}
-		return 0, quarantineConnection(ctx, deps.ConnectionRepo, deps.Emit, deps.Notifier, current, plan.QuarantineReason, now)
+		announceQuarantine(ctx, deps.Emit, deps.Notifier, current, plan.QuarantineReason, now)
+		return 0, nil
 	}
 	created := 0
 	for _, action := range plan.Actions {

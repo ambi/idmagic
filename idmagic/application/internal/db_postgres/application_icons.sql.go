@@ -10,6 +10,34 @@ import (
 	"time"
 )
 
+const createApplicationIcon = `-- name: CreateApplicationIcon :exec
+INSERT INTO application_icons (id, application_id, content_type, size_bytes, data, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateApplicationIconParams struct {
+	ID            string
+	ApplicationID string
+	ContentType   string
+	SizeBytes     int32
+	Data          []byte
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) CreateApplicationIcon(ctx context.Context, arg CreateApplicationIconParams) error {
+	_, err := q.db.Exec(ctx, createApplicationIcon,
+		arg.ID,
+		arg.ApplicationID,
+		arg.ContentType,
+		arg.SizeBytes,
+		arg.Data,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const deleteApplicationIconsByApplication = `-- name: DeleteApplicationIconsByApplication :exec
 DELETE FROM application_icons i WHERE i.application_id = $2
   AND EXISTS (SELECT 1 FROM applications a WHERE a.tenant_id = $1 AND a.id = $2)
@@ -62,37 +90,4 @@ func (q *Queries) GetApplicationIcon(ctx context.Context, arg GetApplicationIcon
 		&i.UpdatedAt,
 	)
 	return &i, err
-}
-
-const upsertApplicationIcon = `-- name: UpsertApplicationIcon :exec
-INSERT INTO application_icons (id, application_id, content_type, size_bytes, data, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (id) DO UPDATE SET
-  content_type = EXCLUDED.content_type,
-  size_bytes = EXCLUDED.size_bytes,
-  data = EXCLUDED.data,
-  updated_at = EXCLUDED.updated_at
-`
-
-type UpsertApplicationIconParams struct {
-	ID            string
-	ApplicationID string
-	ContentType   string
-	SizeBytes     int32
-	Data          []byte
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-}
-
-func (q *Queries) UpsertApplicationIcon(ctx context.Context, arg UpsertApplicationIconParams) error {
-	_, err := q.db.Exec(ctx, upsertApplicationIcon,
-		arg.ID,
-		arg.ApplicationID,
-		arg.ContentType,
-		arg.SizeBytes,
-		arg.Data,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
 }

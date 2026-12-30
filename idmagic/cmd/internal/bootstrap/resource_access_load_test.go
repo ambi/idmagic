@@ -22,6 +22,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -244,10 +248,10 @@ func newResourceLoadFixture(tb testing.TB, settings map[string]string) *resource
 		ID: pgfixtures.NewUUID(tb), TenantID: tenant.ID, PreferredUsername: pgfixtures.UniqueID("load-owner"),
 		Roles: []string{"admin"}, PasswordHash: "unused", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := deps.IdManagement.UserRepo.Save(ctx, owner); err != nil {
+	if err := testing_put.User(ctx, deps.IdManagement.UserRepo, owner); err != nil {
 		tb.Fatal(err)
 	}
-	if err := deps.IdManagement.AgentRepo.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, deps.IdManagement.AgentRepo, &agentdomain.Agent{
 		ID: f.agentID, TenantID: tenant.ID, Name: f.agentClient,
 		OwnerUserID: owner.ID, Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -255,7 +259,7 @@ func newResourceLoadFixture(tb testing.TB, settings map[string]string) *resource
 	}
 	hash := oauthdomain.HashClientSecret(f.secret)
 	for _, client := range []string{f.agentClient, f.evaluator} {
-		if err := deps.OAuth2.ClientRepo.Save(ctx, &oauthdomain.OAuth2Client{
+		if err := testing_oauth2.PutClient(ctx, deps.OAuth2.ClientRepo, &oauthdomain.OAuth2Client{
 			TenantID: tenant.ID, ClientID: client,
 			ClientType: spec.ClientConfidential, ClientSecretHash: &hash, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: "PS256",
@@ -272,7 +276,7 @@ func newResourceLoadFixture(tb testing.TB, settings map[string]string) *resource
 		tb.Fatalf("評価クライアントの認証情報の一覧: %v", err)
 	}
 	serverID := pgfixtures.NewUUID(tb)
-	if err := deps.OAuth2.McpResourceServerRepo.Save(ctx, &oauthdomain.McpResourceServer{
+	if err := testing_oauth2.PutMcpResourceServer(ctx, deps.OAuth2.McpResourceServerRepo, &oauthdomain.McpResourceServer{
 		ID: serverID, TenantID: tenant.ID,
 		Resource: f.resource, Name: f.evaluator, State: oauthdomain.McpResourceServerActive,
 		Scopes: []string{"tools:read"}, ClientID: f.evaluator,

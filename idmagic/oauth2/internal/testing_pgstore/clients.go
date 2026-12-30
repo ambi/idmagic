@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	clientpg "github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_postgres"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -23,7 +25,7 @@ type OAuth2ClientRepository struct {
 func (r *OAuth2ClientRepository) Seed(client *oauthdomain.OAuth2Client) {
 	r.tb.Helper()
 	FillRequired(client)
-	if err := r.Save(context.Background(), client); err != nil {
+	if err := testing_oauth2.PutClient(context.Background(), r.OAuth2ClientRepository, client); err != nil {
 		r.tb.Fatalf("seed client %s: %v", client.ClientID, err)
 	}
 	if client.ApplicationID != "" {

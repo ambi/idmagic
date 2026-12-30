@@ -152,7 +152,7 @@ func StartApproval(ctx context.Context, deps StartApprovalDeps, in StartApproval
 	if err := rec.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.Store.Save(ctx, rec); err != nil {
+	if err := deps.Store.Create(ctx, rec); err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &oauthdomain.BackchannelAuthRequested{

@@ -234,7 +234,7 @@ func approvedStore(t *testing.T, now time.Time) *pgstore.ApprovalRequestStore {
 	if err := store.DeleteAllForSub(evalTenantContext(), evalAlice); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(evalTenantContext(), &approvaldomain.ApprovalRequest{
+	if err := store.Create(evalTenantContext(), &approvaldomain.ApprovalRequest{
 		ID: evalApproval, ClientID: "agent-client", UserID: evalAlice, AuthReqIDHash: "hash", IntervalSeconds: 5,
 		State: spec.ApprovalConsumed, AuthorizationDetails: []spec.AuthorizationDetail{approvedDetail()},
 		RequestedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute),
@@ -483,7 +483,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 		t.Helper()
 		seedEvalParties(t)
 		store := pgstore.NewApprovalRequestStore(t)
-		if err := store.Save(evalTenantContext(), &approvaldomain.ApprovalRequest{
+		if err := store.Create(evalTenantContext(), &approvaldomain.ApprovalRequest{
 			ID: evalApproval, ClientID: "agent-client", UserID: evalAlice, AuthReqIDHash: "hash", IntervalSeconds: 5,
 			State: spec.ApprovalConsumed, AuthorizationDetails: []spec.AuthorizationDetail{approvedDetail()},
 			RequestedAt: now.Add(-time.Hour), ExpiresAt: now.Add(-time.Minute),

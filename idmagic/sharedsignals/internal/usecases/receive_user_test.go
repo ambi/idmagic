@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -63,7 +65,7 @@ func TestReceiveSecurityEventRevokesUser(t *testing.T) {
 			seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 			users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 			for id, tenant := range map[string]string{localUser: tenantID, foreignUser: rows.ID("other-tenant")} {
-				if err := users.Save(context.Background(), &userdomain.User{ID: id, TenantID: tenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
+				if err := testing_put.User(context.Background(), users, &userdomain.User{ID: id, TenantID: tenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 					t.Fatal(err)
 				}
 			}

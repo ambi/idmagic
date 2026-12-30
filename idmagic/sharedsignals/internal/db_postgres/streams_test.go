@@ -18,7 +18,7 @@ func TestSsfReceiverConfigRepository_CascadesOnStreamDelete(t *testing.T) {
 	tenant := seedTenant(t, db)
 
 	s := newStream(t, tenant.ID, ssdomain.SsfStreamDirectionReceive)
-	if err := streamRepo.Save(context.Background(), s); err != nil {
+	if err := streamRepo.Create(context.Background(), s); err != nil {
 		t.Fatalf("Save stream: %v", err)
 	}
 	uri := "https://issuer.example/.well-known/jwks.json"
@@ -26,11 +26,11 @@ func TestSsfReceiverConfigRepository_CascadesOnStreamDelete(t *testing.T) {
 		StreamID: s.ID, TrustedIssuer: "https://issuer.example", JWKSURI: &uri,
 		AcceptedAudiences: []string{"https://idmagic.example/ssf"},
 	}
-	if err := configRepo.Save(context.Background(), tenant.ID, cfg); err != nil {
+	if err := configRepo.Create(context.Background(), tenant.ID, cfg); err != nil {
 		t.Fatalf("Save config: %v", err)
 	}
 
-	if err := streamRepo.Delete(context.Background(), tenant.ID, s.ID); err != nil {
+	if _, err := streamRepo.Delete(context.Background(), tenant.ID, s.ID); err != nil {
 		t.Fatalf("Delete stream: %v", err)
 	}
 	gone, err := configRepo.FindByStream(context.Background(), tenant.ID, s.ID)
@@ -48,7 +48,7 @@ func TestSsfStreamRepositoryRejectsAStoredStreamThatBreaksItsInvariant(t *testin
 	ctx := context.Background()
 	repo := &SsfStreamRepository{Pool: db}
 	s := newStream(t, seedTenant(t, db).ID, ssdomain.SsfStreamDirectionReceive)
-	if err := repo.Save(ctx, s); err != nil {
+	if err := repo.Create(ctx, s); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := repo.FindByID(ctx, s.TenantID, s.ID); err != nil || got == nil {

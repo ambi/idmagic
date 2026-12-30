@@ -70,8 +70,8 @@ func roundTrip(t *testing.T, f Fixture) {
 	full.PasswordPolicyUpdatedAt, full.MaxDelegationDepth, full.TrustedDeviceMaxAgeSeconds, full.DefaultLocale = &updatedAt, &depth, &trusted, &locale
 	full.UpdatedAt, full.DisabledAt = updatedAt, &disabledAt
 	testing_roundtrip.RequireFullyPopulated(t, full, quotaOwned...)
-	if err := f.Repository.Save(ctx, &full); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Repository.Create(ctx, &full); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 	got := find(t, f, full.ID)
 	if got == nil {
@@ -83,9 +83,19 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindByRealm = (%+v, %v)", byRealm, err)
 	}
 	testing_roundtrip.AssertEqual(t, full, *byRealm, quotaOwned...)
-	testing_invariants.RequireRejected(t, full,
-		func(tenant *tenancydomain.Tenant) error { return f.Repository.Save(ctx, tenant) },
-		func() (*tenancydomain.Tenant, error) { return find(t, f, full.ID), nil })
+	create, load := func(tenant *tenancydomain.Tenant) error { return f.Repository.Create(ctx, tenant) }, func() (*tenancydomain.Tenant, error) { return find(t, f, full.ID), nil }
+	testing_invariants.RequireRejected(t, full, create, load)
+	testing_invariants.RequireRejected(t, full, func(tenant *tenancydomain.Tenant) error {
+		_, err := f.Repository.Update(ctx, full.ID, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error) { return tenant, nil })
+		return err
+	}, load)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Repository.Update(ctx, full.ID, func(current *tenancydomain.Tenant) (*tenancydomain.Tenant, error) { during(); return current, nil })
+		return err
+	})
+	recreated := *f.Tenant
+	recreated.DisplayName = "Recreated"
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, create, load)
 	all, err := f.Repository.FindAll(ctx)
 	if err != nil {
 		t.Fatalf("FindAll: %v", err)
@@ -103,8 +113,14 @@ func roundTrip(t *testing.T, f Fixture) {
 	}
 	// 上書きを外して保存すると、上書きのない設定として読み戻す。
 	cleared := *f.Tenant
-	if err := f.Repository.Save(ctx, &cleared); err != nil {
-		t.Fatalf("Save cleared: %v", err)
+	if updated, err := f.Repository.Update(ctx, full.ID, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error) { return &cleared, nil }); err != nil || updated == nil {
+		t.Fatalf("Update cleared = (%+v, %v)", updated, err)
+	}
+	if missing, err := f.Repository.Update(ctx, "00000000-0000-4000-8000-0000000000ff", func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
+		t.Error("存在しないテナントの Update が change を呼んだ")
+		return nil, errNoChange
+	}); err != nil || missing != nil {
+		t.Fatalf("存在しないテナントの Update = (%+v, %v)", missing, err)
 	}
 	if got := find(t, f, full.ID); got == nil {
 		t.Fatal("上書きを外したテナントを読めない")
@@ -121,8 +137,8 @@ var errNoChange = errors.New("contract: no change")
 func update(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
-	if err := f.Repository.Save(ctx, f.Tenant); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Repository.Create(ctx, f.Tenant); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 	updated, err := f.Repository.Update(ctx, f.Tenant.ID, func(current *tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
 		if current == nil {
@@ -151,8 +167,8 @@ func update(t *testing.T, f Fixture) {
 func discard(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
-	if err := f.Repository.Save(ctx, f.Tenant); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Repository.Create(ctx, f.Tenant); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 	if err := f.Repository.Discard(ctx, f.Tenant.ID); err != nil {
 		t.Fatalf("Discard: %v", err)
@@ -179,8 +195,8 @@ func listPage(t *testing.T, f Fixture) {
 		}
 		tenant := *f.Tenant
 		tenant.ID, tenant.Realm = id, "page-"+id[:8]
-		if err := f.Repository.Save(ctx, &tenant); err != nil {
-			t.Fatalf("Save: %v", err)
+		if err := f.Repository.Create(ctx, &tenant); err != nil {
+			t.Fatalf("Create: %v", err)
 		}
 	}
 	tenants, err := f.Repository.FindAll(ctx)

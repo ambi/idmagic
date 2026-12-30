@@ -662,37 +662,48 @@ func DeleteUser(ctx context.Context, deps AdminUserDeps, in DeleteUserInput) err
 	if deps.UserCredentials == nil {
 		return errors.New("user credential purger is required")
 	}
-	tombstone := anonymizeUser(user, now)
-	tombstone.Lifecycle.PendingPurge = &userdomain.PendingPurge{
-		Step: userdomain.PurgeStepReleaseUsage, ActorUserID: in.ActorUserID, Reason: in.Reason,
-	}
-	if err := tombstone.Validate(); err != nil {
-		return err
-	}
-	stored, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+	// 読んだ後に確定した変更で判断し直すよう、固定した最新の行から Tombstone を作る。
+	tombstone, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
 		if in.CheckCurrent != nil {
 			if err := in.CheckCurrent(current); err != nil {
 				return false, err
 			}
 		}
-		*current = *tombstone
-		return true, nil
+		if in.ActorUserID == current.ID && hasPrivilegedRole(current.Roles) {
+			return false, ErrSelfDeleteForbidden
+		}
+		*current = *anonymizeUser(current, now)
+		current.Lifecycle.PendingPurge = &userdomain.PendingPurge{
+			Step: userdomain.PurgeStepReleaseUsage, ActorUserID: in.ActorUserID, Reason: in.Reason,
+		}
+		return true, current.Validate()
 	})
 	if err != nil {
 		return err
 	}
-	if stored == nil {
-		if in.CheckCurrent != nil {
-			return kernel.ErrPreconditionFailed
-		}
+	if tombstone != nil {
+		return finishPurge(ctx, deps, tombstone, now)
+	}
+	if in.CheckCurrent != nil {
+		return kernel.ErrPreconditionFailed
+	}
+	// 読んだ後に別の完全削除が Tombstone にしていれば、残った手順だけを行う。
+	tombstone, err = deps.UserRepo.FindBySubIncludingDeleted(ctx, in.Sub)
+	if err != nil {
+		return err
+	}
+	if tombstone == nil {
 		return idmusecases.ErrUserNotFound
+	}
+	if tombstone.Lifecycle.PendingPurge == nil {
+		return nil
 	}
 	return finishPurge(ctx, deps, tombstone, now)
 }
 
-// finishPurge は、Tombstone の PendingPurge が示す手順から完全削除を終える。冪等でない使用量の
-// 減算と UserDeleted の発行は、それぞれ終えるたびに PendingPurge を進めて保存するので、再実行が
-// 繰り返さない。関連する記録の削除は何度行っても同じ結果になる。
+// finishPurge は、Tombstone の PendingPurge が示す手順から完全削除を終える。関連する記録の削除は何度行っても
+// 同じ結果になる。使用量の減算は、手順を進めた呼び出しだけが行い、失敗したら手順を戻す。UserDeleted は、
+// 発行した後に手順を終えるので、発行の直後に止まると再実行がもう一度発行するが、失われることはない。
 func finishPurge(ctx context.Context, deps AdminUserDeps, tombstone *userdomain.User, now time.Time) error {
 	pending := *tombstone.Lifecycle.PendingPurge
 	if pending.Step == userdomain.PurgeStepReleaseUsage {
@@ -702,14 +713,16 @@ func finishPurge(ctx context.Context, deps AdminUserDeps, tombstone *userdomain.
 		if err := cascadeDeleteForSub(ctx, deps, tombstone.TenantID, tombstone.ID); err != nil {
 			return err
 		}
+		advanced, err := deps.UserRepo.AdvancePurge(ctx, tombstone.ID, userdomain.PurgeStepReleaseUsage, userdomain.PurgeStepAnnounce)
+		if err != nil || !advanced {
+			// 進められなければ、同時に進んだ別の完全削除が残りの手順を行う。
+			return err
+		}
 		if deps.QuotaRepo != nil {
 			if err := deps.QuotaRepo.Decrement(ctx, tombstone.TenantID, tenancydomain.ResourceUsers, 1); err != nil {
-				return err
+				_, revertErr := deps.UserRepo.AdvancePurge(context.WithoutCancel(ctx), tombstone.ID, userdomain.PurgeStepAnnounce, userdomain.PurgeStepReleaseUsage)
+				return errors.Join(err, revertErr)
 			}
-		}
-		pending.Step = userdomain.PurgeStepAnnounce
-		if err := savePendingPurge(ctx, deps, tombstone, &pending); err != nil {
-			return err
 		}
 	}
 	if err := idmusecases.EmitRevoking(ctx, deps.Emit, deps.Revocation, &idmdomain.UserDeleted{
@@ -718,15 +731,8 @@ func finishPurge(ctx context.Context, deps AdminUserDeps, tombstone *userdomain.
 		return err
 	}
 	notifyProvisioning(ctx, deps, tombstone.TenantID, tombstone.ID, userports.ProvisioningUserDeleted, now)
-	return savePendingPurge(ctx, deps, tombstone, nil)
-}
-
-// savePendingPurge は Tombstone の PendingPurge だけを置き換えて保存する。保存済みの値を
-// 書き換えないよう複製する。
-func savePendingPurge(ctx context.Context, deps AdminUserDeps, tombstone *userdomain.User, pending *userdomain.PendingPurge) error {
-	updated := *tombstone
-	updated.Lifecycle.PendingPurge = pending
-	return deps.UserRepo.Save(ctx, &updated)
+	_, err := deps.UserRepo.AdvancePurge(ctx, tombstone.ID, userdomain.PurgeStepAnnounce, "")
+	return err
 }
 
 func hasPrivilegedRole(roles []string) bool {
@@ -890,9 +896,17 @@ func PurgeExpiredSoftDeleted(ctx context.Context, deps AdminUserDeps, now time.T
 		if !resumable && !expired {
 			continue
 		}
-		if err := DeleteUser(ctx, deps, DeleteUserInput{
-			ActorUserID: autoPurgeActor, Sub: user.ID, Reason: autoPurgeReason, Now: now,
-		}); err != nil {
+		in := DeleteUserInput{ActorUserID: autoPurgeActor, Sub: user.ID, Reason: autoPurgeReason, Now: now}
+		if !resumable {
+			// 候補を選んだ後に復元された User は消さない。
+			in.CheckCurrent = func(current *userdomain.User) error {
+				if current.Lifecycle.EffectiveStatus() != idmdomain.UserStatusPendingDeletion || !softDeleteExpired(current, now, grace) {
+					return kernel.ErrPreconditionFailed
+				}
+				return nil
+			}
+		}
+		if err := DeleteUser(ctx, deps, in); err != nil && !errors.Is(err, kernel.ErrPreconditionFailed) {
 			failures = append(failures, fmt.Errorf("purge user %s: %w", user.ID, err))
 		}
 	}

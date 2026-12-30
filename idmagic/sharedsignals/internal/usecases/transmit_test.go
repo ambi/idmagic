@@ -62,13 +62,13 @@ func newTransmitFixture(t *testing.T) *transmitFixture {
 	streams, deliveries := ssStores(t).StreamRepo, ssStores(t).DeliveryRepo
 	configs := ssStores(t).TransmitterConfigRepo
 	f := &transmitFixture{streams: streams, deliveries: deliveries, keys: keys, pusher: &recordingPusher{}, now: time.Date(2026, 8, 8, 12, 0, 0, 0, time.UTC)}
-	if err := streams.Save(t.Context(), &ssdomain.SsfStream{
+	if err := streams.Create(t.Context(), &ssdomain.SsfStream{
 		ID: rows.ID("s1"), TenantID: rows.ID("tenant-a"), Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
 		EventTypes: ssdomain.TransmittableEventTypes, CreatedAt: f.now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := configs.Save(t.Context(), rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: setAudience, MaxDeliveryAttempts: 8}); err != nil {
+	if err := configs.Create(t.Context(), rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: setAudience, MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	f.deps = ssusecases.DeliverDeps{
@@ -87,7 +87,7 @@ func (f *transmitFixture) send(t *testing.T, content func(*ssdomain.SecurityEven
 	if err := d.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.deliveries.Save(t.Context(), d); err != nil {
+	if err := f.deliveries.Create(t.Context(), d); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 10); err != nil {
@@ -285,7 +285,7 @@ func TestDeliveryFailsWithoutATenantIssuer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newTransmitFixture(t)
 			f.deps.IssuerFor = issuer
-			if err := f.deliveries.Save(t.Context(), &ssdomain.SecurityEventDelivery{
+			if err := f.deliveries.Create(t.Context(), &ssdomain.SecurityEventDelivery{
 				ID: rows.ID("d"), TenantID: rows.ID("tenant-a"), StreamID: rows.ID("s1"), SetJTI: "j", Status: ssdomain.SecurityEventDeliveryStatusPending,
 				CreatedAt: f.now, Verification: &ssdomain.VerificationEvent{},
 			}); err != nil {

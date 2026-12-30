@@ -22,6 +22,14 @@ import (
 	"testing"
 	"time"
 
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
@@ -70,6 +78,7 @@ const (
 )
 
 type tiFixture struct {
+	db              sharedpg.DB
 	base            string
 	assertionKey    *rsa.PrivateKey
 	tenants         tenantports.TenantRepository
@@ -91,7 +100,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 
 	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	secretHash := oauthdomain.HashClientSecret(tiClientSecret)
-	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{tiRedirectURI},
@@ -107,7 +116,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		CreatedAt:                now,
 	}))
 	// public クライアントは client_credentials を宣言していても使えない。
-	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiPublicClientID, ClientType: spec.ClientPublic,
 		RedirectURIs:             []string{tiRedirectURI},
@@ -121,7 +130,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 	}))
 	// client_credentials だけを使うクライアント。利用者の主体を要るスコープを登録しないので、
 	// 登録したスコープ全体をそのまま要求として扱える。
-	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiM2MClientID, ClientSecretHash: &secretHash,
 		ClientType:               spec.ClientConfidential,
@@ -132,7 +141,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 	}))
-	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiAssertionClient, ClientType: spec.ClientConfidential,
 		RedirectURIs:            []string{tiRedirectURI},
@@ -156,35 +165,35 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		t.Fatal(err)
 	}
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: tiUserID, PreferredUsername: tiUsername, PasswordHash: passwordHash,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	}))
 
 	resourceServers := oauth2.NewPostgresModule(rows.Isolated(t)).McpResourceServerRepo
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-orders"), Resource: tiResource, Name: "Orders API",
 		Scopes: []string{"openid", "profile", "offline_access", "read", "write"},
 		State:  oauthdomain.McpResourceServerActive,
 	}))
 	// MCP のリソースサーバー。OpenID Connect のスコープも offline_access も登録しない。
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-mcp"), Resource: tiMcpResource, Name: "MCP",
 		Scopes: []string{"read", "tools:call"}, State: oauthdomain.McpResourceServerActive,
 	}))
 	// どのクライアントにも登録していないスコープだけを持つ MCP のリソースサーバー。
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-mcp-unshared"), Resource: tiUnsharedResource, Name: "MCP unshared",
 		Scopes: []string{"tools:call"}, State: oauthdomain.McpResourceServerActive,
 	}))
 	// 無効な資源サーバー。登録済みでも `Active` でなければ audience にできない。
-	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+	mustSave(t, testing_oauth2.PutMcpResourceServer(context.Background(), resourceServers, &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-invoices"), Resource: tiOtherResource, Name: "Invoices API",
 		Scopes: []string{"read"}, State: oauthdomain.McpResourceServerDisabled,
 	}))
 
 	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
@@ -236,7 +245,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return &tiFixture{
-		base: server.URL + "/realms/default", assertionKey: assertionKey,
+		db: rows.Isolated(t), base: server.URL + "/realms/default", assertionKey: assertionKey,
 		tenants: tenants, refreshTokens: refreshTokens, resourceServers: resourceServers, codes: codes, events: events, users: users,
 	}
 }

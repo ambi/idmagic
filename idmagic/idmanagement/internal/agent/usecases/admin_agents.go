@@ -188,7 +188,7 @@ func RegisterAgent(ctx context.Context, deps AdminAgentDeps, in RegisterAgentInp
 		return nil, err
 	}
 	defer reservation.Release(ctx)
-	if err := deps.AgentRepo.Save(ctx, agent); err != nil {
+	if err := deps.AgentRepo.Create(ctx, agent); err != nil {
 		return nil, err
 	}
 	reservation.Keep()

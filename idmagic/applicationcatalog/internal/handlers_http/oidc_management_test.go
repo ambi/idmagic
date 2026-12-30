@@ -37,7 +37,7 @@ func TestOIDCConfigurationPreservesManagedValues(t *testing.T) {
 		McpEntitlementResourceIDs: []string{"resource-server"},
 	}
 	client.ClaimPolicy.NameID.SourceAttribute = "employee_id"
-	if err := repo.Save(ctx, client); err != nil {
+	if err := repo.Create(ctx, client); err != nil {
 		t.Fatal(err)
 	}
 	want := &oidcConfig{
@@ -175,7 +175,7 @@ func TestOIDCQueriesPreserveMissingValuesAndErrors(t *testing.T) {
 		t.Fatalf("config error=%v", err)
 	}
 	name := "Payroll"
-	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{
+	if err := repo.Create(ctx, &oauthdomain.OAuth2Client{
 		TenantID: rows.ID("tenant-a"), ClientID: "client", ClientType: spec.ClientConfidential, ClientName: &name, CreatedAt: now, UpdatedAt: now,
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,

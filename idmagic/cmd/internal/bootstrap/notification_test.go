@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
@@ -24,14 +26,17 @@ func TestAssembleNotificationAppliesTenantOverrides(t *testing.T) {
 		BrandingRepo:          module.BrandingRepo,
 		NotificationTemplates: templates,
 	}}
-	if err := tenants.Save(ctx, &tenancydomain.Tenant{
+	if err := testing_tenant.Put(ctx, tenants, &tenancydomain.Tenant{
 		ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := templates.Save(ctx, &notificationports.TemplateOverride{
+	override := &notificationports.TemplateOverride{
 		TenantID: rows.ID("tenant-a"), Key: notificationports.TemplateKeyPasswordReset, Locale: "en",
 		Subject: "OVERRIDDEN", BodyText: "{{reset_url}}", BodyHTML: "<p>{{reset_url}}</p>",
+	}
+	if _, err := templates.Update(ctx, override.TenantID, override.Key, override.Locale, func(*notificationports.TemplateOverride) (*notificationports.TemplateOverride, error) {
+		return override, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +78,7 @@ func TestAssembleNotificationUsesTenantDefaultLocale(t *testing.T) {
 	module := tenancy.NewPostgresModule(rows.Isolated(t))
 	tenants := module.TenantRepo
 	locale := "ja"
-	if err := tenants.Save(ctx, &tenancydomain.Tenant{
+	if err := testing_tenant.Put(ctx, tenants, &tenancydomain.Tenant{
 		ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DefaultLocale: &locale,
 	}); err != nil {

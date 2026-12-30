@@ -30,6 +30,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	manifestadapter "github.com/ambi/idmagic/idmagic/seeding"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -504,7 +506,7 @@ func TestSeedRefusesManualDriftAndKeepsTheChangedValue(t *testing.T) {
 			}
 			const manual = "manual-drift"
 			client.Scope = manual
-			if err := deps.OAuth2.ClientRepo.Save(ctx, client); err != nil {
+			if err := testing_oauth2.PutClient(ctx, deps.OAuth2.ClientRepo, client); err != nil {
 				t.Fatalf("Save(manual drift): %v", err)
 			}
 

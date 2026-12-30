@@ -19,6 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -156,7 +160,7 @@ func seedOwnedAgent(t *testing.T, s *stack.Stack, agentID string) *testing_clien
 	now := pgtest.Now()
 	clientID := "agent-client-" + strings.ToLower(agentID)
 	credential := testing_clientauth.NewPrivateKeyJWT(t, clientID)
-	if err := s.Clients.Save(t.Context(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(t.Context(), s.Clients, &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID,
 		ClientType:               spec.ClientConfidential,
 		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
@@ -169,7 +173,7 @@ func seedOwnedAgent(t *testing.T, s *stack.Stack, agentID string) *testing_clien
 	}); err != nil {
 		t.Fatalf("seed agent client %s: %v", clientID, err)
 	}
-	if err := s.Agents.Save(context.Background(), &agentdomain.Agent{
+	if err := testing_put.Agent(context.Background(), s.Agents, &agentdomain.Agent{
 		ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stack.UserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

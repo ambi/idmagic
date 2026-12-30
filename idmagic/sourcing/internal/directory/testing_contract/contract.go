@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
 	directoryinternalports "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/ports"
 )
@@ -101,6 +102,11 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got, _ := f.Repository.Find(ctx, f.TenantID, later.ID); got.LastSeenAt != nil {
 		t.Fatalf("an awaiting connector recorded last seen %v", got.LastSeenAt)
 	}
+
+	recreated := first
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated,
+		func(c *directorydomain.Connector) error { return f.Repository.Create(ctx, *c) },
+		func() (*directorydomain.Connector, error) { return f.Repository.Find(ctx, f.TenantID, first.ID) })
 
 	disabled, _ := enrolled.Disable(base.Add(3 * time.Second))
 	disabled.Thresholds = directorydomain.DisableThresholds{Count: 7, Percent: 51}

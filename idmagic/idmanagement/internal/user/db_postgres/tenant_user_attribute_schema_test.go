@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/user/testing_contract"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -36,7 +38,7 @@ func TestTenantUserAttributeSchemaRepositoryRoundTrip(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if err := repo.Save(ctx, schema); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, repo, schema); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 

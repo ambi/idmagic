@@ -22,7 +22,7 @@ func TestPARStoreRejectsAStoredRequestThatBreaksItsInvariant(t *testing.T) {
 		RequestURI: "urn:ietf:params:oauth:request_uri:" + newUUID(t), ClientID: "client",
 		Parameters: map[string]string{"scope": "openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Minute),
 	}
-	if err := store.Save(ctx, rec); err != nil {
+	if err := store.Create(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := store.Find(ctx, rec.RequestURI); err != nil || got == nil {

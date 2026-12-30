@@ -209,7 +209,7 @@ func isStateMismatch(rejected federationdomain.FederatedLoginRejected) bool {
 // を観測するためである。
 type failingAttemptStore struct{ err error }
 
-func (s failingAttemptStore) Save(context.Context, *federationdomain.FederatedLoginAttempt) error {
+func (s failingAttemptStore) Create(context.Context, *federationdomain.FederatedLoginAttempt) error {
 	return s.err
 }
 

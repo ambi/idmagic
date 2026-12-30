@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
@@ -42,7 +44,7 @@ func TestRequestPasswordResetSendsOnlyForVerifiedEmail(t *testing.T) {
 	emailSender := &email_memory.NoopEmailSender{}
 	email := "alice@example.com"
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: resetUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -127,7 +129,7 @@ func newResetFixture(t *testing.T) *resetFixture {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
-	if err := users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: resetUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: currentHash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
@@ -141,7 +143,7 @@ func newResetFixture(t *testing.T) *resetFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(testing_tenant.Default(context.Background()), issued.Envelope); err != nil {
+	if err := store.Create(testing_tenant.Default(context.Background()), issued.Envelope); err != nil {
 		t.Fatal(err)
 	}
 	return &resetFixture{
@@ -349,7 +351,7 @@ func TestRequestPasswordResetLocalizesToTheRecipientLocale(t *testing.T) {
 	email := "hanako@example.com"
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: pgstore.ID("user-hanako"), TenantID: pgstore.DefaultTenant, PreferredUsername: "hanako", PasswordHash: "unused",
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 		Attributes: map[string]userdomain.AttributeValue{
@@ -393,7 +395,7 @@ func TestRequestPasswordResetFallsBackToSystemDefaultLocale(t *testing.T) {
 	email := "bob@example.com"
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := userRepo.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), userRepo, &userdomain.User{
 		ID: pgstore.ID("user-bob"), TenantID: pgstore.DefaultTenant, PreferredUsername: "bob", PasswordHash: "unused",
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

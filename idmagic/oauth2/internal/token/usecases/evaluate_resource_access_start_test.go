@@ -219,7 +219,7 @@ func TestApprovalReferencesOnlyTheirOwnStartedApproval(t *testing.T) {
 			if err := f.store.DeleteAllForSub(evalTenantContext(), evalAlice); err != nil {
 				t.Fatal(err)
 			}
-			if err := f.store.Save(evalTenantContext(), rec); err != nil {
+			if err := f.store.Create(evalTenantContext(), rec); err != nil {
 				t.Fatal(err)
 			}
 		}

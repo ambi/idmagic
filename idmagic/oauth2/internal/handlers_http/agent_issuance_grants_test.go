@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -64,12 +66,13 @@ func (f agentIssuanceFixture) setState(t *testing.T, status idmdomain.AgentStatu
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	now := clock.Now()
-	const ownerID = "issuance-owner"
+	// 完全削除した所有者は戻せないので、所有者は状態ごとに別の User にし、Agent の所有者を付け替える。
+	ownerID := "issuance-owner-" + ownerState
 	ownerStatus := map[string]idmdomain.UserStatus{
 		"active": idmdomain.UserStatusActive, "disabled": idmdomain.UserStatusDisabled, "deleted": idmdomain.UserStatusDeleted,
 	}[ownerState]
 	seedUsers(t, f.users, activeUser(pgstore.ID(ownerID), ownerID, withStatus(ownerStatus)))
-	if err := f.agents.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, f.agents, &agentdomain.Agent{
 		ID: pgstore.ID("agent-issuance"), TenantID: tenancydomain.DefaultTenantID, Name: "issuance",
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID(ownerID), Status: status,
 		CreatedAt: now, UpdatedAt: now,

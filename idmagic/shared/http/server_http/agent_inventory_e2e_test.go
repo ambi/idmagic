@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -84,7 +86,7 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 	longAgo := now.Add(-200 * 24 * time.Hour)
 	departedID := rows.ID("inventory-departed-owner")
 
-	if err := s.Users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, s.Users, &userdomain.User{
 		ID: departedID, PreferredUsername: "departed", PasswordHash: "unused", TenantID: tenancydomain.DefaultTenantID,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -93,7 +95,7 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 	seed := func(id, owner string, status idmdomain.AgentStatus, createdAt time.Time, clientID string) {
 		t.Helper()
 		agentID := rows.ID(id)
-		if err := s.Agents.Save(ctx, &agentdomain.Agent{
+		if err := testing_put.Agent(ctx, s.Agents, &agentdomain.Agent{
 			ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 			OwnerUserID: owner, Status: status, CreatedAt: createdAt, UpdatedAt: createdAt,
 		}); err != nil {

@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
+
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
@@ -87,7 +91,7 @@ func applicationRoundTrip(t *testing.T, f Fixture) {
 	}
 	policy := &policydomain.AppSignInPolicy{TenantID: f.TenantA, ApplicationID: f.ApplicationID, Rules: fullRules(f), CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second)}
 	testing_roundtrip.RequireFullyPopulated(t, *policy, trustedDeviceFalse)
-	if err := f.Applications.Save(ctx, policy); err != nil {
+	if err := testing_signinpolicy.PutApplication(ctx, f.Applications, policy); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got := getApplication(t, f, f.TenantA, f.ApplicationID)
@@ -114,7 +118,7 @@ func applicationRoundTrip(t *testing.T, f Fixture) {
 func applicationTenant(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
-	if err := f.Applications.Save(ctx, &policydomain.AppSignInPolicy{TenantID: f.TenantA, ApplicationID: f.ApplicationID, Rules: fullRules(f), CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
+	if err := testing_signinpolicy.PutApplication(ctx, f.Applications, &policydomain.AppSignInPolicy{TenantID: f.TenantA, ApplicationID: f.ApplicationID, Rules: fullRules(f), CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if got := getApplication(t, f, f.TenantB, f.ApplicationID); got != nil {
@@ -141,7 +145,7 @@ func applicationUpdate(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
 	other := &policydomain.AppSignInPolicy{TenantID: f.TenantA, ApplicationID: f.OtherApplicationID, Rules: fullRules(f), CreatedAt: f.Now, UpdatedAt: f.Now}
-	if err := f.Applications.Save(ctx, other); err != nil {
+	if err := testing_signinpolicy.PutApplication(ctx, f.Applications, other); err != nil {
 		t.Fatalf("Save other: %v", err)
 	}
 	updated, err := f.Applications.Update(ctx, f.TenantA, f.ApplicationID, func(current *policydomain.AppSignInPolicy) (*policydomain.AppSignInPolicy, error) {
@@ -153,6 +157,13 @@ func applicationUpdate(t *testing.T, f Fixture) {
 	if err != nil || updated == nil || len(updated.Rules) != 1 {
 		t.Fatalf("Update = (%+v, %v)", updated, err)
 	}
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Applications.Update(ctx, f.TenantA, f.ApplicationID, func(current *policydomain.AppSignInPolicy) (*policydomain.AppSignInPolicy, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	if _, err := f.Applications.Update(ctx, f.TenantA, f.ApplicationID, func(current *policydomain.AppSignInPolicy) (*policydomain.AppSignInPolicy, error) {
 		current.Rules = nil
 		return nil, errNoChange
@@ -179,7 +190,7 @@ func defaults(t *testing.T, f Fixture) {
 	}
 	policy := &policydomain.TenantDefaultSignInPolicy{TenantID: f.TenantA, Rules: fullRules(f), CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second)}
 	testing_roundtrip.RequireFullyPopulated(t, *policy, trustedDeviceFalse)
-	if err := f.Defaults.Save(ctx, policy); err != nil {
+	if err := testing_signinpolicy.PutDefault(ctx, f.Defaults, policy); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := f.Defaults.Get(ctx, f.TenantA)
@@ -190,6 +201,13 @@ func defaults(t *testing.T, f Fixture) {
 	if leaked, err := f.Defaults.Get(ctx, f.TenantB); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの Get = (%+v, %v)", leaked, err)
 	}
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Defaults.Update(ctx, f.TenantA, func(current *policydomain.TenantDefaultSignInPolicy) (*policydomain.TenantDefaultSignInPolicy, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	if _, err := f.Defaults.Update(ctx, f.TenantA, func(current *policydomain.TenantDefaultSignInPolicy) (*policydomain.TenantDefaultSignInPolicy, error) {
 		current.Rules = nil
 		return nil, errNoChange
@@ -238,6 +256,13 @@ func agents(t *testing.T, f Fixture) {
 	if leaked, other := get(f.TenantB, f.AgentID), get(f.TenantA, f.OtherAgentID); leaked != nil || other != nil {
 		t.Fatalf("別のテナントの Get = %+v、ほかの Agent の Get = %+v", leaked, other)
 	}
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Agents.Update(ctx, f.TenantA, f.AgentID, func(current *policydomain.AgentSignInPolicy) (*policydomain.AgentSignInPolicy, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
 	if _, err := f.Agents.Update(ctx, f.TenantA, f.AgentID, func(current *policydomain.AgentSignInPolicy) (*policydomain.AgentSignInPolicy, error) {
 		current.Rules = nil
 		return nil, errNoChange

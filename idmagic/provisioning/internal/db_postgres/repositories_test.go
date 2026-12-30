@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,7 +49,7 @@ func seedApplication(tb testing.TB, pool *pgxpool.Pool, tenantID string) *appdom
 	if err := application.NewPostgresModule(pool, application.ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
 		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
-	}).Repo.Save(context.Background(), app); err != nil {
+	}).Repo.Create(context.Background(), app); err != nil {
 		tb.Fatalf("seed application: %v", err)
 	}
 	return app
@@ -141,7 +143,7 @@ func TestProvisioningConnectionRepository_Update_RotatesSecretOnlyWhenProvided(t
 	}
 
 	conn.BaseURL += "/updated"
-	if err := repo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, repo, conn); err != nil {
 		t.Fatalf("Update() without secret error = %v", err)
 	}
 	if secret, err := repo.CredentialSecret(ctx, tenant.ID, app.ID); err != nil || secret != "secret-1" {
@@ -149,7 +151,7 @@ func TestProvisioningConnectionRepository_Update_RotatesSecretOnlyWhenProvided(t
 	}
 
 	rotated := "secret-2"
-	if err := repo.Update(ctx, conn, &rotated); err != nil {
+	if _, err := repo.Update(ctx, tenant.ID, app.ID, func(*provisioningdomain.ProvisioningConnection) (*string, error) { return &rotated, nil }); err != nil {
 		t.Fatalf("Update() with secret error = %v", err)
 	}
 	if secret, err := repo.CredentialSecret(ctx, tenant.ID, app.ID); err != nil || secret != "secret-2" {
@@ -351,7 +353,7 @@ func TestProvisioningTaskRepository_ListUnenqueuedAttachJobRetry(t *testing.T) {
 	}
 
 	msg := "downstream 503"
-	if err := repo.UpdateStatus(ctx, tenant.ID, d.ID, provisioningdomain.TaskDeadLetter, &msg); err != nil {
+	if _, err := repo.UpdateStatus(ctx, tenant.ID, d.ID, provisioningdomain.TaskDeadLetter, &msg); err != nil {
 		t.Fatalf("UpdateStatus() error = %v", err)
 	}
 	got, err := repo.Find(ctx, tenant.ID, d.ID)
@@ -620,7 +622,7 @@ func TestProvisioningTaskRepository_ListUnsettledByConnectionExcludesSucceeded(t
 			t.Fatalf("Save() error = %v", err)
 		}
 		if status != provisioningdomain.TaskPending {
-			if err := repo.UpdateStatus(ctx, tenant.ID, task.ID, status, nil); err != nil {
+			if _, err := repo.UpdateStatus(ctx, tenant.ID, task.ID, status, nil); err != nil {
 				t.Fatalf("UpdateStatus() error = %v", err)
 			}
 		}
@@ -688,14 +690,14 @@ func TestProvisioningTaskRepository_FullResyncTalliesAndCompletesOnce(t *testing
 		t.Fatalf("FindFullResyncByTask(unrelated task) = (%+v, %v), want none", found, err)
 	}
 
-	if err := repo.UpdateStatus(ctx, tenant.ID, first.ID, provisioningdomain.TaskDeadLetter, nil); err != nil {
+	if _, err := repo.UpdateStatus(ctx, tenant.ID, first.ID, provisioningdomain.TaskDeadLetter, nil); err != nil {
 		t.Fatal(err)
 	}
 	tally, err := repo.TallyFullResync(ctx, tenant.ID, resync.ID)
 	if err != nil || tally != (provisioningdomain.FullResyncTally{Failed: 1}) {
 		t.Fatalf("TallyFullResync() = (%+v, %v), want 1 failed and the pending task uncounted", tally, err)
 	}
-	if err := repo.UpdateStatus(ctx, tenant.ID, second.ID, provisioningdomain.TaskSucceeded, nil); err != nil {
+	if _, err := repo.UpdateStatus(ctx, tenant.ID, second.ID, provisioningdomain.TaskSucceeded, nil); err != nil {
 		t.Fatal(err)
 	}
 	tally, err = repo.TallyFullResync(ctx, tenant.ID, resync.ID)

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -34,16 +36,16 @@ func TestTenantAttributeSchemaRoutesReadIdentityOwnedSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := idmanagement.NewPostgresModule(rows.Isolated(t))
-	if err := identity.UserRepo.Save(ctx, controlPlaneTestUser(rows.ID("admin"), tenancydomain.DefaultTenantID, "admin")); err != nil {
+	if err := testing_put.User(ctx, identity.UserRepo, controlPlaneTestUser(rows.ID("admin"), tenancydomain.DefaultTenantID, "admin")); err != nil {
 		t.Fatal(err)
 	}
-	if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(ctx, identity.AttrSchemaRepo, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 		Attributes: []userdomain.UserAttributeDef{{Key: "region", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := identity.GroupAttrSchemaRepo.Save(ctx, &groupdomain.TenantGroupAttributeSchema{
+	if err := testing_put.GroupAttributeSchema(ctx, identity.GroupAttrSchemaRepo, &groupdomain.TenantGroupAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 		Attributes: []groupdomain.GroupAttributeDef{{Key: "cost_center", Type: idmdomain.AttributeTypeNumber}},
 	}); err != nil {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
@@ -33,7 +35,7 @@ func TestEvaluateResourceAccessResolvesTheRegisteredServer(t *testing.T) {
 					t.Fatal(err)
 				}
 				tc.server(server)
-				if err := servers.Save(context.Background(), server); err != nil {
+				if err := testing_oauth2.PutMcpResourceServer(context.Background(), servers, server); err != nil {
 					t.Fatal(err)
 				}
 			}

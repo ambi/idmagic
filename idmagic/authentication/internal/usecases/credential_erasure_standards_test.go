@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -59,7 +61,7 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: credentialSubject, TenantID: tenancydomain.DefaultTenantID,
 		PreferredUsername: "credential-subject", PasswordHash: encoded,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -71,18 +73,18 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 		t.Fatal(err)
 	}
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factors.Save(ctx, &totpdomain.MfaFactor{
+	if err := factors.Create(ctx, &totpdomain.MfaFactor{
 		UserID: credentialSubject, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := sessions.Save(ctx, &sessiondomain.LoginSession{
+	if err := sessions.Create(ctx, &sessiondomain.LoginSession{
 		ID: pgstore.ID("session-erasure"), TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := devices.Save(ctx, &trusteddevicedomain.TrustedDevice{
+	if err := devices.Create(ctx, &trusteddevicedomain.TrustedDevice{
 		ID: pgstore.ID("device-erasure"), TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
 		Selector: "selector-erasure", VerifierHash: "verifier-erasure",
 		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(24 * time.Hour),
@@ -91,7 +93,7 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	}
 
 	credentialLabel := "YubiKey"
-	if err := credentials.Save(ctx, &webauthndomain.WebAuthnCredential{
+	if err := credentials.Create(ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: "credential-erasure", UserID: credentialSubject,
 		PublicKey: "cG9zdC1xdWFudHVtLXB1YmxpYy1rZXk", Label: &credentialLabel, CreatedAt: now,
 	}); err != nil {

@@ -4,6 +4,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -79,9 +83,7 @@ func newExampleTenants(t *testing.T) tenantports.TenantRepository {
 	t.Helper()
 	tenants := tenantRepo(t)
 	for id, realmName := range map[string]string{tenancydomain.DefaultTenantID: realm, otherTenantID: otherRealm} {
-		if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realmName, DisplayName: realmName, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
-		}); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{ID: id, Realm: realmName, DisplayName: realmName, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -116,7 +118,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 		}
 	}
 	users := identities(t).UserRepo
-	if err := users.Save(context.Background(), keyAdminUser(exampleAdminID, tenancydomain.DefaultTenantID, []string{"admin"})); err != nil {
+	if err := testing_put.User(context.Background(), users, keyAdminUser(exampleAdminID, tenancydomain.DefaultTenantID, []string{"admin"})); err != nil {
 		t.Fatal(err)
 	}
 	sessions := authentication.NewPostgresModule(rows.Isolated(t), nil, nil).NewSessionManager()

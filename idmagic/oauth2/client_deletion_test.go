@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
@@ -37,11 +39,11 @@ func TestPostgresStandaloneClientDeletionKeepsStateWhenAParticipantFails(t *test
 			t.Fatal(err)
 		}
 	}
-	if err := module.ConsentRepo.Save(ctx, tenant.ID, &oauthdomain.Consent{UserID: user.ID, ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+	if err := testing_oauth2.PutConsent(ctx, module.ConsentRepo, tenant.ID, &oauthdomain.Consent{UserID: user.ID, ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	token := &oauthdomain.RefreshTokenRecord{TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), FamilyID: pgfixtures.NewUUID(t), Hash: pgfixtures.UniqueID("refresh"), ClientID: client.ClientID, UserID: user.ID, Scopes: []string{"openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}
-	if err := module.RefreshStore.Save(ctx, token); err != nil {
+	if err := module.RefreshStore.Create(ctx, token); err != nil {
 		t.Fatal(err)
 	}
 	before, err := quota.GetUsage(ctx, tenant.ID)
@@ -81,7 +83,7 @@ func TestPostgresStandaloneClientDeletionRechecksTheLockedClient(t *testing.T) {
 	}
 	firstParty := pgfixtures.SeedClient(t, module.ClientRepo, tenant.ID)
 	firstParty.FirstParty = true
-	if err := module.ClientRepo.Save(ctx, firstParty); err != nil {
+	if err := testing_oauth2.PutClient(ctx, module.ClientRepo, firstParty); err != nil {
 		t.Fatal(err)
 	}
 	if err := deletion.DeleteStandalone(ctx, tenant.ID, firstParty.ClientID); !errors.Is(err, clientports.ErrFirstPartyClientProtected) {

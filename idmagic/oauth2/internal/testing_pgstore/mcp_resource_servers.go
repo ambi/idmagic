@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthpg "github.com/ambi/idmagic/idmagic/oauth2/internal/db_postgres"
 )
@@ -24,7 +26,7 @@ func (r *McpResourceServerRepository) Seed(server *oauthdomain.McpResourceServer
 	setDefault(&server.AccessTokenTTLSeconds, oauthdomain.DefaultMcpAccessTokenTTLSeconds)
 	setDefault(&server.CreatedAt, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	setDefault(&server.UpdatedAt, server.CreatedAt)
-	if err := r.Save(context.Background(), server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(context.Background(), r.McpResourceServerRepository, server); err != nil {
 		r.tb.Fatalf("seed MCP resource server %s: %v", server.Resource, err)
 	}
 }

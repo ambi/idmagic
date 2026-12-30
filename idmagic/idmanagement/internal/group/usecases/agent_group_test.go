@@ -25,7 +25,7 @@ func seedAgents(t *testing.T, agents *pgstore.AgentRepository, list ...*agentdom
 		if agent.Status == "" {
 			agent.Status = idmdomain.AgentStatusActive
 		}
-		if err := agents.Save(context.Background(), agent); err != nil {
+		if err := agents.Create(context.Background(), agent); err != nil {
 			t.Fatal(err)
 		}
 	}

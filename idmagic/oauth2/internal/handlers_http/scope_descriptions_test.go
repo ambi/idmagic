@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -125,7 +127,7 @@ func TestConsentScopeDescriptions(t *testing.T) {
 	}
 	resource := payload["resource"].(string)
 	req.Resource = &resource
-	if err := requests.Save(testing_tenant.Default(t.Context()), req); err != nil {
+	if err := testing_oauth2.ReplaceRequest(testing_tenant.Default(t.Context()), pgstore.DB(t), requests, req); err != nil {
 		t.Fatal(err)
 	}
 	response = httptest.NewRecorder()
@@ -153,7 +155,7 @@ func TestApprovalToolName(t *testing.T) {
 	digest := "digest"
 	request := &approvaldomain.ApprovalRequest{Initiator: approvaldomain.InitiatedByResourceServer, OperationDigest: &digest, ID: id, UserID: pgstore.ID("admin"), ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, request.ClientID)
-	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
+	if err := module.ApprovalRequestStore.Create(ctx, request); err != nil {
 		t.Fatal(err)
 	}
 	body := adminGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)

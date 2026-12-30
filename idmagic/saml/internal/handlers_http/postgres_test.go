@@ -1,10 +1,13 @@
 package handlers_http_test
 
 import (
+	"errors"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -59,7 +62,15 @@ func seedSP(t *testing.T, repo samlports.SamlServiceProviderRepository, sp *saml
 	if sp.CreatedAt.IsZero() {
 		sp.CreatedAt, sp.UpdatedAt = time.Now().UTC(), time.Now().UTC()
 	}
-	if err := repo.Save(t.Context(), sp); err != nil {
+	err := repo.Create(t.Context(), sp)
+	// 一つのテストが複数のサーバーを組み立てると、同じ SP を置き直す。
+	if errors.Is(err, samlports.ErrServiceProviderAlreadyRegistered) {
+		_, err = repo.Update(t.Context(), sp.TenantID, sp.EntityID, func(current *samldomain.SamlServiceProvider) error {
+			*current = *sp
+			return nil
+		})
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -70,7 +81,7 @@ func seedUser(t *testing.T, repo userports.UserRepository, user *userdomain.User
 		user.TenantID = tenancydomain.DefaultTenantID
 	}
 	user.CreatedAt, user.UpdatedAt = time.Now().UTC(), time.Now().UTC()
-	if err := repo.Save(t.Context(), user); err != nil {
+	if err := testing_put.User(t.Context(), repo, user); err != nil {
 		t.Fatal(err)
 	}
 }

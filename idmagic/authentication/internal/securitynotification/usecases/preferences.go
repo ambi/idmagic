@@ -66,7 +66,7 @@ func UpdatePreferences(
 	if deps.Repo == nil {
 		return nil, ErrPreferencesUnavailable
 	}
-	if err := deps.Repo.Save(ctx, preferences); err != nil {
+	if err := deps.Repo.Replace(ctx, preferences); err != nil {
 		return nil, err
 	}
 	return GetPreferences(ctx, deps, userID)

@@ -16,7 +16,7 @@ func TestAgentWorkloadBindingRepository_SaveFindDelete(t *testing.T) {
 	tenant := seedTenant(t, db)
 	agent := seedAgent(t, db, tenant.ID)
 	bundle := newTrustBundle(t, tenant.ID)
-	if err := bundleRepo.Save(context.Background(), bundle); err != nil {
+	if err := bundleRepo.Create(context.Background(), bundle); err != nil {
 		t.Fatalf("Save bundle: %v", err)
 	}
 
@@ -25,7 +25,7 @@ func TestAgentWorkloadBindingRepository_SaveFindDelete(t *testing.T) {
 		SubjectPattern: "spiffe://example.org/ns/prod/sa/*", AgentID: agent.ID,
 		Status: workloaddomain.AgentWorkloadBindingStatusEnabled, CreatedAt: testClock(),
 	}
-	if err := bindingRepo.Save(context.Background(), binding); err != nil {
+	if err := bindingRepo.Create(context.Background(), binding); err != nil {
 		t.Fatalf("Save binding: %v", err)
 	}
 
@@ -78,7 +78,7 @@ func TestAgentWorkloadBindingRepository_CascadesOnTrustBundleDelete(t *testing.T
 	tenant := seedTenant(t, db)
 	agent := seedAgent(t, db, tenant.ID)
 	bundle := newTrustBundle(t, tenant.ID)
-	if err := bundleRepo.Save(context.Background(), bundle); err != nil {
+	if err := bundleRepo.Create(context.Background(), bundle); err != nil {
 		t.Fatalf("Save bundle: %v", err)
 	}
 	binding := &workloaddomain.AgentWorkloadBinding{
@@ -86,7 +86,7 @@ func TestAgentWorkloadBindingRepository_CascadesOnTrustBundleDelete(t *testing.T
 		SubjectPattern: "spiffe://example.org/ns/prod/sa/*", AgentID: agent.ID,
 		Status: workloaddomain.AgentWorkloadBindingStatusEnabled, CreatedAt: testClock(),
 	}
-	if err := bindingRepo.Save(context.Background(), binding); err != nil {
+	if err := bindingRepo.Create(context.Background(), binding); err != nil {
 		t.Fatalf("Save binding: %v", err)
 	}
 
@@ -114,7 +114,7 @@ func TestAgentWorkloadBindingRepository_SubjectPatternUniquePerBundle(t *testing
 	agentA := seedAgent(t, db, tenant.ID)
 	agentB := seedAgent(t, db, tenant.ID)
 	bundle := newTrustBundle(t, tenant.ID)
-	if err := bundleRepo.Save(context.Background(), bundle); err != nil {
+	if err := bundleRepo.Create(context.Background(), bundle); err != nil {
 		t.Fatalf("Save bundle: %v", err)
 	}
 	const pattern = "spiffe://example.org/ns/prod/sa/*"
@@ -123,7 +123,7 @@ func TestAgentWorkloadBindingRepository_SubjectPatternUniquePerBundle(t *testing
 		SubjectPattern: pattern, AgentID: agentA.ID,
 		Status: workloaddomain.AgentWorkloadBindingStatusEnabled, CreatedAt: testClock(),
 	}
-	if err := bindingRepo.Save(context.Background(), first); err != nil {
+	if err := bindingRepo.Create(context.Background(), first); err != nil {
 		t.Fatalf("Save first: %v", err)
 	}
 	second := &workloaddomain.AgentWorkloadBinding{
@@ -131,7 +131,7 @@ func TestAgentWorkloadBindingRepository_SubjectPatternUniquePerBundle(t *testing
 		SubjectPattern: pattern, AgentID: agentB.ID,
 		Status: workloaddomain.AgentWorkloadBindingStatusEnabled, CreatedAt: testClock(),
 	}
-	if err := bindingRepo.Save(context.Background(), second); err == nil {
+	if err := bindingRepo.Create(context.Background(), second); err == nil {
 		t.Fatal("expected duplicate subject_pattern within the same bundle to be rejected")
 	}
 }

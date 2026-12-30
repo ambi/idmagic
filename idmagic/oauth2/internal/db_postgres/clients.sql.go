@@ -12,6 +12,84 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createClient = `-- name: CreateClient :exec
+INSERT INTO oauth2_clients (
+  tenant_id, client_id, client_secret_hash, client_name, client_type, redirect_uris,
+  grant_types, response_types, token_endpoint_auth_method, scope, jwks_uri, jwks,
+  tls_client_auth_subject_dn, id_token_signed_response_alg,
+  require_pushed_authorization_requests, dpop_bound_access_tokens, fapi_profile,
+  backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
+  created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris, metadata_document, mcp_entitlement_resource_ids
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
+`
+
+type CreateClientParams struct {
+	TenantID                           string
+	ClientID                           string
+	ClientSecretHash                   pgtype.Text
+	ClientName                         pgtype.Text
+	ClientType                         string
+	RedirectUris                       []byte
+	GrantTypes                         []byte
+	ResponseTypes                      []byte
+	TokenEndpointAuthMethod            string
+	Scope                              string
+	JwksUri                            pgtype.Text
+	Jwks                               []byte
+	TlsClientAuthSubjectDn             pgtype.Text
+	IDTokenSignedResponseAlg           string
+	RequirePushedAuthorizationRequests bool
+	DpopBoundAccessTokens              bool
+	FapiProfile                        string
+	BackchannelLogoutUri               pgtype.Text
+	BackchannelLogoutSessionRequired   bool
+	FrontchannelLogoutUri              pgtype.Text
+	FrontchannelLogoutSessionRequired  bool
+	CreatedAt                          time.Time
+	UpdatedAt                          time.Time
+	FirstParty                         bool
+	ClaimPolicy                        []byte
+	RequirePkce                        bool
+	PostLogoutRedirectUris             []byte
+	MetadataDocument                   bool
+	McpEntitlementResourceIds          []string
+}
+
+func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) error {
+	_, err := q.db.Exec(ctx, createClient,
+		arg.TenantID,
+		arg.ClientID,
+		arg.ClientSecretHash,
+		arg.ClientName,
+		arg.ClientType,
+		arg.RedirectUris,
+		arg.GrantTypes,
+		arg.ResponseTypes,
+		arg.TokenEndpointAuthMethod,
+		arg.Scope,
+		arg.JwksUri,
+		arg.Jwks,
+		arg.TlsClientAuthSubjectDn,
+		arg.IDTokenSignedResponseAlg,
+		arg.RequirePushedAuthorizationRequests,
+		arg.DpopBoundAccessTokens,
+		arg.FapiProfile,
+		arg.BackchannelLogoutUri,
+		arg.BackchannelLogoutSessionRequired,
+		arg.FrontchannelLogoutUri,
+		arg.FrontchannelLogoutSessionRequired,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.FirstParty,
+		arg.ClaimPolicy,
+		arg.RequirePkce,
+		arg.PostLogoutRedirectUris,
+		arg.MetadataDocument,
+		arg.McpEntitlementResourceIds,
+	)
+	return err
+}
+
 const deleteClient = `-- name: DeleteClient :exec
 DELETE FROM oauth2_clients WHERE tenant_id = $1 AND client_id = $2
 `
@@ -69,6 +147,26 @@ type DeleteRefreshTokensForClientParams struct {
 func (q *Queries) DeleteRefreshTokensForClient(ctx context.Context, arg DeleteRefreshTokensForClientParams) error {
 	_, err := q.db.Exec(ctx, deleteRefreshTokensForClient, arg.TenantID, arg.ClientID)
 	return err
+}
+
+const expireClientSecretCredential = `-- name: ExpireClientSecretCredential :execrows
+UPDATE oauth2_client_secrets SET expires_at = $1
+WHERE id = $2 AND client_id = $3 AND revoked_at IS NULL
+`
+
+type ExpireClientSecretCredentialParams struct {
+	ExpiresAt pgtype.Timestamptz
+	ID        string
+	ClientID  string
+}
+
+// 期限だけを書く。同時に確定した失効を取り消さない。
+func (q *Queries) ExpireClientSecretCredential(ctx context.Context, arg ExpireClientSecretCredentialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireClientSecretCredential, arg.ExpiresAt, arg.ID, arg.ClientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getClientByID = `-- name: GetClientByID :one
@@ -572,69 +670,57 @@ func (q *Queries) LockClientForUpdate(ctx context.Context, arg LockClientForUpda
 	return client_id, err
 }
 
-const updateClientSecretCredential = `-- name: UpdateClientSecretCredential :exec
-UPDATE oauth2_client_secrets
-SET expires_at = $2, revoked_at = $3
-WHERE id = $1 AND client_id = $4
+const revokeClientSecretCredential = `-- name: RevokeClientSecretCredential :execrows
+UPDATE oauth2_client_secrets SET revoked_at = $1
+WHERE id = $2 AND client_id = $3 AND revoked_at IS NULL
 `
 
-type UpdateClientSecretCredentialParams struct {
-	ID        string
-	ExpiresAt pgtype.Timestamptz
+type RevokeClientSecretCredentialParams struct {
 	RevokedAt pgtype.Timestamptz
+	ID        string
 	ClientID  string
 }
 
-func (q *Queries) UpdateClientSecretCredential(ctx context.Context, arg UpdateClientSecretCredentialParams) error {
-	_, err := q.db.Exec(ctx, updateClientSecretCredential,
-		arg.ID,
-		arg.ExpiresAt,
-		arg.RevokedAt,
-		arg.ClientID,
-	)
-	return err
+// 先に確定した失効の時刻を書き換えない。
+func (q *Queries) RevokeClientSecretCredential(ctx context.Context, arg RevokeClientSecretCredentialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeClientSecretCredential, arg.RevokedAt, arg.ID, arg.ClientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const upsertClient = `-- name: UpsertClient :exec
-INSERT INTO oauth2_clients (
-  tenant_id, client_id, client_secret_hash, client_name, client_type, redirect_uris,
-  grant_types, response_types, token_endpoint_auth_method, scope, jwks_uri, jwks,
-  tls_client_auth_subject_dn, id_token_signed_response_alg,
-  require_pushed_authorization_requests, dpop_bound_access_tokens, fapi_profile,
-  backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris, metadata_document, mcp_entitlement_resource_ids
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
-ON CONFLICT (tenant_id, client_id) DO UPDATE SET
-  client_secret_hash = COALESCE(EXCLUDED.client_secret_hash, oauth2_clients.client_secret_hash),
-  client_name = EXCLUDED.client_name,
-  client_type = EXCLUDED.client_type,
-  redirect_uris = EXCLUDED.redirect_uris,
-  grant_types = EXCLUDED.grant_types,
-  response_types = EXCLUDED.response_types,
-  token_endpoint_auth_method = EXCLUDED.token_endpoint_auth_method,
-  scope = EXCLUDED.scope,
-  jwks_uri = EXCLUDED.jwks_uri,
-  jwks = EXCLUDED.jwks,
-  tls_client_auth_subject_dn = EXCLUDED.tls_client_auth_subject_dn,
-  id_token_signed_response_alg = EXCLUDED.id_token_signed_response_alg,
-  require_pushed_authorization_requests = EXCLUDED.require_pushed_authorization_requests,
-  require_pkce = EXCLUDED.require_pkce,
-  dpop_bound_access_tokens = EXCLUDED.dpop_bound_access_tokens,
-  fapi_profile = EXCLUDED.fapi_profile,
-  backchannel_logout_uri = EXCLUDED.backchannel_logout_uri,
-  backchannel_logout_session_required = EXCLUDED.backchannel_logout_session_required,
-  frontchannel_logout_uri = EXCLUDED.frontchannel_logout_uri,
-  frontchannel_logout_session_required = EXCLUDED.frontchannel_logout_session_required,
-  first_party = EXCLUDED.first_party,
-  claim_policy = EXCLUDED.claim_policy,
-  mcp_entitlement_resource_ids = EXCLUDED.mcp_entitlement_resource_ids,
-  post_logout_redirect_uris = EXCLUDED.post_logout_redirect_uris,
-  updated_at = EXCLUDED.updated_at
+const updateClient = `-- name: UpdateClient :exec
+UPDATE oauth2_clients SET
+  client_secret_hash = COALESCE($1, client_secret_hash),
+  client_name = $2,
+  client_type = $3,
+  redirect_uris = $4,
+  grant_types = $5,
+  response_types = $6,
+  token_endpoint_auth_method = $7,
+  scope = $8,
+  jwks_uri = $9,
+  jwks = $10,
+  tls_client_auth_subject_dn = $11,
+  id_token_signed_response_alg = $12,
+  require_pushed_authorization_requests = $13,
+  require_pkce = $14,
+  dpop_bound_access_tokens = $15,
+  fapi_profile = $16,
+  backchannel_logout_uri = $17,
+  backchannel_logout_session_required = $18,
+  frontchannel_logout_uri = $19,
+  frontchannel_logout_session_required = $20,
+  first_party = $21,
+  claim_policy = $22,
+  mcp_entitlement_resource_ids = $23,
+  post_logout_redirect_uris = $24,
+  updated_at = $25
+WHERE tenant_id = $26 AND client_id = $27
 `
 
-type UpsertClientParams struct {
-	TenantID                           string
-	ClientID                           string
+type UpdateClientParams struct {
 	ClientSecretHash                   pgtype.Text
 	ClientName                         pgtype.Text
 	ClientType                         string
@@ -648,26 +734,25 @@ type UpsertClientParams struct {
 	TlsClientAuthSubjectDn             pgtype.Text
 	IDTokenSignedResponseAlg           string
 	RequirePushedAuthorizationRequests bool
+	RequirePkce                        bool
 	DpopBoundAccessTokens              bool
 	FapiProfile                        string
 	BackchannelLogoutUri               pgtype.Text
 	BackchannelLogoutSessionRequired   bool
 	FrontchannelLogoutUri              pgtype.Text
 	FrontchannelLogoutSessionRequired  bool
-	CreatedAt                          time.Time
-	UpdatedAt                          time.Time
 	FirstParty                         bool
 	ClaimPolicy                        []byte
-	RequirePkce                        bool
-	PostLogoutRedirectUris             []byte
-	MetadataDocument                   bool
 	McpEntitlementResourceIds          []string
+	PostLogoutRedirectUris             []byte
+	UpdatedAt                          time.Time
+	TenantID                           string
+	ClientID                           string
 }
 
-func (q *Queries) UpsertClient(ctx context.Context, arg UpsertClientParams) error {
-	_, err := q.db.Exec(ctx, upsertClient,
-		arg.TenantID,
-		arg.ClientID,
+// client_id、作成の時刻、文書から解決したクライアントの別は変えない。
+func (q *Queries) UpdateClient(ctx context.Context, arg UpdateClientParams) error {
+	_, err := q.db.Exec(ctx, updateClient,
 		arg.ClientSecretHash,
 		arg.ClientName,
 		arg.ClientType,
@@ -681,20 +766,20 @@ func (q *Queries) UpsertClient(ctx context.Context, arg UpsertClientParams) erro
 		arg.TlsClientAuthSubjectDn,
 		arg.IDTokenSignedResponseAlg,
 		arg.RequirePushedAuthorizationRequests,
+		arg.RequirePkce,
 		arg.DpopBoundAccessTokens,
 		arg.FapiProfile,
 		arg.BackchannelLogoutUri,
 		arg.BackchannelLogoutSessionRequired,
 		arg.FrontchannelLogoutUri,
 		arg.FrontchannelLogoutSessionRequired,
-		arg.CreatedAt,
-		arg.UpdatedAt,
 		arg.FirstParty,
 		arg.ClaimPolicy,
-		arg.RequirePkce,
-		arg.PostLogoutRedirectUris,
-		arg.MetadataDocument,
 		arg.McpEntitlementResourceIds,
+		arg.PostLogoutRedirectUris,
+		arg.UpdatedAt,
+		arg.TenantID,
+		arg.ClientID,
 	)
 	return err
 }

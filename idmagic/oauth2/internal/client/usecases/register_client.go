@@ -162,7 +162,7 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 		if err != nil {
 			return nil, err
 		}
-		if err := deps.ClientRepo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+		if err := deps.ClientRepo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
 			ID: credentialID, ClientID: clientID, SecretHash: *secretHash, CreatedAt: now,
 		}); err != nil {
 			return nil, err
@@ -188,7 +188,7 @@ func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain
 		return err
 	}
 	defer reservation.Release(ctx)
-	save := deps.ClientRepo.Save
+	save := deps.ClientRepo.Create
 	if c.MetadataDocument {
 		save = deps.ClientRepo.InsertClientMetadataDocument
 	}

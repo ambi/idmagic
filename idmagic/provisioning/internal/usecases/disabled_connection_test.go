@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -46,7 +48,7 @@ func TestExecuteTask_DisabledStopsEveryOperationBeforeCredentials(t *testing.T) 
 					t.Fatal(err)
 				}
 				conn.Status = provisioningdomain.ConnectionDisabled
-				if err := connections.Update(ctx, conn, nil); err != nil {
+				if err := testing_connections.Put(ctx, connections, conn); err != nil {
 					t.Fatal(err)
 				}
 				credentials := &credentialReadRecorder{ProvisioningConnectionRepository: connections}
@@ -75,7 +77,7 @@ func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testin
 		t.Fatal(err)
 	}
 	conn.Status = provisioningdomain.ConnectionDisabled
-	if err := connections.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	dispatcherConnections(t)
@@ -121,7 +123,7 @@ func TestDisabledTaskDoesNotCompleteFullResync(t *testing.T) {
 	}
 	conn.Status, conn.ConsecutiveFailureCount = provisioningdomain.ConnectionDisabled, 3
 	beforeFullSyncAt := conn.LastFullSyncAt
-	if err := f.admin.ConnectionRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, f.admin.ConnectionRepo, conn); err != nil {
 		t.Fatal(err)
 	}
 	before := len(f.events)
@@ -147,7 +149,7 @@ func TestDisabledTaskSuspensionSaveFailureIsReturned(t *testing.T) {
 	client := &fakeTargetClient{}
 	deps, connections, tasks := newJobHandlerDeps(t, client, &fakeAttributeSource{exists: true})
 	task := setupConnectionAndTask(t, connections, tasks, provisioningdomain.OperationDelete)
-	if err := tasks.UpdateStatus(ctx, testTenantID, task.ID, provisioningdomain.TaskPending, nil); err != nil {
+	if _, err := tasks.UpdateStatus(ctx, testTenantID, task.ID, provisioningdomain.TaskPending, nil); err != nil {
 		t.Fatal(err)
 	}
 	if attached, err := tasks.AttachJob(ctx, testTenantID, task.ID, rows.ID("job-1"), nil); err != nil || !attached {
@@ -158,7 +160,7 @@ func TestDisabledTaskSuspensionSaveFailureIsReturned(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.Status, conn.ConsecutiveFailureCount = provisioningdomain.ConnectionDisabled, 3
-	if err := connections.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	saveError := errors.New("storage unavailable")

@@ -21,7 +21,7 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	mcpServerRoundTrip(t, repo, tenantID, id, now)
 	mcpServersByClient(t, repo, tenantID, id, now)
 	server := &oauthdomain.McpResourceServer{TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/", Name: "Catalog", Scopes: []string{"read"}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now}
-	if err := repo.Save(ctx, server); err != nil {
+	if err := repo.Create(ctx, server); err != nil {
 		t.Fatal(err)
 	}
 	stale, err := repo.FindByID(ctx, tenantID, id)
@@ -41,12 +41,10 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	if saved, err := repo.SaveIfUnchanged(ctx, server, previous); err != nil || !saved {
 		t.Fatalf("recreate: %v %v", saved, err)
 	}
-	testing_invariants.RequireRejected(t, *server,
-		func(m *oauthdomain.McpResourceServer) error {
-			_, err := repo.SaveIfUnchanged(ctx, m, server.UpdatedAt)
-			return err
-		},
-		func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
+	testing_invariants.RequireRejected(t, *server, func(m *oauthdomain.McpResourceServer) error {
+		_, err := repo.SaveIfUnchanged(ctx, m, server.UpdatedAt)
+		return err
+	}, func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
 	stale.Name = "stale"
 	stale.UpdatedAt = now.Add(time.Second)
 	if saved, err := repo.SaveIfUnchanged(ctx, stale, now); err != nil || saved {
@@ -72,7 +70,7 @@ func mcpServersByClient(t *testing.T, repo oauthports.McpResourceServerRepositor
 	ctx := context.Background()
 	other, unbound := uuid.NewV4().String(), uuid.NewV4().String()
 	for serverID, clientID := range map[string]string{id: "shared-client", other: "shared-client", unbound: ""} {
-		if err := repo.Save(ctx, &oauthdomain.McpResourceServer{
+		if err := repo.Create(ctx, &oauthdomain.McpResourceServer{
 			TenantID: tenantID, ID: serverID, Resource: "https://" + serverID + ".example/", Name: serverID, Scopes: []string{},
 			ClientID: clientID, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
@@ -111,7 +109,7 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	if err := full.Validate(); err != nil {
 		t.Fatalf("契約の入力が検証を通らない: %v", err)
 	}
-	if err := repo.Save(ctx, full); err != nil {
+	if err := repo.Create(ctx, full); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	got, err := repo.FindByID(ctx, tenantID, id)
@@ -119,9 +117,10 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
-	testing_invariants.RequireRejected(t, *full,
-		func(server *oauthdomain.McpResourceServer) error { return repo.Save(ctx, server) },
-		func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
+	testing_invariants.RequireRejected(t, *full, func(server *oauthdomain.McpResourceServer) error { return repo.Create(ctx, server) }, func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
+	recreated := *full
+	recreated.Name = "Recreated"
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(server *oauthdomain.McpResourceServer) error { return repo.Create(ctx, server) }, func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
 	if err := repo.Delete(ctx, tenantID, id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}

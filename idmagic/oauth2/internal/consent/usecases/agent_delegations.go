@@ -63,30 +63,19 @@ func GrantAgentDelegation(ctx context.Context, deps AgentDelegationDeps, in Agen
 	if agent == nil || !agent.IsActive() {
 		return nil, ErrDelegationAgentNotFound
 	}
-	existing, err := deps.ConsentRepo.FindAgentDelegation(ctx, tenantID, in.Sub, in.AgentID)
-	if err != nil {
-		return nil, err
-	}
-	// 同意の付与と同じく、期限切れの行は枠を持ったままなので足さない。
-	var reservation *tenantports.QuotaReservation
-	if consumesConsentQuota(existing) {
-		reservation, err = tenantports.ReserveQuota(ctx, deps.QuotaRepo, tenantID, tenancydomain.ResourceConsents, 1)
-		if qErr, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
-			emit(deps.Emit, &tenancydomain.QuotaExceeded{At: now, TenantID: tenantID, Resource: qErr.Resource, HardLimit: true})
-		}
-		if err != nil {
-			return nil, err
-		}
-		defer reservation.Release(ctx)
-	}
 	grant := &oauthdomain.Consent{
 		UserID: in.Sub, AgentID: in.AgentID, Scopes: scopes,
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: expiresAt,
 	}
-	if err := deps.ConsentRepo.SaveAgentDelegation(ctx, tenantID, grant); err != nil {
+	if err := holdConsent(ctx, deps.ConsentDeps, tenantID, now, consentWrites{
+		find: func() (*oauthdomain.Consent, error) {
+			return deps.ConsentRepo.FindAgentDelegation(ctx, tenantID, in.Sub, in.AgentID)
+		},
+		grant: func() error { return deps.ConsentRepo.GrantAgentDelegation(ctx, tenantID, grant) },
+		renew: func() error { return deps.ConsentRepo.RenewAgentDelegation(ctx, tenantID, grant) },
+	}); err != nil {
 		return nil, err
 	}
-	reservation.Keep()
 	emit(deps.Emit, &oauthdomain.AgentDelegationGranted{
 		At: now, TenantID: tenantID, UserID: in.Sub, AgentID: in.AgentID, Scopes: scopes, ExpiresAt: expiresAt,
 	})
@@ -115,10 +104,11 @@ func RevokeAgentDelegation(ctx context.Context, deps ConsentDeps, sub, agentID s
 	if grant == nil {
 		return ErrConsentNotFound
 	}
-	if err := deps.ConsentRepo.RevokeAgentDelegation(ctx, tenantID, sub, agentID, now); err != nil {
+	revoked, err := deps.ConsentRepo.RevokeAgentDelegation(ctx, tenantID, sub, agentID, now)
+	if err != nil {
 		return err
 	}
-	if deps.QuotaRepo != nil && grant.StateAt(now) == oauthdomain.ConsentGranted {
+	if deps.QuotaRepo != nil && revoked && grant.StateAt(now) == oauthdomain.ConsentGranted {
 		if err := deps.QuotaRepo.Decrement(ctx, tenantID, tenancydomain.ResourceConsents, 1); err != nil {
 			return err
 		}

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -40,7 +42,7 @@ func wsfedScopeRPBody() string {
 func newWsFedScopeStack(t *testing.T) (*stack.Stack, string) {
 	t.Helper()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithWsFederation(), stack.WithAuthorizationCodeFlow())
-	if err := s.UserAttributeSchemas.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(context.Background(), s.UserAttributeSchemas, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{
 			Key: "object_guid", Type: idmdomain.AttributeTypeString, Unique: true, Visibility: idmdomain.AttrVisibilityAdminReadable,
@@ -57,7 +59,7 @@ func newWsFedScopeStack(t *testing.T) (*stack.Stack, string) {
 		user.Attributes = map[string]userdomain.AttributeValue{
 			"object_guid": {Type: idmdomain.AttributeTypeString, String: &guid},
 		}
-		mustSave(t, s.Users.Save(context.Background(), user))
+		mustSave(t, testing_put.User(context.Background(), s.Users, user))
 	}
 	response := adminPost(t, s, "/api/admin/v1/applications/microsoft-365", map[string]any{
 		"entra_tenant_id": wsfedEntraTenant,

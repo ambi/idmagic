@@ -288,13 +288,12 @@ func TestSamlSLOBindingHTTPContracts(t *testing.T) {
 					path = "/saml/idp/" + profile + "/slo"
 					certificatePath = "/saml/idp/" + profile + "/signing-certificate.pem"
 				}
-				sp, err := repo.FindByEntityID(context.Background(), tenancydomain.DefaultTenantID, refusalSPEntityID)
+				sp, err := repo.Update(context.Background(), tenancydomain.DefaultTenantID, refusalSPEntityID, func(sp *samldomain.SamlServiceProvider) error {
+					sp.SLOURL = "https://sp.example.com/logout"
+					return nil
+				})
 				if err != nil || sp == nil {
 					t.Fatalf("SP=%v err=%v", sp, err)
-				}
-				sp.SLOURL = "https://sp.example.com/logout"
-				if err := repo.Save(context.Background(), sp); err != nil {
-					t.Fatal(err)
 				}
 				xml := `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_logout-contract" Version="2.0" Destination="https://idp.example/realms/default` + path + `"><saml:Issuer>` + refusalSPEntityID + `</saml:Issuer><saml:NameID>` + rows.ID("user-1") + `</saml:NameID></samlp:LogoutRequest>`
 				rec := samlContractRequest(e, method, path, url.Values{"SAMLRequest": {samlContractEncoded(t, method, xml)}, "RelayState": {"logout-relay"}})

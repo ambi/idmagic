@@ -12,6 +12,46 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createTenant = `-- name: CreateTenant :exec
+INSERT INTO tenants (id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+`
+
+type CreateTenantParams struct {
+	ID                         string
+	Realm                      string
+	DisplayName                string
+	Status                     string
+	DefaultLocale              pgtype.Text
+	EndpointStyle              string
+	PasswordPolicyOverride     []byte
+	PasswordPolicyUpdatedAt    pgtype.Timestamptz
+	MaxDelegationDepth         pgtype.Int4
+	TrustedDeviceMaxAgeSeconds pgtype.Int4
+	CreatedAt                  time.Time
+	UpdatedAt                  time.Time
+	DisabledAt                 pgtype.Timestamptz
+}
+
+func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) error {
+	_, err := q.db.Exec(ctx, createTenant,
+		arg.ID,
+		arg.Realm,
+		arg.DisplayName,
+		arg.Status,
+		arg.DefaultLocale,
+		arg.EndpointStyle,
+		arg.PasswordPolicyOverride,
+		arg.PasswordPolicyUpdatedAt,
+		arg.MaxDelegationDepth,
+		arg.TrustedDeviceMaxAgeSeconds,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.DisabledAt,
+	)
+	return err
+}
+
 const discardTenant = `-- name: DiscardTenant :exec
 DELETE FROM tenants WHERE id = $1
 `
@@ -206,20 +246,15 @@ func (q *Queries) ListTenantsPageBefore(ctx context.Context, arg ListTenantsPage
 	return items, nil
 }
 
-const saveTenant = `-- name: SaveTenant :exec
-INSERT INTO tenants (id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-ON CONFLICT (id) DO UPDATE SET realm=EXCLUDED.realm,display_name=EXCLUDED.display_name,
-status=EXCLUDED.status,default_locale=EXCLUDED.default_locale,endpoint_style=EXCLUDED.endpoint_style,
-password_policy_override=EXCLUDED.password_policy_override,
-password_policy_updated_at=EXCLUDED.password_policy_updated_at,
-max_delegation_depth=EXCLUDED.max_delegation_depth,
-trusted_device_max_age_seconds=EXCLUDED.trusted_device_max_age_seconds,
-updated_at=EXCLUDED.updated_at,disabled_at=EXCLUDED.disabled_at
+const updateTenant = `-- name: UpdateTenant :exec
+UPDATE tenants SET realm = $1,display_name = $2,status = $3,default_locale = $4,
+endpoint_style = $5,password_policy_override = $6,
+password_policy_updated_at = $7,max_delegation_depth = $8,
+trusted_device_max_age_seconds = $9,updated_at = $10,disabled_at = $11
+WHERE id = $12
 `
 
-type SaveTenantParams struct {
-	ID                         string
+type UpdateTenantParams struct {
 	Realm                      string
 	DisplayName                string
 	Status                     string
@@ -229,14 +264,13 @@ type SaveTenantParams struct {
 	PasswordPolicyUpdatedAt    pgtype.Timestamptz
 	MaxDelegationDepth         pgtype.Int4
 	TrustedDeviceMaxAgeSeconds pgtype.Int4
-	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 	DisabledAt                 pgtype.Timestamptz
+	ID                         string
 }
 
-func (q *Queries) SaveTenant(ctx context.Context, arg SaveTenantParams) error {
-	_, err := q.db.Exec(ctx, saveTenant,
-		arg.ID,
+func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) error {
+	_, err := q.db.Exec(ctx, updateTenant,
 		arg.Realm,
 		arg.DisplayName,
 		arg.Status,
@@ -246,9 +280,9 @@ func (q *Queries) SaveTenant(ctx context.Context, arg SaveTenantParams) error {
 		arg.PasswordPolicyUpdatedAt,
 		arg.MaxDelegationDepth,
 		arg.TrustedDeviceMaxAgeSeconds,
-		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.DisabledAt,
+		arg.ID,
 	)
 	return err
 }

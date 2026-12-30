@@ -19,6 +19,9 @@ var ErrConnectionAlreadyExists = errors.New("provisioning: connection already ex
 // ErrApplicationNotFound は、接続を登録する Application がテナントに存在しないことを表す。
 var ErrApplicationNotFound = errors.New("provisioning: application not found")
 
+// ConnectionChange は最新の接続を書き換える。資格情報を置き換えるときだけ、新しい秘密の値を返す。
+type ConnectionChange func(conn *provisioningdomain.ProvisioningConnection) (secret *string, err error)
+
 // ProvisioningConnectionRepository persists ProvisioningConnection aggregates.
 // CredentialSecret is a narrow accessor separate from Find: only the provisioning
 // engine (T006) may call it to authenticate outbound requests, so admin read
@@ -29,9 +32,9 @@ type ProvisioningConnectionRepository interface {
 	// Returns ErrConnectionAlreadyExists if the Application already has one,
 	// and ErrApplicationNotFound if the tenant has no such Application.
 	Register(ctx context.Context, conn *provisioningdomain.ProvisioningConnection, secret string) error
-	// Update replaces the full connection record. secret is non-nil only when
-	// the caller is rotating the credential (ProvisioningCredentialRotated).
-	Update(ctx context.Context, conn *provisioningdomain.ProvisioningConnection, secret *string) error
+	// Update は接続を固定して読み直し、change が変えた値を保存して返す。接続がなければ change を呼ばず nil を返す。
+	// change が失敗すれば何も変えない。固定を保つ間に呼ぶので、change の中で外部へ通信しない。
+	Update(ctx context.Context, tenantID, applicationID string, change ConnectionChange) (*provisioningdomain.ProvisioningConnection, error)
 	Find(ctx context.Context, tenantID, applicationID string) (*provisioningdomain.ProvisioningConnection, error)
 	// CredentialSecret returns the plaintext/opaque secret for outbound calls.
 	CredentialSecret(ctx context.Context, tenantID, applicationID string) (string, error)
@@ -47,9 +50,8 @@ type ProvisioningConnectionRepository interface {
 // User/Group and its downstream SCIM resource.
 type RemoteResourceLinkRepository interface {
 	Find(ctx context.Context, connectionID string, sourceType provisioningdomain.ProvisioningSourceType, sourceID string) (*provisioningdomain.RemoteResourceLink, error)
-	// Upsert inserts the link on first sync, or updates it on a later sync. The
-	// caller applies RemoteResourceLink.ApplySync's monotonicity check before
-	// calling Upsert; Upsert itself does not re-derive ordering.
+	// Upsert は最初の同期ではリンクを作り、以後は保存済みのものより新しい LastSyncedVersion のリンクだけで置き換える。
+	// 古いか同じバージョンのリンクでは何も変えない。
 	Upsert(ctx context.Context, link *provisioningdomain.RemoteResourceLink) error
 	// ListByConnection は接続の sourceType のリンクを source_id の順に返す。インクリメンタル同期が反映済みの状態として読む。
 	ListByConnection(ctx context.Context, tenantID, connectionID string, sourceType provisioningdomain.ProvisioningSourceType) ([]*provisioningdomain.RemoteResourceLink, error)
@@ -83,10 +85,10 @@ type ProvisioningTaskRepository interface {
 	// Suspend は接続の隔離または無効化により、一致するジョブで実行中のタスクだけを pending に戻す。
 	// 再投入の重複排除に使う前の job_id と last_error は保持する。
 	Suspend(ctx context.Context, tenantID, taskID, jobID string) (bool, error)
-	// UpdateStatus transitions a task's status and records the last error
-	// (nil clears it). Callers are responsible for the target status being a
-	// transition that the task lifecycle declares.
-	UpdateStatus(ctx context.Context, tenantID, taskID string, status provisioningdomain.ProvisioningTaskStatus, lastError *string) error
+	// UpdateStatus は終端に達していないタスクの状態と直近のエラー（nil なら消す）を保存する。
+	// タスクがないか、別のジョブが先に終端へ進めていれば、何も変えず false を返す。
+	// 遷移先がライフサイクルの宣言する遷移であることは、呼び出し側が確かめる。
+	UpdateStatus(ctx context.Context, tenantID, taskID string, status provisioningdomain.ProvisioningTaskStatus, lastError *string) (bool, error)
 	// RetryDeadLetter resets a dead_letter task to pending and clears its
 	// job_id so the dispatcher picks it up again. Returns false if the task
 	// is not currently dead_letter.

@@ -62,7 +62,7 @@ func (s hintTestServer) seedSession(t *testing.T, sid string) {
 	t.Helper()
 	now := clock.Now()
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("alice"))
-	if err := s.sessionStore.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
+	if err := s.sessionStore.Create(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
 		ID: sid, TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"), AuthTime: now.Unix(),
 		AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -81,7 +81,7 @@ func (s hintTestServer) seedRefreshToken(t *testing.T, clientID, sid string) {
 		Sid: &sid,
 	}
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, clientID)
-	if err := s.refreshStore.Save(testing_tenant.Default(context.Background()), rec); err != nil {
+	if err := s.refreshStore.Create(testing_tenant.Default(context.Background()), rec); err != nil {
 		t.Fatal(err)
 	}
 }

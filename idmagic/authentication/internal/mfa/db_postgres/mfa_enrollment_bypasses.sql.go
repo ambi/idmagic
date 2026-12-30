@@ -46,6 +46,32 @@ func (q *Queries) ConsumeActiveMfaEnrollmentBypass(ctx context.Context, arg Cons
 	return &i, err
 }
 
+const createMfaEnrollmentBypass = `-- name: CreateMfaEnrollmentBypass :exec
+INSERT INTO mfa_enrollment_bypasses (id, tenant_id, user_id, issued_by, issued_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CreateMfaEnrollmentBypassParams struct {
+	ID        string
+	TenantID  string
+	UserID    string
+	IssuedBy  string
+	IssuedAt  time.Time
+	ExpiresAt time.Time
+}
+
+func (q *Queries) CreateMfaEnrollmentBypass(ctx context.Context, arg CreateMfaEnrollmentBypassParams) error {
+	_, err := q.db.Exec(ctx, createMfaEnrollmentBypass,
+		arg.ID,
+		arg.TenantID,
+		arg.UserID,
+		arg.IssuedBy,
+		arg.IssuedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const expireOpenMfaEnrollmentBypass = `-- name: ExpireOpenMfaEnrollmentBypass :one
 UPDATE mfa_enrollment_bypasses
 SET expired_at = $3
@@ -142,30 +168,4 @@ func (q *Queries) RevokeActiveMfaEnrollmentBypass(ctx context.Context, arg Revok
 		&i.ExpiredAt,
 	)
 	return &i, err
-}
-
-const saveMfaEnrollmentBypass = `-- name: SaveMfaEnrollmentBypass :exec
-INSERT INTO mfa_enrollment_bypasses (id, tenant_id, user_id, issued_by, issued_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-`
-
-type SaveMfaEnrollmentBypassParams struct {
-	ID        string
-	TenantID  string
-	UserID    string
-	IssuedBy  string
-	IssuedAt  time.Time
-	ExpiresAt time.Time
-}
-
-func (q *Queries) SaveMfaEnrollmentBypass(ctx context.Context, arg SaveMfaEnrollmentBypassParams) error {
-	_, err := q.db.Exec(ctx, saveMfaEnrollmentBypass,
-		arg.ID,
-		arg.TenantID,
-		arg.UserID,
-		arg.IssuedBy,
-		arg.IssuedAt,
-		arg.ExpiresAt,
-	)
-	return err
 }

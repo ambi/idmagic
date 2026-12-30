@@ -125,7 +125,7 @@ func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 		IssuedAt:  clock.Now(),
 		ExpiresAt: clock.Now().Add(time.Minute),
 	}
-	if err := store.Save(tenantports.WithTenantID(context.Background(), rec.TenantID), rec); err != nil {
+	if err := store.Create(tenantports.WithTenantID(context.Background(), rec.TenantID), rec); err != nil {
 		t.Fatalf("seed PAR: %v", err)
 	}
 	e := newPARTestServer(t, func(deps *serverDeps) { deps.OAuth2.PARStore = store })
@@ -183,9 +183,9 @@ type ctxCheckingPARStore struct {
 	saveCtxErr error
 }
 
-func (s *ctxCheckingPARStore) Save(ctx context.Context, rec *oauthdomain.PARRecord) error {
+func (s *ctxCheckingPARStore) Create(ctx context.Context, rec *oauthdomain.PARRecord) error {
 	s.saveCtxErr = ctx.Err()
-	return s.PARStore.Save(ctx, rec)
+	return s.PARStore.Create(ctx, rec)
 }
 
 //spec:covers REQ-OAUTH2-009: RFC 9126 §2.1 は PAR の要求に request_uri を含めることを禁じる。含めた要求は保存せずに 400 と invalid_request で拒否する。

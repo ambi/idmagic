@@ -10,6 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -103,7 +107,7 @@ func (f *resourceAccessFixture) changeResource(t *testing.T, change func(*oauthd
 		t.Fatalf("server=%v err=%v", server, err)
 	}
 	change(server)
-	if err := f.McpResourceServers.Save(t.Context(), server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(t.Context(), f.McpResourceServers, server); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -132,7 +136,7 @@ func (f *resourceAccessFixture) addAgent(t *testing.T, agentID, clientID string)
 func (f *resourceAccessFixture) saveAgent(t *testing.T, tenantID, agentID string) {
 	t.Helper()
 	now := clock.Now()
-	if err := f.agents.Save(t.Context(), &agentdomain.Agent{
+	if err := testing_put.Agent(t.Context(), f.agents, &agentdomain.Agent{
 		ID: agentID, TenantID: tenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stackUserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

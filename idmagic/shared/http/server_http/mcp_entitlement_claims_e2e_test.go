@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 )
 
@@ -80,7 +82,7 @@ func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 	}
 	server.ID = "00000000-0000-4000-8000-000000000321"
 	server.TenantID = f.s.TenantID(t, stack.OtherRealm)
-	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(t.Context(), f.s.McpResourceServers, server); err != nil {
 		t.Fatal(err)
 	}
 	const claim = "idmagic_mcp_entitlements"

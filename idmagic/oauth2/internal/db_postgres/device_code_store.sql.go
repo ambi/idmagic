@@ -12,6 +12,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createDeviceCode = `-- name: CreateDeviceCode :exec
+INSERT INTO oauth2_device_codes (device_code_hash, tenant_id, user_code, user_id, state, expires_at, payload)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateDeviceCodeParams struct {
+	DeviceCodeHash string
+	TenantID       string
+	UserCode       string
+	UserID         pgtype.UUID
+	State          string
+	ExpiresAt      time.Time
+	Payload        []byte
+}
+
+// device_code_hash を PK、(tenant_id,user_code) を UNIQUE 鍵に持つ。
+func (q *Queries) CreateDeviceCode(ctx context.Context, arg CreateDeviceCodeParams) error {
+	_, err := q.db.Exec(ctx, createDeviceCode,
+		arg.DeviceCodeHash,
+		arg.TenantID,
+		arg.UserCode,
+		arg.UserID,
+		arg.State,
+		arg.ExpiresAt,
+		arg.Payload,
+	)
+	return err
+}
+
 const deleteDeviceCodesForUser = `-- name: DeleteDeviceCodesForUser :exec
 DELETE FROM oauth2_device_codes WHERE tenant_id = $1 AND user_id = $2
 `
@@ -140,34 +169,29 @@ func (q *Queries) LockDeviceCodeByHash(ctx context.Context, arg LockDeviceCodeBy
 	return &i, err
 }
 
-const saveDeviceCode = `-- name: SaveDeviceCode :exec
-INSERT INTO oauth2_device_codes (device_code_hash, tenant_id, user_code, user_id, state, expires_at, payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (device_code_hash) DO UPDATE
-    SET tenant_id = EXCLUDED.tenant_id, user_code = EXCLUDED.user_code, user_id = EXCLUDED.user_id,
-        state = EXCLUDED.state, expires_at = EXCLUDED.expires_at, payload = EXCLUDED.payload, updated_at = now()
+const updateDeviceCode = `-- name: UpdateDeviceCode :exec
+UPDATE oauth2_device_codes
+SET user_id = $1, state = $2, expires_at = $3, payload = $4, updated_at = now()
+WHERE device_code_hash = $5 AND tenant_id = $6
 `
 
-type SaveDeviceCodeParams struct {
-	DeviceCodeHash string
-	TenantID       string
-	UserCode       string
+type UpdateDeviceCodeParams struct {
 	UserID         pgtype.UUID
 	State          string
 	ExpiresAt      time.Time
 	Payload        []byte
+	DeviceCodeHash string
+	TenantID       string
 }
 
-// Save / Update 共通の upsert。device_code_hash を PK、(tenant_id,user_code) を UNIQUE 鍵に持つ。
-func (q *Queries) SaveDeviceCode(ctx context.Context, arg SaveDeviceCodeParams) error {
-	_, err := q.db.Exec(ctx, saveDeviceCode,
-		arg.DeviceCodeHash,
-		arg.TenantID,
-		arg.UserCode,
+func (q *Queries) UpdateDeviceCode(ctx context.Context, arg UpdateDeviceCodeParams) error {
+	_, err := q.db.Exec(ctx, updateDeviceCode,
 		arg.UserID,
 		arg.State,
 		arg.ExpiresAt,
 		arg.Payload,
+		arg.DeviceCodeHash,
+		arg.TenantID,
 	)
 	return err
 }

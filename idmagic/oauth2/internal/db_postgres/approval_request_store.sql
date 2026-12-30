@@ -1,4 +1,4 @@
--- name: SaveApprovalRequest :exec
+-- name: CreateApprovalRequest :exec
 INSERT INTO oauth2_approval_requests (id, tenant_id, auth_req_id_hash, client_id, user_id, state, interval_seconds, last_polled_at, expires_at, payload)
 VALUES (@id, @tenant_id, @auth_req_id_hash, @client_id, @user_id, @state, @interval_seconds, @last_polled_at, @expires_at, @payload);
 

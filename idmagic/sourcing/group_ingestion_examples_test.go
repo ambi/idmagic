@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -83,7 +85,7 @@ func (h *ingestion) localGroup(name string, memberIDs ...string) *groupdomain.Gr
 	h.t.Helper()
 	now := time.Now()
 	group := &groupdomain.Group{ID: rows.ID("local-" + name), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
-	if err := h.identity.GroupRepo.Save(context.Background(), group); err != nil {
+	if err := testing_put.Group(context.Background(), h.identity.GroupRepo, group); err != nil {
 		h.t.Fatal(err)
 	}
 	for _, id := range memberIDs {

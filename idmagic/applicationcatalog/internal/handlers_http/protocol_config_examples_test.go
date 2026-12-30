@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -42,7 +44,7 @@ func seedAttributeSchema(t *testing.T) userports.TenantUserAttributeSchemaReposi
 	t.Helper()
 	repo := idmModule(t).AttrSchemaRepo
 	now := clock.Now()
-	if err := repo.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(context.Background(), repo, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
 			{
@@ -393,19 +395,19 @@ func newApplicationHandlerWithProtocolOwners(
 	t.Helper()
 	users := idmModule(t).UserRepo
 	now := clock.Now()
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	// 具体例が名指す被割り当て者。割り当ての保存は主体の実在を確かめないが、
 	// 実在しない id で観測すると具体例と違う世界を固定することになる。
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})
 	// admin ロールを持たない認証済み利用者。ロール境界の拒否は、認証が通ったうえで
 	// ロールだけが足りない要求でなければ観測できない。
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("regular"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})

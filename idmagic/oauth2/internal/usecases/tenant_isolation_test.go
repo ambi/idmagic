@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
@@ -68,7 +70,7 @@ func TestAuthorizeCannotResolveAnotherTenantClient(t *testing.T) {
 
 func TestAuthorizationCodeCannotCrossTenantBoundary(t *testing.T) {
 	codes := pgstore.NewAuthorizationCodeStore(t)
-	if err := codes.Save(tenantContext(pgstore.ID("acme")), &oauthdomain.AuthorizationCodeRecord{
+	if err := codes.Create(tenantContext(pgstore.ID("acme")), &oauthdomain.AuthorizationCodeRecord{
 		Code: "AC1", TenantID: pgstore.ID("acme"), AuthorizationRequestID: "7856cb4e-7405-4d24-9c04-475cbb13f6f1",
 		ClientID: "web-app", UserID: pgstore.ID("user"), RedirectURI: "https://app.example/callback",
 		CodeChallenge: "challenge", CodeChallengeMethod: spec.CodeChallengeMethodS256,
@@ -101,7 +103,7 @@ func TestRefreshTokenCannotCrossTenantBoundary(t *testing.T) {
 		})
 	}
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: pgstore.ID("user"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "hash", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -115,7 +117,7 @@ func TestRefreshTokenCannotCrossTenantBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	gen.Record.TenantID = pgstore.ID("acme") // テナント "acme" 発行
-	if err := store.Save(tenantContext(pgstore.ID("acme")), gen.Record); err != nil {
+	if err := store.Create(tenantContext(pgstore.ID("acme")), gen.Record); err != nil {
 		t.Fatal(err)
 	}
 
@@ -138,7 +140,7 @@ func TestDeviceCodeCannotCrossTenantBoundary(t *testing.T) {
 	})
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
-	if err := users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: pgstore.ID("user"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "hash", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -162,7 +164,7 @@ func TestDeviceCodeCannotCrossTenantBoundary(t *testing.T) {
 		IssuedAt:        now,
 		ExpiresAt:       now.Add(10 * time.Minute),
 	}
-	if err := deviceStore.Save(tenantContext(pgstore.ID("acme")), rec); err != nil {
+	if err := deviceStore.Create(tenantContext(pgstore.ID("acme")), rec); err != nil {
 		t.Fatal(err)
 	}
 

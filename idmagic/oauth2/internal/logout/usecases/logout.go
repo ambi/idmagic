@@ -67,7 +67,7 @@ func StartBackChannelLogout(ctx context.Context, deps StartBackChannelLogoutDeps
 			LogoutTokenJTI: jti, TargetURI: *client.BackChannelLogoutURI,
 			State: logoutdomain.LogoutNotificationPending, CreatedAt: now,
 		}
-		if saveErr := deps.Notifications.Save(ctx, notification); saveErr != nil {
+		if saveErr := deps.Notifications.Create(ctx, notification); saveErr != nil {
 			return nil, fmt.Errorf("logout: save notification: %w", saveErr)
 		}
 		params, marshalErr := json.Marshal(logoutports.BackChannelLogoutJobParams{NotificationID: notification.ID, Subject: subject, Issuer: issuer, SigningAlgorithm: alg})
@@ -80,7 +80,7 @@ func StartBackChannelLogout(ctx context.Context, deps StartBackChannelLogoutDeps
 			return nil, fmt.Errorf("logout: enqueue delivery: %w", enqueueErr)
 		}
 		notification.JobID = &job.ID
-		if saveErr := deps.Notifications.Save(ctx, notification); saveErr != nil {
+		if saveErr := deps.Notifications.LinkJob(ctx, tenantID, notification.ID, job.ID); saveErr != nil {
 			return nil, fmt.Errorf("logout: save notification job: %w", saveErr)
 		}
 		created = append(created, notification)
@@ -172,8 +172,13 @@ func BackChannelLogoutHandler(deps BackChannelLogoutHandlerDeps) func(context.Co
 					return nil, err
 				}
 			}
-			if err := deps.Notifications.Save(ctx, notification); err != nil {
+			recorded, err := deps.Notifications.RecordAttempt(ctx, notification)
+			if err != nil {
 				return nil, fmt.Errorf("logout: save failed notification: %w", err)
+			}
+			if !recorded {
+				// 別の試行が先に結果を確定したので、この失敗でジョブを再試行させない。
+				return json.RawMessage("{}"), nil
 			}
 			return nil, deliveryErr
 		}
@@ -183,7 +188,7 @@ func BackChannelLogoutHandler(deps BackChannelLogoutHandlerDeps) func(context.Co
 		}
 		notification.LastError = nil
 		notification.DeliveredAt = &now
-		if err := deps.Notifications.Save(ctx, notification); err != nil {
+		if _, err := deps.Notifications.RecordAttempt(ctx, notification); err != nil {
 			return nil, fmt.Errorf("logout: save delivered notification: %w", err)
 		}
 		return json.RawMessage("{}"), nil

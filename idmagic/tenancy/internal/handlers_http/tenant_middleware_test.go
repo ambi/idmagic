@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -94,7 +96,7 @@ func TestResolveHostTenantEntersSubdomainTenant(t *testing.T) {
 		ID: "tenant-acme", Realm: "acme", Status: tenancydomain.TenantStatusActive,
 		EndpointStyle: tenancydomain.TenantEndpointStyleSubdomain,
 	}
-	if err := tenants.Save(t.Context(), tenant); err != nil {
+	if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 		t.Fatal(err)
 	}
 	d := TenantResolver{TenantBaseDomain: "idmagic.test", TenantRepo: tenants, Issuer: "https://idmagic.test"}
@@ -120,7 +122,7 @@ func TestResolveHostTenantRejectsPathStyleTenant(t *testing.T) {
 	// A tenant registered as path-style must not resolve through the host route,
 	// even if its realm happens to match a subdomain label.
 	tenants := tenantsByID{}
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		ID: "tenant-acme", Realm: "acme", Status: tenancydomain.TenantStatusActive,
 		EndpointStyle: tenancydomain.TenantEndpointStylePath,
 	}); err != nil {
@@ -138,7 +140,7 @@ func TestResolveHostTenantRejectsPathStyleTenant(t *testing.T) {
 
 func TestResolveHostTenantRejectsDisabledTenant(t *testing.T) {
 	tenants := tenantsByID{}
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		ID: "tenant-acme", Realm: "acme", Status: tenancydomain.TenantStatusDisabled,
 		EndpointStyle: tenancydomain.TenantEndpointStyleSubdomain,
 	}); err != nil {
@@ -170,7 +172,7 @@ func TestResolvePathTenantRejectsHostResolvableOrigin(t *testing.T) {
 
 func TestResolvePathTenantEntersPathStyleTenant(t *testing.T) {
 	tenants := tenantsByID{}
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), tenants, &tenancydomain.Tenant{
 		ID: "tenant-acme", Realm: "acme", Status: tenancydomain.TenantStatusActive,
 		EndpointStyle: tenancydomain.TenantEndpointStylePath,
 	}); err != nil {
@@ -289,7 +291,7 @@ func (r tenantsByID) ListPage(ctx context.Context, page tenantports.TenantPage) 
 	return tenantports.PageTenants(all, page), err
 }
 
-func (r tenantsByID) Save(_ context.Context, tenant *tenancydomain.Tenant) error {
+func (r tenantsByID) Create(_ context.Context, tenant *tenancydomain.Tenant) error {
 	r[tenant.ID] = *tenant
 	return nil
 }
@@ -303,7 +305,7 @@ func (r tenantsByID) Update(ctx context.Context, id string, change func(*tenancy
 	if err != nil {
 		return nil, err
 	}
-	return updated, r.Save(ctx, updated)
+	return updated, r.Create(ctx, updated)
 }
 
 // erroringTenantRepo implements tenantports.TenantRepository with every
@@ -330,7 +332,7 @@ func (erroringTenantRepo) ListPage(context.Context, tenantports.TenantPage) ([]*
 	return nil, errors.New("boom")
 }
 
-func (erroringTenantRepo) Save(context.Context, *tenancydomain.Tenant) error {
+func (erroringTenantRepo) Create(context.Context, *tenancydomain.Tenant) error {
 	return errors.New("boom")
 }
 

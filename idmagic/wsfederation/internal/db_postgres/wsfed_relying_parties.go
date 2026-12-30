@@ -77,12 +77,25 @@ func (r *WsFedRelyingPartyRepository) ListAll(ctx context.Context, tenantID stri
 	return out, nil
 }
 
-func (r *WsFedRelyingPartyRepository) Save(ctx context.Context, rp *wsfeddomain.WsFedRelyingParty) error {
-	return writeRelyingParty(ctx, r.Pool, rp)
+func (r *WsFedRelyingPartyRepository) Create(ctx context.Context, rp *wsfeddomain.WsFedRelyingParty) error {
+	columns, err := relyingPartyJSONOf(rp)
+	if err != nil {
+		return err
+	}
+	err = New(r.Pool).CreateWsFedRelyingParty(ctx, CreateWsFedRelyingPartyParams{
+		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, DisplayName: rp.DisplayName, ReplyUrls: columns.replyURLs,
+		Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: columns.claimPolicy,
+		CreatedAt: rp.CreatedAt, UpdatedAt: rp.UpdatedAt,
+		UsernameTokenIdentifier: columns.identifier,
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+		return wsfedports.ErrRelyingPartyAlreadyRegistered
+	}
+	return err
 }
 
 // Update はトランザクションの中で行を FOR UPDATE で固定して読み直し、change の結果を当てる。
-// 行がなければ固定するものがないので、change に nil を渡し、作成は Save に任せる。
+// 行がなければ固定するものがないので、change に nil を渡し、作成は Create に任せる。
 func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtrealm string, change wsfedports.RelyingPartyChange) error {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -106,7 +119,7 @@ func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtre
 	}
 	switch {
 	case outcome == wsfedports.RelyingPartySaved && current != nil:
-		err = writeRelyingParty(ctx, tx, current)
+		err = updateRelyingParty(ctx, tx, current)
 	case outcome == wsfedports.RelyingPartyDeleted:
 		err = New(tx).DeleteWsFedRelyingParty(ctx, DeleteWsFedRelyingPartyParams{TenantID: tenantID, Wtrealm: wtrealm})
 	default:
@@ -118,30 +131,36 @@ func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtre
 	return tx.Commit(ctx)
 }
 
-func writeRelyingParty(ctx context.Context, db DBTX, rp *wsfeddomain.WsFedRelyingParty) error {
+// relyingPartyJSON は、JSONB の列に書く値である。
+type relyingPartyJSON struct{ replyURLs, claimPolicy, identifier []byte }
+
+// relyingPartyJSONOf は、保存できる通常の RP の JSONB の値を返す。Entra の連携は UpdateEntra だけが保存する。
+func relyingPartyJSONOf(rp *wsfeddomain.WsFedRelyingParty) (out relyingPartyJSON, err error) {
 	if err := rp.Validate(); err != nil {
-		return err
-	}
-	replyURLs, err := json.Marshal(rp.ReplyURLs)
-	if err != nil {
-		return err
-	}
-	claimPolicy, err := json.Marshal(rp.ClaimPolicy)
-	if err != nil {
-		return err
+		return out, err
 	}
 	if rp.EntraProfile != nil {
-		return errors.New("entra federation: save the Entra profile through UpdateEntra")
+		return out, errors.New("entra federation: save the Entra profile through UpdateEntra")
 	}
-	identifier, err := json.Marshal(rp.UsernameTokenIdentifier)
+	if out.replyURLs, err = json.Marshal(rp.ReplyURLs); err != nil {
+		return out, err
+	}
+	if out.claimPolicy, err = json.Marshal(rp.ClaimPolicy); err != nil {
+		return out, err
+	}
+	out.identifier, err = json.Marshal(rp.UsernameTokenIdentifier)
+	return out, err
+}
+
+func updateRelyingParty(ctx context.Context, db DBTX, rp *wsfeddomain.WsFedRelyingParty) error {
+	columns, err := relyingPartyJSONOf(rp)
 	if err != nil {
 		return err
 	}
-	return New(db).UpsertWsFedRelyingParty(ctx, UpsertWsFedRelyingPartyParams{
-		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, DisplayName: rp.DisplayName, ReplyUrls: replyURLs,
-		Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: claimPolicy,
-		CreatedAt: rp.CreatedAt, UpdatedAt: rp.UpdatedAt,
-		UsernameTokenIdentifier: identifier,
+	return New(db).UpdateWsFedRelyingParty(ctx, UpdateWsFedRelyingPartyParams{
+		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, DisplayName: rp.DisplayName, ReplyUrls: columns.replyURLs,
+		Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: columns.claimPolicy,
+		UpdatedAt: rp.UpdatedAt, UsernameTokenIdentifier: columns.identifier,
 	})
 }
 

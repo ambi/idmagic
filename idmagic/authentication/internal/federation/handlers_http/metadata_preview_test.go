@@ -28,17 +28,17 @@ func TestMetadataPreviewPreservesConcurrentConfigurationChanges(t *testing.T) {
 		var body string
 		switch r.URL.String() {
 		case "https://preview.example/.well-known/openid-configuration":
-			var err error
-			edited, err = connections.Find(t.Context(), tenancydomain.DefaultTenantID, "preview-provider")
-			if err != nil || edited == nil {
-				t.Fatalf("before edit=(%+v, %v)", edited, err)
+			saved, err := connections.Update(t.Context(), tenancydomain.DefaultTenantID, "preview-provider", "replacement-secret", func(current *federationdomain.IdentityProviderConnection) error {
+				current.Disable(time.Date(2026, 10, 21, 1, 0, 0, 0, time.UTC))
+				current.DisplayName = "edited while fetching"
+				current.Issuer = "https://replacement.example"
+				current.AuthorizationEndpoint = "https://replacement.example/auth"
+				return nil
+			})
+			if err != nil || saved == nil {
+				t.Fatalf("edit=(%+v, %v)", saved, err)
 			}
-			edited.Disable(time.Date(2026, 10, 21, 1, 0, 0, 0, time.UTC))
-			edited.DisplayName = "edited while fetching"
-			edited.SecretReference = "replacement-secret"
-			edited.Issuer = "https://replacement.example"
-			edited.AuthorizationEndpoint = "https://replacement.example/auth"
-			if err := connections.Save(t.Context(), edited); err != nil {
+			if edited, err = connections.Find(t.Context(), tenancydomain.DefaultTenantID, "preview-provider"); err != nil {
 				t.Fatal(err)
 			}
 			body = `{"issuer":"https://preview.example","authorization_endpoint":"https://preview.example/new-auth","token_endpoint":"https://preview.example/new-token","jwks_uri":"https://preview.example/jwks"}`
@@ -60,7 +60,7 @@ func TestMetadataPreviewPreservesConcurrentConfigurationChanges(t *testing.T) {
 		ClaimMapping: federationdomain.ClaimMapping{Subject: "sub", Username: "email"}, LinkingPolicy: federationdomain.LinkingNone,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := connections.Save(t.Context(), original); err != nil {
+	if err := connections.Create(t.Context(), original); err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()

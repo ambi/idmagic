@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
@@ -25,13 +27,13 @@ func TestFederatedUserProvisionerEvaluatesDynamicGroups(t *testing.T) {
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	users := pgstore.NewUserRepository(t)
 	groups := pgstore.NewGroupRepository(t)
-	if err := groups.Save(ctx, &groupdomain.Group{
+	if err := groups.Create(ctx, &groupdomain.Group{
 		ID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Name: "dyn-eng",
 		MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(ctx, groups, &groupdomain.DynamicGroupRule{
 		GroupID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Expression: `user.department == "Engineering"`,
 		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -67,7 +69,7 @@ func TestFederatedUserProvisionerRejectsLocalAttributes(t *testing.T) {
 	if err := json.Unmarshal([]byte(`[{"key":"approval","type":"string","visibility":"admin_readable","write_authority":"local"}]`), &defs); err != nil {
 		t.Fatal(err)
 	}
-	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{TenantID: tenancydomain.DefaultTenantID, Attributes: defs}); err != nil {
+	if err := testing_put.UserAttributeSchema(ctx, schemas, &userdomain.TenantUserAttributeSchema{TenantID: tenancydomain.DefaultTenantID, Attributes: defs}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
@@ -34,7 +36,7 @@ func TestUniqueAttributeValuesStayUniqueOnEveryWrite(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 	users, schemas := pgstore.NewUserRepository(t), pgstore.NewTenantUserAttributeSchemaRepository(t)
-	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
+	if err := testing_put.UserAttributeSchema(ctx, schemas, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{
 			Key: "source_anchor", Type: idmdomain.AttributeTypeString, Unique: true, EditableByUser: true,

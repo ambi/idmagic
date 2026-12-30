@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -16,7 +18,7 @@ func seedTestTenant(t *testing.T, db sharedpg.DB, id string) *tenancydomain.Tena
 		ID: id, Realm: "branding-" + id[len(id)-8:], DisplayName: "Branding Test Tenant",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := (&TenantRepository{Pool: db}).Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), (&TenantRepository{Pool: db}), tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant

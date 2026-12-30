@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -437,7 +439,7 @@ func TestExecuteTask_ReturnsTheTransitionEventOfTheSucceededOperation(t *testing
 		}
 		conn, _ := connRepo.Find(context.Background(), rows.ID("tenant-a"), rows.ID("app-1"))
 		conn.GroupPush = &provisioningdomain.GroupPushConfig{}
-		_ = connRepo.Update(context.Background(), conn, nil)
+		_ = testing_connections.Put(context.Background(), connRepo, conn)
 		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, now)
 		want := &provisioningdomain.GroupPushed{At: now, TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), TaskID: d.ID, GroupID: rows.ID("group-1"), RemoteID: "remote-group-1"}
 		if got, ok := event.(*provisioningdomain.GroupPushed); err != nil || !ok || *got != *want {
@@ -454,7 +456,7 @@ func TestExecuteTask_TerminalTaskIsNotSentAgain(t *testing.T) {
 			client := &fakeTargetClient{createUserID: "remote-1"}
 			deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true})
 			d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
-			if err := taskRepo.UpdateStatus(context.Background(), rows.ID("tenant-a"), d.ID, status, nil); err != nil {
+			if _, err := taskRepo.UpdateStatus(context.Background(), rows.ID("tenant-a"), d.ID, status, nil); err != nil {
 				t.Fatal(err)
 			}
 			event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, clock.Now())

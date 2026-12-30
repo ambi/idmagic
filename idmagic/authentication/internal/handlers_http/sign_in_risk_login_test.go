@@ -22,6 +22,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
@@ -108,7 +112,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		t.Fatal(err)
 	}
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: riskTestUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: riskTestUsername,
 		PasswordHash: hash, MfaEnrolled: opts.totpSecret != "",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -116,7 +120,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: riskTestAdminID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: riskTestAdminUsername,
 		PasswordHash: adminHash, Roles: []string{"admin"},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -145,14 +149,14 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}
 	if opts.totpSecret != "" {
 		secret := opts.totpSecret
-		if err := module.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+		if err := module.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 			UserID: riskTestUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if opts.enrollmentBypass {
-		if err := module.MfaEnrollmentBypassRepo.Save(ctx, &mfadomain.MfaEnrollmentBypass{
+		if err := module.MfaEnrollmentBypassRepo.Create(ctx, &mfadomain.MfaEnrollmentBypass{
 			ID: pgstore.ID("bypass-risk"), TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, IssuedBy: riskTestAdminID,
 			IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(15 * time.Minute),
 		}); err != nil {
@@ -160,7 +164,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		}
 	}
 	policies := signinpolicy.NewPostgresModule(pgstore.DB(t)).DefaultRepo
-	if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(ctx, policies, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, Rules: opts.rules, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

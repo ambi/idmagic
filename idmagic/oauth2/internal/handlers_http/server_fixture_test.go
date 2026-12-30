@@ -16,6 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -84,9 +90,7 @@ func activeTenants(t *testing.T, otherTenants ...string) tenantports.TenantRepos
 func saveActiveTenant(t *testing.T, tenants tenantports.TenantRepository, id, realm string) {
 	t.Helper()
 	now := clock.Now().Truncate(time.Microsecond)
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-		ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenants, &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatalf("seed tenant %s: %v", id, err)
 	}
 }
@@ -151,7 +155,7 @@ func seedClients(t *testing.T, clients oauthports.OAuth2ClientRepository, seeds 
 	t.Helper()
 	for _, client := range seeds {
 		pgstore.FillRequired(client)
-		if err := clients.Save(context.Background(), client); err != nil {
+		if err := testing_oauth2.PutClient(context.Background(), clients, client); err != nil {
 			t.Fatalf("seed client %s: %v", client.ClientID, err)
 		}
 	}
@@ -160,7 +164,7 @@ func seedClients(t *testing.T, clients oauthports.OAuth2ClientRepository, seeds 
 func seedUsers(t *testing.T, users userports.UserRepository, seeds ...*userdomain.User) {
 	t.Helper()
 	for _, user := range seeds {
-		if err := users.Save(context.Background(), user); err != nil {
+		if err := testing_put.User(context.Background(), users, user); err != nil {
 			t.Fatalf("seed user %s: %v", user.ID, err)
 		}
 	}
@@ -171,7 +175,7 @@ func saveConsent(t *testing.T, consents oauthports.ConsentRepository, tenantID s
 	t.Helper()
 	pgstore.SeedUsers(t, tenantID, consent.UserID)
 	pgstore.SeedClients(t, tenantID, consent.ClientID)
-	return consents.Save(t.Context(), tenantID, consent)
+	return testing_oauth2.PutConsent(t.Context(), consents, tenantID, consent)
 }
 
 // activeUser は default テナントの有効な利用者を返す。
@@ -196,7 +200,7 @@ func withVerifiedEmail(email string) func(*userdomain.User) {
 func seedMcpServers(t *testing.T, servers oauthports.McpResourceServerRepository, seeds ...*oauthdomain.McpResourceServer) {
 	t.Helper()
 	for _, server := range seeds {
-		if err := servers.Save(context.Background(), server); err != nil {
+		if err := testing_oauth2.PutMcpResourceServer(context.Background(), servers, server); err != nil {
 			t.Fatalf("seed MCP server %s: %v", server.ID, err)
 		}
 	}

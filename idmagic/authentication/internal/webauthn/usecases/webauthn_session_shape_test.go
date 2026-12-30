@@ -24,11 +24,11 @@ type recordingSessionStore struct {
 	session webauthnports.WebAuthnSession
 }
 
-func (s *recordingSessionStore) Save(
+func (s *recordingSessionStore) Replace(
 	ctx context.Context, key string, session webauthnports.WebAuthnSession, expiresAt time.Time,
 ) error {
 	s.key, s.session = key, session
-	return s.WebAuthnSessionStore.Save(ctx, key, session, expiresAt)
+	return s.WebAuthnSessionStore.Replace(ctx, key, session, expiresAt)
 }
 
 func topLevelKeys(t *testing.T, payload []byte) []string {
@@ -81,7 +81,7 @@ func TestWebAuthnRegistrationFinishesFromASessionWrittenByAnEarlierVersion(t *te
 			`"userVerification":"preferred","credParams":[{"type":"public-key","alg":-7}]}`,
 		challenge, base64.StdEncoding.EncodeToString([]byte(aliceID)),
 	))}
-	if err := store.WebAuthnSessionStore.Save(ctx, store.key, earlier, time.Now().Add(time.Minute)); err != nil {
+	if err := store.WebAuthnSessionStore.Replace(ctx, store.key, earlier, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 

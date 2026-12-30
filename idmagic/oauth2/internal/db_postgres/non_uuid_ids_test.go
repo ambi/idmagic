@@ -62,7 +62,7 @@ func TestNonUUIDIdentifiersAreMissingRows(t *testing.T) {
 			return row != nil, err
 		},
 		"同意の撤回": func(ctx context.Context, id string) (bool, error) {
-			return false, consents.Revoke(ctx, tenant, id, "client", now)
+			return consents.Revoke(ctx, tenant, id, "client", now)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -255,7 +255,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | ApiTokens | `internal` | `idmagic/apitoken/domain`, `idmagic/apitoken/ports` |
 | Audit | `internal` | `idmagic/audit/ports`, `idmagic/audit/domain` |
 | Frontend | `HTTP` | なし |
-| IdManagement | `internal` | `idmagic/idmanagement/domain`, `idmagic/idmanagement/user/domain`, `idmagic/idmanagement/user/ports`, `idmagic/idmanagement/group/domain`, `idmagic/idmanagement/group/ports`, `idmagic/idmanagement/agent/domain`, `idmagic/idmanagement/agent/ports`, `idmagic/idmanagement/agent/usecases` |
+| IdManagement | `internal` | `idmagic/idmanagement/domain`, `idmagic/idmanagement/user/domain`, `idmagic/idmanagement/user/ports`, `idmagic/idmanagement/group/domain`, `idmagic/idmanagement/group/ports`, `idmagic/idmanagement/agent/domain`, `idmagic/idmanagement/agent/ports`, `idmagic/idmanagement/agent/usecases`, `idmagic/idmanagement/testing_put` |
 | Sourcing | `internal` | `idmagic/sourcing/scim/ports`, `idmagic/sourcing/directory/ports` |
 | DirectoryConnector | `internal` | `idmagic/directoryconnector/testing_connector`, `idmagic/directoryconnector/testing_openldap`, `idmagic/directoryconnector/testing_sambaad` |
 | Provisioning | `internal` | `idmagic/provisioning/testing_scim` |
@@ -263,10 +263,10 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | Authentication | `internal` | `idmagic/authentication/domain`, `idmagic/authentication/mfa/domain`, `idmagic/authentication/password/domain`, `idmagic/authentication/password/ports`, `idmagic/authentication/recovery/domain`, `idmagic/authentication/recovery/ports`, `idmagic/authentication/session/domain`, `idmagic/authentication/session/ports`, `idmagic/authentication/signin/ports`, `idmagic/authentication/testing_federation`, `idmagic/authentication/testing_kerberos`, `idmagic/authentication/totp/domain`, `idmagic/authentication/totp/ports`, `idmagic/authentication/trusteddevice/domain`, `idmagic/authentication/trusteddevice/ports`, `idmagic/authentication/webauthn/domain`, `idmagic/authentication/webauthn/ports` |
 | AccessControl | `internal` | `idmagic/accesscontrol/ports` |
 | Application | `internal` | `idmagic/application/domain`, `idmagic/application/ports`, `idmagic/application/testing_applications`, `idmagic/application/usecases` |
-| SignInPolicy | `internal` | `idmagic/signinpolicy/domain`, `idmagic/signinpolicy/ports`, `idmagic/signinpolicy/usecases` |
+| SignInPolicy | `internal` | `idmagic/signinpolicy/domain`, `idmagic/signinpolicy/ports`, `idmagic/signinpolicy/usecases`, `idmagic/signinpolicy/testing_signinpolicy` |
 | ApplicationCatalog | `internal` | なし |
 | ClaimMapping | `internal` | `idmagic/claimmapping/domain`, `idmagic/claimmapping/ports` |
-| OAuth2 | `internal` | `idmagic/oauth2/domain`, `idmagic/oauth2/ports`, `idmagic/oauth2/client/ports`, `idmagic/oauth2/consent/ports`, `idmagic/oauth2/logout/ports`, `idmagic/oauth2/testing_clientauth` |
+| OAuth2 | `internal` | `idmagic/oauth2/domain`, `idmagic/oauth2/ports`, `idmagic/oauth2/client/ports`, `idmagic/oauth2/consent/ports`, `idmagic/oauth2/logout/ports`, `idmagic/oauth2/testing_clientauth`, `idmagic/oauth2/testing_oauth2` |
 | Saml | `internal` | `idmagic/saml/domain`, `idmagic/saml/ports` |
 | WsFederation | `internal` | `idmagic/wsfederation/domain`, `idmagic/wsfederation/ports` |
 | SharedSignals | `internal` | `idmagic/sharedsignals/domain`, `idmagic/sharedsignals/ports`, `idmagic/sharedsignals/testing_push` |

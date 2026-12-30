@@ -28,8 +28,6 @@ type RelyingPartyAdministration interface {
 	CreateForApplication(ctx context.Context, in CreateApplicationRelyingPartyInput) error
 	// Update は指定した項目だけを変える。RP がなければ ErrRelyingPartyNotFound を返す。
 	Update(ctx context.Context, in UpdateRelyingPartyInput) error
-	// BindApplication は、カタログの作成後に保存側の関連付けを同期する。RP がなければ何もしない。
-	BindApplication(ctx context.Context, tenantID, wtrealm, applicationID string) error
 	// DeleteForApplication は、カタログが所有する RP を Application の削除の後に消す。
 	DeleteForApplication(ctx context.Context, tenantID, wtrealm string) error
 	// FindEntra は、Microsoft 365 の Application の Entra の連携を返す。存在しなければ (nil, nil)。

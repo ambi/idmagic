@@ -28,7 +28,7 @@ func seedApplication(t *testing.T, db sharedpg.DB, tenantID string) *appdomain.A
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := NewApplicationRepository(db, testProtocolLinkers()).Save(context.Background(), app); err != nil {
+	if err := NewApplicationRepository(db, testProtocolLinkers()).Create(context.Background(), app); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	return app

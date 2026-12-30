@@ -9,6 +9,7 @@ import (
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 // Fixture の ClientID は TenantA の、どのアプリケーションにも結び付いていない OIDC クライアントである。UserID と GroupID は
@@ -63,7 +64,7 @@ func categories(t *testing.T, f Fixture) {
 		{TenantID: f.TenantA, ID: f.CategoryB, Name: "Alpha", Position: 1, CreatedAt: f.Now, UpdatedAt: f.Now},
 	}
 	for _, category := range categories {
-		if err := f.Categories.Save(ctx, category); err != nil {
+		if err := f.Categories.Create(ctx, category); err != nil {
 			t.Fatalf("Save(%q): %v", category.ID, err)
 		}
 	}
@@ -81,6 +82,17 @@ func categories(t *testing.T, f Fixture) {
 	if missing, err := f.Categories.FindByID(ctx, f.TenantA, "missing"); err != nil || missing != nil {
 		t.Fatalf("UUID でない ID の FindByID = (%+v, %v)", missing, err)
 	}
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Categories.Update(ctx, f.TenantA, f.CategoryA, func(*appdomain.ApplicationCategory) (bool, error) { during(); return true, nil })
+		return err
+	})
+	recreated := *found
+	recreated.Name = "Recreated"
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated,
+		func(c *appdomain.ApplicationCategory) error { return f.Categories.Create(ctx, c) },
+		func() (*appdomain.ApplicationCategory, error) {
+			return f.Categories.FindByID(ctx, f.TenantA, f.CategoryA)
+		})
 	found.Name = "mutated"
 	again, err := f.Categories.FindByID(ctx, f.TenantA, f.CategoryA)
 	if err != nil || again == nil || again.Name != "Beta" {

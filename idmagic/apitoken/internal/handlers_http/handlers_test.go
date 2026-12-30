@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/apitoken"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -47,7 +49,7 @@ func newHandler(t *testing.T) *echo.Echo {
 	t.Helper()
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})

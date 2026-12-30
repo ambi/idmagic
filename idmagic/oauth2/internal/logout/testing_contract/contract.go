@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
+
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
@@ -144,23 +146,43 @@ func notificationRoundTrip(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
 	n := notification(f)
-	if err := f.Notifications.Save(ctx, n); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Notifications.Create(ctx, n); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 	got, err := f.Notifications.FindByID(ctx, f.TenantID, n.ID)
 	if err != nil || got == nil {
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *n, *got)
+	other := *n
+	other.TargetURI = "https://other.example/logout"
+	testing_invariants.RequireCreateKeepsExisting(t, &other,
+		func(v *logoutdomain.LogoutNotification) error { return f.Notifications.Create(ctx, v) },
+		func() (*logoutdomain.LogoutNotification, error) {
+			return f.Notifications.FindByID(ctx, f.TenantID, n.ID)
+		})
 	lastError, jobID, deliveredAt := "timeout", f.NewID(), f.Now.Add(time.Minute)
 	n.State, n.Attempts, n.LastError, n.JobID, n.DeliveredAt = logoutdomain.LogoutNotificationDelivered, 2, &lastError, &jobID, &deliveredAt
 	testing_roundtrip.RequireFullyPopulated(t, *n)
-	if err := f.Notifications.Save(ctx, n); err != nil {
-		t.Fatalf("Save again: %v", err)
+	if err := f.Notifications.LinkJob(ctx, f.TenantID, n.ID, jobID); err != nil {
+		t.Fatalf("LinkJob: %v", err)
+	}
+	if recorded, err := f.Notifications.RecordAttempt(ctx, n); err != nil || !recorded {
+		t.Fatalf("RecordAttempt = (%v, %v)、記録するはず", recorded, err)
 	}
 	got, err = f.Notifications.FindByID(ctx, f.TenantID, n.ID)
 	if err != nil || got == nil {
 		t.Fatalf("更新の後の FindByID = (%+v, %v)", got, err)
+	}
+	testing_roundtrip.AssertEqual(t, *n, *got)
+	late, lateError := *n, "late"
+	late.State, late.Attempts, late.LastError, late.DeliveredAt = logoutdomain.LogoutNotificationFailed, 3, &lateError, nil
+	if recorded, err := f.Notifications.RecordAttempt(ctx, &late); err != nil || recorded {
+		t.Fatalf("確定した通知への RecordAttempt = (%v, %v)、記録しないはず", recorded, err)
+	}
+	got, err = f.Notifications.FindByID(ctx, f.TenantID, n.ID)
+	if err != nil || got == nil {
+		t.Fatalf("遅れた試行の後の FindByID = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *n, *got)
 }
@@ -171,8 +193,8 @@ func notificationRoundTrip(t *testing.T, f Fixture) {
 func notificationTenant(t *testing.T, f Fixture) {
 	t.Helper()
 	n := notification(f)
-	if err := f.Notifications.Save(context.Background(), n); err != nil {
-		t.Fatalf("Save: %v", err)
+	if err := f.Notifications.Create(context.Background(), n); err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 	if got, err := f.Notifications.FindByID(context.Background(), f.OtherTenantID, n.ID); err != nil || got != nil {
 		t.Fatalf("別のテナントの FindByID = (%+v, %v)、nil のはず", got, err)

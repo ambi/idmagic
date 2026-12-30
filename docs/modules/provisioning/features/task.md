@@ -63,6 +63,7 @@
 
 - `worker` が作成のタスクで下流へ POST して 409 を受けたとき、Provisioning は、`conflict_match_attribute`（デフォルト `userName`）で下流の既存のリソースを探し、`RemoteResourceLink` を作り、タスクを `succeeded` にし、`UserProvisioned` を発行する。
 - `RemoteResourceLink` がある間、`worker` がタスクを実行したとき、Provisioning は、そのリンクのリソースを PATCH で更新する。
+- 下流の応答を待つ間に新しいバージョンのタスクがリンクを保存したとき、Provisioning は、古いタスクの結果でリンクを置き換えない。
 - `worker` がタスクを実行するとき、Provisioning は、実行の時点の User と Group の属性を読み、下流での手動の変更を上書きする。
 - **例**：EX-PROVISIONING-007-01
 
@@ -103,6 +104,7 @@
 #### REQ-PROVISIONING-010 試行上限を超えたプロビジョニングタスクは dead_letter となり、管理者が手動で再試行できる
 
 - 最後の試行も失敗した場合、Provisioning は、タスクを `dead_letter` にし、`UserProvisioningFailed` を発行する。
+- 下流の応答を待つ間に別のジョブがタスクを `succeeded` か `dead_letter` にしたとき、Provisioning は、遅れて終わったジョブの結果でタスクを変えず、そのジョブのイベントを発行しない。
 - 管理者が `dead_letter` のタスクを再試行したとき、Provisioning は、タスクを `pending` に戻し、`job_id` を消し、200 とタスクを返す。
 - 管理者がタスクを一覧または取得したとき、Provisioning は、接続のタスクを `status` と `source_type` の絞り込みとカーソルで返す。
 - `dead_letter` でないタスクの再試行を要求された場合、Provisioning は、409 と `provisioning_conflict` で拒否する。

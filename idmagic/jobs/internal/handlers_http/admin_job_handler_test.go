@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -86,15 +90,13 @@ func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(
 	tenants := tenancy.NewPostgresModule(db)
 	now := pgtest.Now()
 	for id, realm := range map[string]string{acmeTenantID: "acme", tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm} {
-		if err := tenants.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenants.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	if actor != nil {
-		if err := userRepo.Save(t.Context(), actor); err != nil {
+		if err := testing_put.User(t.Context(), userRepo, actor); err != nil {
 			t.Fatal(err)
 		}
 	}

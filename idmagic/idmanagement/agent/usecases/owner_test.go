@@ -26,7 +26,7 @@ func TestAgentOwnersReadsCurrentGroupMembers(t *testing.T) {
 		"active": {pgstore.ID("tenant-a"), idmdomain.UserStatusActive}, "outsider": {pgstore.ID("tenant-a"), idmdomain.UserStatusActive},
 		"disabled": {pgstore.ID("tenant-a"), idmdomain.UserStatusDisabled},
 	} {
-		if err := module.UserRepo.Save(ctx, &userdomain.User{
+		if err := module.UserRepo.Create(ctx, &userdomain.User{
 			ID: pgstore.ID(id), TenantID: user.tenant, PreferredUsername: id, PasswordHash: "x",
 			Lifecycle: userdomain.UserLifecycle{Status: user.status}, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
@@ -40,7 +40,7 @@ func TestAgentOwnersReadsCurrentGroupMembers(t *testing.T) {
 		"mixed": {groupdomain.GroupMemberUser, []string{"disabled", "active"}}, "stopped": {groupdomain.GroupMemberUser, []string{"disabled"}},
 		"empty": {groupdomain.GroupMemberUser, nil}, "agents": {groupdomain.GroupMemberAgent, nil},
 	} {
-		if err := module.GroupRepo.Save(ctx, &groupdomain.Group{ID: pgstore.ID(id), TenantID: pgstore.ID("tenant-a"), Name: id, MembershipType: groupdomain.GroupMembershipManual, MemberType: group.kind, Roles: []string{}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := module.GroupRepo.Create(ctx, &groupdomain.Group{ID: pgstore.ID(id), TenantID: pgstore.ID("tenant-a"), Name: id, MembershipType: groupdomain.GroupMembershipManual, MemberType: group.kind, Roles: []string{}, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		for _, member := range group.members {

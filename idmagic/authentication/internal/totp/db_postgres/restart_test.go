@@ -53,7 +53,7 @@ func TestTOTPSecretSurvivesAProcessRestartWithTheSameMasterKeyset(t *testing.T) 
 	factor := &totpdomain.MfaFactor{
 		UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: new("JBSWY3DPEHPK3PXP"), CreatedAt: pgfixtures.TestClock(),
 	}
-	if err := before.Save(ctx, factor); err != nil {
+	if err := before.Create(ctx, factor); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 

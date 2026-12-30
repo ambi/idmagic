@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
@@ -41,7 +43,7 @@ func TestAssembledPostgresApplicationDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := &oauthdomain.RefreshTokenRecord{TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), FamilyID: pgfixtures.NewUUID(t), Hash: pgfixtures.UniqueID("refresh"), ClientID: client.ClientID, UserID: user.ID, Scopes: []string{"openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}
-	if err := deps.OAuth2.RefreshStore.Save(ctx, token); err != nil {
+	if err := deps.OAuth2.RefreshStore.Create(ctx, token); err != nil {
 		t.Fatal(err)
 	}
 	if err := appusecases.DeleteApplication(ctx, appusecases.ApplicationDeps{Repo: deps.Application.Repo, QuotaRepo: deps.Tenancy.QuotaRepo}, user.ID, app.ID, now); err != nil {
@@ -78,7 +80,7 @@ func TestAssembledPostgresCIMDApplicationDeletion(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now,
 	}
 	// 外部文書の取得から独立して、PostgreSQL の保存と削除を観測する。
-	if err := deps.OAuth2.ClientRepo.Save(ctx, client); err != nil {
+	if err := testing_oauth2.PutClient(ctx, deps.OAuth2.ClientRepo, client); err != nil {
 		t.Fatal(err)
 	}
 	app := &appdomain.Application{TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), Name: "CIMD", Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: clientID}, CreatedAt: now, UpdatedAt: now}
@@ -86,18 +88,18 @@ func TestAssembledPostgresCIMDApplicationDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	consent := &oauthdomain.Consent{UserID: user.ID, ClientID: clientID, Scopes: []string{"openid", "offline_access"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
-	if err := deps.OAuth2.ConsentRepo.Save(ctx, tenant.ID, consent); err != nil {
+	if err := testing_oauth2.PutConsent(ctx, deps.OAuth2.ConsentRepo, tenant.ID, consent); err != nil {
 		t.Fatal(err)
 	}
 	sid := pgfixtures.NewUUID(t)
-	if err := deps.Authentication.SessionStore.Save(ctx, &sessiondomain.LoginSession{ID: sid, TenantID: tenant.ID, UserID: user.ID, AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour)}); err != nil {
+	if err := deps.Authentication.SessionStore.Create(ctx, &sessiondomain.LoginSession{ID: sid, TenantID: tenant.ID, UserID: user.ID, AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := deps.OAuth2.ClientSessionStore.Upsert(ctx, &oauthdomain.ClientSession{TenantID: tenant.ID, ClientID: clientID, Sid: sid, FirstIssuedAt: now, LastIssuedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	token := &oauthdomain.RefreshTokenRecord{TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), FamilyID: pgfixtures.NewUUID(t), Hash: pgfixtures.UniqueID("refresh-cimd"), ClientID: clientID, UserID: user.ID, Sid: &sid, Scopes: consent.Scopes, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}
-	if err := deps.OAuth2.RefreshStore.Save(ctx, token); err != nil {
+	if err := deps.OAuth2.RefreshStore.Create(ctx, token); err != nil {
 		t.Fatal(err)
 	}
 	if stored, err := deps.OAuth2.RefreshStore.FindByHash(ctx, token.Hash); err != nil || stored == nil || stored.ClientID != clientID || stored.TenantID != tenant.ID {
@@ -119,13 +121,13 @@ func TestAssembledPostgresCIMDApplicationDeletion(t *testing.T) {
 	}
 	otherConsent := *consent
 	otherConsent.UserID = otherUser.ID
-	if err := deps.OAuth2.ConsentRepo.Save(otherCtx, otherTenant.ID, &otherConsent); err != nil {
+	if err := deps.OAuth2.ConsentRepo.Grant(otherCtx, otherTenant.ID, &otherConsent); err != nil {
 		t.Fatal(err)
 	}
 	otherToken := *token
 	otherToken.TenantID, otherToken.UserID, otherToken.Sid = otherTenant.ID, otherUser.ID, nil
 	otherToken.ID, otherToken.FamilyID, otherToken.Hash = pgfixtures.NewUUID(t), pgfixtures.NewUUID(t), pgfixtures.UniqueID("refresh-cimd")
-	if err := deps.OAuth2.RefreshStore.Save(otherCtx, &otherToken); err != nil {
+	if err := deps.OAuth2.RefreshStore.Create(otherCtx, &otherToken); err != nil {
 		t.Fatal(err)
 	}
 	if err := appusecases.DeleteApplication(ctx, appusecases.ApplicationDeps{Repo: deps.Application.Repo, QuotaRepo: deps.Tenancy.QuotaRepo}, user.ID, app.ID, now); err != nil {

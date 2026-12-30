@@ -34,7 +34,7 @@ func (s *RefreshTokenStore) FindByHash(ctx context.Context, hash string) (*oauth
 	return refreshFromRow(row)
 }
 
-func (s *RefreshTokenStore) Save(ctx context.Context, rec *oauthdomain.RefreshTokenRecord) error {
+func (s *RefreshTokenStore) Create(ctx context.Context, rec *oauthdomain.RefreshTokenRecord) error {
 	params, err := refreshInsertParams(rec)
 	if err != nil {
 		return err

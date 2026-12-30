@@ -44,7 +44,7 @@ func (r *SsfReceiverConfigRepository) FindByStream(ctx context.Context, tenantID
 	return receiverConfigFromRow(row)
 }
 
-func (r *SsfReceiverConfigRepository) Save(ctx context.Context, tenantID string, c *ssdomain.SsfReceiverConfig) error {
+func (r *SsfReceiverConfigRepository) Create(ctx context.Context, tenantID string, c *ssdomain.SsfReceiverConfig) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
@@ -63,15 +63,8 @@ func (r *SsfReceiverConfigRepository) Save(ctx context.Context, tenantID string,
 			return err
 		}
 	}
-	return New(r.Pool).SaveSsfReceiverConfig(ctx, SaveSsfReceiverConfigParams{
+	return New(r.Pool).CreateSsfReceiverConfig(ctx, CreateSsfReceiverConfigParams{
 		StreamID: c.StreamID, TenantID: tenantID, TrustedIssuer: c.TrustedIssuer,
 		JwksUri: textOrNilPtr(c.JWKSURI), Jwks: jwksJSON, AcceptedAudiences: audiencesJSON,
 	})
-}
-
-func (r *SsfReceiverConfigRepository) Delete(ctx context.Context, tenantID, streamID string) error {
-	if !sharedpg.IsUUIDText(streamID) {
-		return nil
-	}
-	return New(r.Pool).DeleteSsfReceiverConfig(ctx, DeleteSsfReceiverConfigParams{TenantID: tenantID, StreamID: streamID})
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -50,7 +52,7 @@ func TestDispatchPendingTasks_SkipsQuarantineWithoutStarvingHealthyTasks(t *test
 	if err := conn.Quarantine("unavailable", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	dispatcherConnections(t)
@@ -128,7 +130,7 @@ func TestDispatchPendingTasks_HonorsLimitAcrossQuarantinePages(t *testing.T) {
 	if err := conn.Quarantine("unavailable", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := connections.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connections, conn); err != nil {
 		t.Fatal(err)
 	}
 	dispatcherConnections(t)

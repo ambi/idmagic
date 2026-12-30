@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -57,14 +61,14 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	objectGUID := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("ops"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "ops@example.test",
 		Roles: []string{"admin", "system_admin"}, CreatedAt: now, UpdatedAt: now,
 		Attributes: map[string]userdomain.AttributeValue{

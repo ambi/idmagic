@@ -45,16 +45,6 @@ func findUserAttributeSchema(ctx context.Context, q *Queries, tenantID string) (
 
 // Save は、定義と一意性の表を一つのトランザクションで保存する。unique の属性の値を、削除されて
 // いない User から写し直し、値の重なる属性は AttributeValuesNotUniqueError で拒否する。
-func (r *TenantUserAttributeSchemaRepository) Save(ctx context.Context, s *userdomain.TenantUserAttributeSchema) error {
-	if err := s.Validate(); err != nil {
-		return err
-	}
-	_, err := r.Update(ctx, s.TenantID, func(_ *userdomain.TenantUserAttributeSchema) (*userdomain.TenantUserAttributeSchema, error) {
-		return s, nil
-	})
-	return err
-}
-
 func (r *TenantUserAttributeSchemaRepository) Update(ctx context.Context, tenantID string, change func(*userdomain.TenantUserAttributeSchema) (*userdomain.TenantUserAttributeSchema, error)) (*userdomain.TenantUserAttributeSchema, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*userdomain.TenantUserAttributeSchema, error) {
 		q := New(tx)

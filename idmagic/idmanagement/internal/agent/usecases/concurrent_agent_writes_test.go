@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -36,14 +38,9 @@ func (r *changeBeforeNextWrite) changeFirst(ctx context.Context, tenantID, id st
 		panic("concurrent change: agent not found")
 	}
 	meanwhile(agent)
-	if err := r.AgentRepository.Save(ctx, agent); err != nil {
+	if err := testing_put.Agent(ctx, r.AgentRepository, agent); err != nil {
 		panic(err)
 	}
-}
-
-func (r *changeBeforeNextWrite) Save(ctx context.Context, agent *agentdomain.Agent) error {
-	r.changeFirst(ctx, agent.TenantID, agent.ID)
-	return r.AgentRepository.Save(ctx, agent)
 }
 
 func (r *changeBeforeNextWrite) Update(

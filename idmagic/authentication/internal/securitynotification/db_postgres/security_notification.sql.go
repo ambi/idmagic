@@ -65,6 +65,25 @@ func (q *Queries) InsertKnownSignInDevice(ctx context.Context, arg InsertKnownSi
 	return result.RowsAffected(), nil
 }
 
+const replaceNotificationPreference = `-- name: ReplaceNotificationPreference :exec
+INSERT INTO notification_preferences (user_id, disabled_categories, updated_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id) DO UPDATE
+    SET disabled_categories = EXCLUDED.disabled_categories,
+        updated_at = EXCLUDED.updated_at
+`
+
+type ReplaceNotificationPreferenceParams struct {
+	UserID             string
+	DisabledCategories []string
+	UpdatedAt          time.Time
+}
+
+func (q *Queries) ReplaceNotificationPreference(ctx context.Context, arg ReplaceNotificationPreferenceParams) error {
+	_, err := q.db.Exec(ctx, replaceNotificationPreference, arg.UserID, arg.DisabledCategories, arg.UpdatedAt)
+	return err
+}
+
 const touchKnownSignInDevice = `-- name: TouchKnownSignInDevice :exec
 UPDATE known_sign_in_devices
 SET last_seen_at = $3, label = COALESCE($4, label)
@@ -85,24 +104,5 @@ func (q *Queries) TouchKnownSignInDevice(ctx context.Context, arg TouchKnownSign
 		arg.LastSeenAt,
 		arg.Label,
 	)
-	return err
-}
-
-const upsertNotificationPreference = `-- name: UpsertNotificationPreference :exec
-INSERT INTO notification_preferences (user_id, disabled_categories, updated_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_id) DO UPDATE
-    SET disabled_categories = EXCLUDED.disabled_categories,
-        updated_at = EXCLUDED.updated_at
-`
-
-type UpsertNotificationPreferenceParams struct {
-	UserID             string
-	DisabledCategories []string
-	UpdatedAt          time.Time
-}
-
-func (q *Queries) UpsertNotificationPreference(ctx context.Context, arg UpsertNotificationPreferenceParams) error {
-	_, err := q.db.Exec(ctx, upsertNotificationPreference, arg.UserID, arg.DisabledCategories, arg.UpdatedAt)
 	return err
 }

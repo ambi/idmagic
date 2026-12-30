@@ -12,6 +12,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createTrustedDevice = `-- name: CreateTrustedDevice :exec
+INSERT INTO trusted_devices (
+    id, tenant_id, user_id, selector, verifier_hash, label,
+    created_at, last_used_at, expires_at, revoked_at, revoke_reason
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+`
+
+type CreateTrustedDeviceParams struct {
+	ID           string
+	TenantID     string
+	UserID       string
+	Selector     string
+	VerifierHash string
+	Label        pgtype.Text
+	CreatedAt    time.Time
+	LastUsedAt   time.Time
+	ExpiresAt    time.Time
+	RevokedAt    pgtype.Timestamptz
+	RevokeReason pgtype.Text
+}
+
+func (q *Queries) CreateTrustedDevice(ctx context.Context, arg CreateTrustedDeviceParams) error {
+	_, err := q.db.Exec(ctx, createTrustedDevice,
+		arg.ID,
+		arg.TenantID,
+		arg.UserID,
+		arg.Selector,
+		arg.VerifierHash,
+		arg.Label,
+		arg.CreatedAt,
+		arg.LastUsedAt,
+		arg.ExpiresAt,
+		arg.RevokedAt,
+		arg.RevokeReason,
+	)
+	return err
+}
+
 const deleteTrustedDevicesForSub = `-- name: DeleteTrustedDevicesForSub :exec
 DELETE FROM trusted_devices WHERE user_id = $1
 `
@@ -238,50 +276,4 @@ func (q *Queries) SaveTrustedDeviceRotation(ctx context.Context, arg SaveTrusted
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const upsertTrustedDevice = `-- name: UpsertTrustedDevice :exec
-INSERT INTO trusted_devices (
-    id, tenant_id, user_id, selector, verifier_hash, label,
-    created_at, last_used_at, expires_at, revoked_at, revoke_reason
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-ON CONFLICT (id) DO UPDATE SET
-    selector = EXCLUDED.selector,
-    verifier_hash = EXCLUDED.verifier_hash,
-    label = EXCLUDED.label,
-    last_used_at = EXCLUDED.last_used_at,
-    expires_at = EXCLUDED.expires_at,
-    revoked_at = EXCLUDED.revoked_at,
-    revoke_reason = EXCLUDED.revoke_reason
-`
-
-type UpsertTrustedDeviceParams struct {
-	ID           string
-	TenantID     string
-	UserID       string
-	Selector     string
-	VerifierHash string
-	Label        pgtype.Text
-	CreatedAt    time.Time
-	LastUsedAt   time.Time
-	ExpiresAt    time.Time
-	RevokedAt    pgtype.Timestamptz
-	RevokeReason pgtype.Text
-}
-
-func (q *Queries) UpsertTrustedDevice(ctx context.Context, arg UpsertTrustedDeviceParams) error {
-	_, err := q.db.Exec(ctx, upsertTrustedDevice,
-		arg.ID,
-		arg.TenantID,
-		arg.UserID,
-		arg.Selector,
-		arg.VerifierHash,
-		arg.Label,
-		arg.CreatedAt,
-		arg.LastUsedAt,
-		arg.ExpiresAt,
-		arg.RevokedAt,
-		arg.RevokeReason,
-	)
-	return err
 }

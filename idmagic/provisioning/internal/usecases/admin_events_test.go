@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -176,7 +178,7 @@ func TestResumeConnectionEmitsQuarantineClearedOnlyWhenItLiftsAQuarantine(t *tes
 	if err := conn.Quarantine("too many failures", now); err != nil {
 		t.Fatalf("Quarantine() error = %v", err)
 	}
-	if err := connRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connRepo, conn); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
 	resumedAt := now.Add(time.Hour)

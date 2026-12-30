@@ -181,9 +181,18 @@ func (r *GroupRepository) FindByID(ctx context.Context, tenantID, id string) (*g
 	return groupFromRow(row)
 }
 
-func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) error {
-	if err := group.Validate(); err != nil {
+func (r *GroupRepository) Create(ctx context.Context, group *groupdomain.Group) error {
+	row, err := groupRow(group)
+	if err != nil {
 		return err
+	}
+	return New(r.Pool).CreateGroup(ctx, row)
+}
+
+// groupRow は、検査した Group を保存の形にする。
+func groupRow(group *groupdomain.Group) (CreateGroupParams, error) {
+	if err := group.Validate(); err != nil {
+		return CreateGroupParams{}, err
 	}
 	roles := group.Roles
 	if roles == nil {
@@ -191,7 +200,7 @@ func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) er
 	}
 	rolesJSON, err := json.Marshal(roles)
 	if err != nil {
-		return err
+		return CreateGroupParams{}, err
 	}
 	attributes := group.Attributes
 	if attributes == nil {
@@ -199,13 +208,13 @@ func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) er
 	}
 	attributesJSON, err := json.Marshal(attributes)
 	if err != nil {
-		return err
+		return CreateGroupParams{}, err
 	}
 	delegationJSON, err := json.Marshal(group.RoleDelegation)
 	if err != nil {
-		return err
+		return CreateGroupParams{}, err
 	}
-	return New(r.Pool).SaveGroup(ctx, SaveGroupParams{
+	return CreateGroupParams{
 		ID:              group.ID,
 		TenantID:        group.TenantID,
 		Name:            group.Name,
@@ -220,7 +229,7 @@ func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) er
 		RoleDelegation:  delegationJSON,
 		CreatedAt:       group.CreatedAt,
 		UpdatedAt:       group.UpdatedAt,
-	})
+	}, nil
 }
 
 func (r *GroupRepository) Delete(ctx context.Context, tenantID, id string) error {
@@ -229,6 +238,9 @@ func (r *GroupRepository) Delete(ctx context.Context, tenantID, id string) error
 	}
 	return New(r.Pool).DeleteGroup(ctx, DeleteGroupParams{TenantID: tenantID, ID: id})
 }
+
+// errGroupAbsent は、存在しない Group を Update で作ろうとしたことを表す。作成は Create だけが行う。
+var errGroupAbsent = errors.New("cannot update an absent group")
 
 func (r *GroupRepository) Update(ctx context.Context, tenantID, id string, change groupports.GroupChange) (*groupdomain.Group, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*groupdomain.Group, error) {
@@ -259,7 +271,17 @@ func (r *GroupRepository) Update(ctx context.Context, tenantID, id string, chang
 		if updated == nil {
 			return nil, bound.Delete(ctx, tenantID, id)
 		}
-		if err := bound.Save(ctx, updated); err != nil {
+		if current == nil {
+			return nil, errGroupAbsent
+		}
+		row, err := groupRow(updated)
+		if err != nil {
+			return nil, err
+		}
+		if err := New(tx).UpdateGroup(ctx, UpdateGroupParams{
+			TenantID: tenantID, ID: id, Name: row.Name, NameKey: row.NameKey, Description: row.Description, Email: row.Email,
+			Attributes: row.Attributes, Roles: row.Roles, UpstreamManaged: row.UpstreamManaged, UpdatedAt: row.UpdatedAt,
+		}); err != nil {
 			return nil, err
 		}
 		return bound.FindByID(ctx, tenantID, id)
@@ -407,23 +429,44 @@ func (r *GroupRepository) ListDynamicRules(ctx context.Context, tenantID string)
 	return out, nil
 }
 
-func (r *GroupRepository) SaveDynamicRule(ctx context.Context, rule *groupdomain.DynamicGroupRule) error {
-	if err := rule.Validate(); err != nil {
-		return err
+func (r *GroupRepository) UpdateDynamicRule(ctx context.Context, tenantID, groupID string, change groupports.DynamicRuleChange) (*groupdomain.DynamicGroupRule, error) {
+	if !sharedpg.IsUUIDText(groupID) {
+		return nil, nil
 	}
-	refs, err := json.Marshal(rule.ReferencedAttributes)
-	if err != nil {
-		return err
-	}
-	return New(r.Pool).SaveDynamicGroupRule(ctx, SaveDynamicGroupRuleParams{
-		GroupID:              rule.GroupID,
-		TenantID:             rule.TenantID,
-		Expression:           rule.Expression,
-		Enabled:              rule.Enabled,
-		Version:              rule.Version,
-		ReferencedAttributes: refs,
-		CreatedAt:            rule.CreatedAt,
-		UpdatedAt:            rule.UpdatedAt,
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*groupdomain.DynamicGroupRule, error) {
+		q := New(tx)
+		// 規則がまだない Group への登録も順に並べるため、必ず存在する Group の行を固定する。
+		if _, err := q.LockGroupForUpdate(ctx, LockGroupForUpdateParams{TenantID: tenantID, ID: groupID}); errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		current, err := (&GroupRepository{Pool: sharedpg.BindTransaction(tx)}).FindDynamicRule(ctx, tenantID, groupID)
+		if err != nil {
+			return nil, err
+		}
+		exists := current != nil
+		rule, err := change(current)
+		if err != nil || rule == nil {
+			return nil, err
+		}
+		if err := rule.Validate(); err != nil {
+			return nil, err
+		}
+		refs, err := json.Marshal(rule.ReferencedAttributes)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			return rule, q.UpdateDynamicGroupRule(ctx, UpdateDynamicGroupRuleParams{
+				TenantID: tenantID, GroupID: groupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
+				ReferencedAttributes: refs, UpdatedAt: rule.UpdatedAt,
+			})
+		}
+		return rule, q.CreateDynamicGroupRule(ctx, CreateDynamicGroupRuleParams{
+			TenantID: tenantID, GroupID: groupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
+			ReferencedAttributes: refs, CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
+		})
 	})
 }
 

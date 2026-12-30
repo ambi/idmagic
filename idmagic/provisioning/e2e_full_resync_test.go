@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -31,7 +33,7 @@ import (
 func (r *lifecycleRun) startFullResyncOverHTTP() {
 	r.h.t.Helper()
 	now := clock.Now()
-	_ = r.h.userRepo.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), r.h.userRepo, &userdomain.User{
 		ID: rows.ID("resync-admin"), TenantID: r.h.tenantID, PreferredUsername: "resync-admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
@@ -72,7 +74,7 @@ func TestE2E_FullResyncEmitsCompletedOnceAllTasksSettle(t *testing.T) {
 	run.drainAt(clock.Now())
 	// イベント同期を通らない User は下流と乖離している。
 	now := clock.Now()
-	_ = h.userRepo.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), h.userRepo, &userdomain.User{
 		ID: rows.ID("carol-resync"), TenantID: h.tenantID, PreferredUsername: "carol-resync", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})

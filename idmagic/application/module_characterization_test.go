@@ -125,7 +125,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.assignments.Save(ctx, &appdomain.ApplicationAssignment{
+	if err := f.assignments.Replace(ctx, &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser,
 		SubjectID: rows.ID("alice"), Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -160,9 +160,10 @@ func TestCharacterizeApplicationGateDecision(t *testing.T) {
 		{
 			name: "disabled application",
 			configure: func(f *gateFixture) {
-				app, _ := f.apps.FindByID(context.Background(), tenancydomain.DefaultTenantID, rows.ID("app-1"))
-				app.Status = appdomain.ApplicationDisabled
-				_ = f.apps.Save(context.Background(), app)
+				_, _ = f.apps.Update(context.Background(), tenancydomain.DefaultTenantID, rows.ID("app-1"), func(app *appdomain.Application) (*appdomain.Application, error) {
+					app.Status = appdomain.ApplicationDisabled
+					return app, nil
+				})
 			},
 			want: "{Allowed:false StepUpRequired:false ApplicationID:" + rows.ID("app-1") + " Reason:application is disabled TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},

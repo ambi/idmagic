@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -58,7 +60,7 @@ func seedTenant(t *testing.T, db sharedpg.DB) *tenancydomain.Tenant {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant
@@ -78,7 +80,7 @@ func seedUser(t *testing.T, db sharedpg.DB, tenantID string) *userdomain.User {
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := (&userpg.UserRepository{Pool: db}).Save(context.Background(), user); err != nil {
+	if err := (&userpg.UserRepository{Pool: db}).Create(context.Background(), user); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 	return user
@@ -92,7 +94,7 @@ func seedAgent(t *testing.T, db sharedpg.DB, tenantID, ownerUserID string) *agen
 		ID: newUUID(t), TenantID: tenantID, Name: uniqueID("agent"), Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ownerUserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := (&agentpg.AgentRepository{Pool: db}).Save(context.Background(), agent); err != nil {
+	if err := (&agentpg.AgentRepository{Pool: db}).Create(context.Background(), agent); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	return agent
@@ -110,7 +112,7 @@ func seedGroup(t *testing.T, db sharedpg.DB, tenantID string) *groupdomain.Group
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if err := (&GroupRepository{Pool: db}).Save(context.Background(), group); err != nil {
+	if err := (&GroupRepository{Pool: db}).Create(context.Background(), group); err != nil {
 		t.Fatalf("seed group: %v", err)
 	}
 	return group

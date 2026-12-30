@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -102,7 +104,7 @@ func EnsureDefault(ctx context.Context, repo tenantports.TenantRepository, keys 
 		}
 		return nil
 	}
-	if err := repo.Save(ctx, &tenancydomain.Tenant{
+	if err := testing_tenant.Put(ctx, repo, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -143,7 +145,7 @@ func Create(ctx context.Context, repo tenantports.TenantRepository, keys tenantp
 	if existing != nil {
 		return nil, ErrTenantConflict
 	}
-	if err := repo.Save(ctx, tenant); err != nil {
+	if err := repo.Create(ctx, tenant); err != nil {
 		return nil, err
 	}
 	if err := provisionSavedTenant(ctx, repo, keys, tenant.ID, tenant.CreatedAt); err != nil {
@@ -160,15 +162,21 @@ func Update(
 	floor PolicyFloor,
 	now time.Time,
 ) (*tenancydomain.Tenant, error) {
-	return repo.Update(ctx, id, func(tenant *tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
+	return updateExisting(ctx, repo, id, func(tenant *tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
 		return updateTenant(tenant, input, floor, now)
 	})
 }
 
-func updateTenant(tenant *tenancydomain.Tenant, input UpdateInput, floor PolicyFloor, now time.Time) (*tenancydomain.Tenant, error) {
-	if tenant == nil {
+// updateExisting は最新のテナントに change を当てて保存する。テナントがなければ ErrTenantNotFound を返す。
+func updateExisting(ctx context.Context, repo tenantports.TenantRepository, id string, change func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
+	updated, err := repo.Update(ctx, id, change)
+	if err == nil && updated == nil {
 		return nil, ErrTenantNotFound
 	}
+	return updated, err
+}
+
+func updateTenant(tenant *tenancydomain.Tenant, input UpdateInput, floor PolicyFloor, now time.Time) (*tenancydomain.Tenant, error) {
 	if input.CheckCurrent != nil {
 		if err := input.CheckCurrent(tenant); err != nil {
 			return nil, err
@@ -290,30 +298,18 @@ func SetDisabled(ctx context.Context, repo tenantports.TenantRepository, id stri
 	if id == tenancydomain.DefaultTenantID && disabled {
 		return nil, ErrDefaultTenant
 	}
-	tenant, err := repo.FindByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if tenant == nil {
-		return nil, ErrTenantNotFound
-	}
-	updated := *tenant
 	t := normalizeNow(now)
-	updated.UpdatedAt = t
-	if disabled {
-		// disabled_at は無効化が始まった時刻なので、すでに無効なテナントでは動かさない。
-		if tenant.Status != tenancydomain.TenantStatusDisabled {
-			updated.DisabledAt = &t
+	return updateExisting(ctx, repo, id, func(tenant *tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
+		switch {
+		case !disabled:
+			tenant.Status, tenant.DisabledAt = tenancydomain.TenantStatusActive, nil
+		case tenant.Status != tenancydomain.TenantStatusDisabled:
+			// disabled_at は無効化が始まった時刻なので、すでに無効なテナントでは動かさない。
+			tenant.Status, tenant.DisabledAt = tenancydomain.TenantStatusDisabled, &t
 		}
-		updated.Status = tenancydomain.TenantStatusDisabled
-	} else {
-		updated.Status = tenancydomain.TenantStatusActive
-		updated.DisabledAt = nil
-	}
-	if err := repo.Save(ctx, &updated); err != nil {
-		return nil, err
-	}
-	return &updated, nil
+		tenant.UpdatedAt = t
+		return tenant, nil
+	})
 }
 
 // SetEndpointStyle はテナントの正規ロケーションを切り替える破壊的操作。
@@ -330,20 +326,10 @@ func SetEndpointStyle(
 	if err := tenancydomain.ValidateEndpointStyleSelectable(style, baseDomain); err != nil {
 		return nil, err
 	}
-	tenant, err := repo.FindByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if tenant == nil {
-		return nil, ErrTenantNotFound
-	}
-	updated := *tenant
-	updated.EndpointStyle = style
-	updated.UpdatedAt = normalizeNow(now)
-	if err := repo.Save(ctx, &updated); err != nil {
-		return nil, err
-	}
-	return &updated, nil
+	return updateExisting(ctx, repo, id, func(tenant *tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
+		tenant.EndpointStyle, tenant.UpdatedAt = style, normalizeNow(now)
+		return tenant, nil
+	})
 }
 
 func normalizeNow(now time.Time) time.Time {

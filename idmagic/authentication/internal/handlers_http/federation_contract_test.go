@@ -59,13 +59,12 @@ func TestExternalIdentityLinkHTTPContractStartsBoundAttemptAndRefusesCSRF(t *tes
 	f := newAuthRefusalServer(t)
 	f.seedConnection(t, authRefusalProviderID, "Contract provider")
 	ctx := testing_tenant.Default(context.Background())
-	connection, err := f.federation.Connections.Find(ctx, tenancydomain.DefaultTenantID, authRefusalProviderID)
+	connection, err := f.federation.Connections.Update(ctx, tenancydomain.DefaultTenantID, authRefusalProviderID, "", func(c *federationdomain.IdentityProviderConnection) error {
+		c.Status = federationdomain.ConnectionActive
+		return nil
+	})
 	if err != nil || connection == nil {
 		t.Fatalf("connection=%v err=%v", connection, err)
-	}
-	connection.Status = federationdomain.ConnectionActive
-	if err := f.federation.Connections.Save(ctx, connection); err != nil {
-		t.Fatal(err)
 	}
 	session := f.seedSession(t, "link-start-contract", tenancydomain.DefaultTenantID, authRefusalAlice, withFreshStepUp)
 	path := "/api/account/v1/linked-identities/" + authRefusalProviderID

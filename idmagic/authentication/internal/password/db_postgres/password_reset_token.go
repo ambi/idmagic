@@ -26,7 +26,7 @@ func NewPasswordResetTokenStore(pool sharedpg.DB, usersInTx func(pgx.Tx) userpor
 
 var _ passwordports.PasswordResetTokenStore = (*PasswordResetTokenStore)(nil)
 
-func (s *PasswordResetTokenStore) Save(ctx context.Context, envelope actiontoken.Envelope) error {
+func (s *PasswordResetTokenStore) Create(ctx context.Context, envelope actiontoken.Envelope) error {
 	if envelope.Purpose != actiontoken.PurposePasswordReset {
 		return actiontoken.ErrPurposeMismatch
 	}

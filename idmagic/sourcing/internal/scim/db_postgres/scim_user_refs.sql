@@ -1,9 +1,6 @@
--- name: SaveScimUserRef :exec
+-- name: CreateScimUserRef :exec
 INSERT INTO scim_user_refs (tenant_id, scim_id, user_id, source_token_id, source_anchor)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (tenant_id, scim_id) DO UPDATE SET
-    user_id=EXCLUDED.user_id,
-    updated_at=now();
+VALUES ($1, $2, $3, $4, $5);
 
 -- name: FindScimUserRefByScimID :one
 SELECT * FROM scim_user_refs WHERE tenant_id = $1 AND scim_id = $2;

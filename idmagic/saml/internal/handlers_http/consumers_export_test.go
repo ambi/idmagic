@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/beevik/etree"
@@ -100,9 +102,10 @@ func TestExportOutputsForSAMLConsumers(t *testing.T) {
 		{"response-assertion-signed.b64", "Assertion に署名", true, false},
 		{"response-response-signed.b64", "Response に署名", false, true},
 	} {
-		sp.SignAssertion = variant.signAssertion
-		sp.SignResponse = variant.signResponse
-		if err := repo.Save(context.Background(), sp); err != nil {
+		if _, err := repo.Update(context.Background(), sp.TenantID, sp.EntityID, func(sp *samldomain.SamlServiceProvider) error {
+			sp.SignAssertion, sp.SignResponse = variant.signAssertion, variant.signResponse
+			return nil
+		}); err != nil {
 			t.Fatal(err)
 		}
 		request := buildAuthnRequestXML(authnRequestOptions{acsURL: acsURL, destination: idpEntityID + "/saml/sso"})

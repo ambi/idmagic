@@ -14,6 +14,7 @@ type Querier interface {
 	ConfirmAgentObservation(ctx context.Context, arg ConfirmAgentObservationParams) (int64, error)
 	CountAgentObservations(ctx context.Context, arg CountAgentObservationsParams) (int64, error)
 	CountAgentsByTenant(ctx context.Context, tenantID string) (int64, error)
+	CreateAgent(ctx context.Context, arg CreateAgentParams) error
 	DeleteAgent(ctx context.Context, arg DeleteAgentParams) error
 	DeleteClientCredentialBindings(ctx context.Context, arg DeleteClientCredentialBindingsParams) error
 	ExcludeAgentObservation(ctx context.Context, arg ExcludeAgentObservationParams) (int64, error)
@@ -41,7 +42,7 @@ type Querier interface {
 	PurgeExpiredAgentObservations(ctx context.Context, observedAt time.Time) (int64, error)
 	RemoveAgentBinding(ctx context.Context, arg RemoveAgentBindingParams) (int64, error)
 	ReopenAgentObservation(ctx context.Context, arg ReopenAgentObservationParams) error
-	SaveAgent(ctx context.Context, arg SaveAgentParams) error
+	UpdateAgent(ctx context.Context, arg UpdateAgentParams) error
 	// 保存値より新しい観測だけが属性を更新し、決定の列には触れない。
 	// 行を返さなければ変更なしである。
 	UpsertAgentObservation(ctx context.Context, arg UpsertAgentObservationParams) (bool, error)

@@ -41,7 +41,7 @@ func newObservationUsecaseFixture(t *testing.T, agentIDs ...string) observationF
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	pgstore.NewUserRepository(t).Seed(&userdomain.User{ID: pgstore.ID("owner"), PreferredUsername: "owner", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
 	for _, id := range agentIDs {
-		if err := agents.Save(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := agents.Create(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}

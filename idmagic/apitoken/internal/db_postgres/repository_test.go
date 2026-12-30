@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -33,12 +37,12 @@ func TestRepositoryRoundTripScopesAndTenantRevoke(t *testing.T) {
 		ID: newUUID(t), Realm: "api-token-" + newUUID(t)[:8], DisplayName: "API Token Test",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	expiresAt := now.Add(time.Hour)
 	userID := newUUID(t)
-	if err := idmanagement.NewPostgresModule(db).UserRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, idmanagement.NewPostgresModule(db).UserRepo, &userdomain.User{
 		ID: userID, TenantID: tenant.ID,
 		PreferredUsername: "api-token-owner", PasswordHash: "test-hash", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -53,7 +57,7 @@ func TestRepositoryRoundTripScopesAndTenantRevoke(t *testing.T) {
 		Description: "SCIM", CreatedAt: now, ExpiresAt: &expiresAt,
 	}
 	repository := &Repository{Pool: db}
-	if err := repository.Save(ctx, token); err != nil {
+	if err := repository.Create(ctx, token); err != nil {
 		t.Fatal(err)
 	}
 	found, err := repository.FindByJTI(ctx, tenant.ID, token.JTI)

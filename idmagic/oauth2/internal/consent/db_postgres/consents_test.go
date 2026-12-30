@@ -8,6 +8,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -31,7 +33,7 @@ func TestConsentRepositoryListPageByTenant(t *testing.T) {
 	for range 5 {
 		u := pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(db).UserRepo, tenant.ID)
 		userIDs = append(userIDs, u.ID)
-		if err := repo.Save(ctx, tenant.ID, &oauthdomain.Consent{
+		if err := repo.Grant(ctx, tenant.ID, &oauthdomain.Consent{
 			UserID: u.ID, ClientID: client.ClientID, Scopes: []string{"read"},
 			State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 		}); err != nil {
@@ -78,13 +80,13 @@ func TestAgentDelegationRowsStayOutOfClientConsents(t *testing.T) {
 	user := pgfixtures.SeedUser(t, module.UserRepo, tenant.ID)
 	client := pgfixtures.SeedClient(t, &clientpostgres.OAuth2ClientRepository{Pool: db}, tenant.ID)
 	agentID := uuid.NewV4().String()
-	if err := module.AgentRepo.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, module.AgentRepo, &agentdomain.Agent{
 		ID: agentID, TenantID: tenant.ID, Name: "bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: user.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
-	if err := repo.Save(ctx, tenant.ID, &oauthdomain.Consent{
+	if err := repo.Grant(ctx, tenant.ID, &oauthdomain.Consent{
 		UserID: user.ID, ClientID: client.ClientID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 	}); err != nil {
@@ -95,7 +97,7 @@ func TestAgentDelegationRowsStayOutOfClientConsents(t *testing.T) {
 		UserID: user.ID, AgentID: agentID, Scopes: []string{"read", "write"},
 		State: oauthdomain.ConsentGranted, GrantedAt: time.Now().UTC(), ExpiresAt: future,
 	}
-	if err := repo.SaveAgentDelegation(ctx, tenant.ID, grant); err != nil {
+	if err := repo.GrantAgentDelegation(ctx, tenant.ID, grant); err != nil {
 		t.Fatalf("save grant: %v", err)
 	}
 
@@ -117,7 +119,7 @@ func TestAgentDelegationRowsStayOutOfClientConsents(t *testing.T) {
 		found.LastUsedAt == nil || !found.LastUsedAt.Equal(usedAt) {
 		t.Fatalf("FindAgentDelegation = (%+v, %v)", found, err)
 	}
-	if err := repo.RevokeAgentDelegation(ctx, tenant.ID, user.ID, agentID, now); err != nil {
+	if _, err := repo.RevokeAgentDelegation(ctx, tenant.ID, user.ID, agentID, now); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
 	for _, tenantID := range []string{tenant.ID, pgfixtures.SeedTenant(t, db).ID} {
@@ -141,7 +143,7 @@ func TestAgentDelegationRowsStayOutOfClientConsents(t *testing.T) {
 	if err != nil || found == nil || found.State != oauthdomain.ConsentRevoked || found.RevokedAt == nil {
 		t.Fatalf("after revoke = (%+v, %v)", found, err)
 	}
-	if err := repo.SaveAgentDelegation(ctx, tenant.ID, grant); err != nil {
+	if err := repo.GrantAgentDelegation(ctx, tenant.ID, grant); err != nil {
 		t.Fatalf("re-grant: %v", err)
 	}
 	listed, err := repo.ListAgentDelegations(ctx, tenant.ID, user.ID)

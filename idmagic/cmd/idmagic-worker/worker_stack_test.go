@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -85,7 +87,7 @@ func newWorkerStack(t *testing.T, newClient provisioning.TargetClientFactory) *w
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := deps.IdManagement.UserRepo.Save(s.tenantCtx, &userdomain.User{
+	if err := testing_put.User(s.tenantCtx, deps.IdManagement.UserRepo, &userdomain.User{
 		ID: adminID, TenantID: tenant.ID, PreferredUsername: "worker-admin-" + adminID,
 		Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,

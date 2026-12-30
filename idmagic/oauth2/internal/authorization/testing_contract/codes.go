@@ -40,7 +40,7 @@ func newCode(t *testing.T, f CodeFixture) *authorizationdomain.AuthorizationCode
 
 func saveCode(t *testing.T, f CodeFixture, rec *authorizationdomain.AuthorizationCodeRecord) {
 	t.Helper()
-	if err := f.Store.Save(f.Tenants.In(f.Tenants.Owner), rec); err != nil {
+	if err := f.Store.Create(f.Tenants.In(f.Tenants.Owner), rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 }
@@ -82,11 +82,14 @@ func codeRoundTrip(t *testing.T, f CodeFixture) {
 		t.Fatal("保存したコードを読めない")
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
-	testing_invariants.RequireRejected(t, *full,
-		func(c *authorizationdomain.AuthorizationCodeRecord) error {
-			return f.Store.Save(f.Tenants.In(f.Tenants.Owner), c)
-		},
-		func() (*authorizationdomain.AuthorizationCodeRecord, error) { return findCode(t, f, full.Code), nil })
+	testing_invariants.RequireRejected(t, *full, func(c *authorizationdomain.AuthorizationCodeRecord) error {
+		return f.Store.Create(f.Tenants.In(f.Tenants.Owner), c)
+	}, func() (*authorizationdomain.AuthorizationCodeRecord, error) { return findCode(t, f, full.Code), nil })
+	recreated := *full
+	recreated.State, recreated.RedeemedAt, recreated.IssuedFamilyID, recreated.IssuedAccessJTI = spec.AuthCodeRecordIssued, nil, nil, nil
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(c *authorizationdomain.AuthorizationCodeRecord) error {
+		return f.Store.Create(f.Tenants.In(f.Tenants.Owner), c)
+	}, func() (*authorizationdomain.AuthorizationCodeRecord, error) { return findCode(t, f, full.Code), nil })
 }
 
 // codeTenant は、別のテナントから引いたコードを、交換が拒否できることを確かめる。交換は、読み出した記録の

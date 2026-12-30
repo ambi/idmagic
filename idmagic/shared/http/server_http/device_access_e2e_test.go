@@ -57,7 +57,7 @@ func TestDeviceApprovalCompletesAfterSecondFactor(t *testing.T) {
 		"rules": []map[string]any{{"rule_id": "mfa", "name": "MFA", "enabled": true, "required_authn": map[string]any{"strength": "mfa"}}},
 	}, f.admin, http.StatusOK)
 	secretTOTP := totpTestSecret
-	if err := f.s.MfaFactors.Save(f.s.RealmContext(t, "default"), &totpdomain.MfaFactor{
+	if err := f.s.MfaFactors.Create(f.s.RealmContext(t, "default"), &totpdomain.MfaFactor{
 		UserID: userID, Type: spec.MfaFactorTOTP, Secret: &secretTOTP, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)

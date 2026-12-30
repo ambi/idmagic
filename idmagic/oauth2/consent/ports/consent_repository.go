@@ -3,10 +3,17 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	consentdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/domain"
 )
+
+// ErrConsentHeld は、撤回していない同意か付与がすでにあり、Grant が書かなかったことを表す。
+var ErrConsentHeld = errors.New("an unrevoked consent already exists")
+
+// ErrConsentNotHeld は、撤回していない同意か付与がなく、Renew が書かなかったことを表す。
+var ErrConsentNotHeld = errors.New("no unrevoked consent exists")
 
 type ConsentRepository interface {
 	Find(ctx context.Context, tenantID, sub, clientID string) (*consentdomain.Consent, error)
@@ -17,9 +24,13 @@ type ConsentRepository interface {
 	// keyset pagination.
 	ListPage(ctx context.Context, tenantID, afterUserID, afterClientID string, limit int) ([]*consentdomain.Consent, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeUserID, beforeClientID string, limit int) ([]*consentdomain.Consent, error)
-	Save(ctx context.Context, tenantID string, c *consentdomain.Consent) error
-	// Revoke は未撤回の同意を now に撤回したものとして記録する。撤回済みなら何もしない。
-	Revoke(ctx context.Context, tenantID, sub, clientID string, now time.Time) error
+	// Grant は、同意がないか撤回済みのときだけ、c を記録する。撤回していない同意があれば書かずに ErrConsentHeld を返す。
+	// 書けた付与は、新しく consents の使用量を一つ占める。
+	Grant(ctx context.Context, tenantID string, c *consentdomain.Consent) error
+	// Renew は、撤回していない同意のスコープと期間を c で置き換える。なければ書かずに ErrConsentNotHeld を返す。
+	Renew(ctx context.Context, tenantID string, c *consentdomain.Consent) error
+	// Revoke は未撤回の同意を now に撤回したものとして記録する。撤回済みか、なければ何もせず false を返す。
+	Revoke(ctx context.Context, tenantID, sub, clientID string, now time.Time) (bool, error)
 	// DeleteAllForSub は anonymize cascade から呼ばれる。
 	// 対象 sub の Consent と Agent への代行を物理削除し、消した行のうち撤回していない行の件数を返す。
 	// 撤回していない行（期限切れを含む）は consents の使用量を占めており、呼び出し側が減算に使う。
@@ -36,9 +47,11 @@ type ConsentRepository interface {
 	// 後から limit 件まで返す。最初のページには "", "" を渡す。
 	ListAgentDelegationPage(ctx context.Context, tenantID, afterUserID, afterAgentID string, limit int) ([]*consentdomain.Consent, error)
 	ListAgentDelegationPageBefore(ctx context.Context, tenantID, beforeUserID, beforeAgentID string, limit int) ([]*consentdomain.Consent, error)
-	// SaveAgentDelegation は付与を Granted で置き換える。last_used_at は保つ。
-	SaveAgentDelegation(ctx context.Context, tenantID string, c *consentdomain.Consent) error
-	RevokeAgentDelegation(ctx context.Context, tenantID, sub, agentID string, now time.Time) error
+	// GrantAgentDelegation と RenewAgentDelegation は、同意の Grant と Renew と同じ条件で付与を書く。last_used_at は保つ。
+	GrantAgentDelegation(ctx context.Context, tenantID string, c *consentdomain.Consent) error
+	RenewAgentDelegation(ctx context.Context, tenantID string, c *consentdomain.Consent) error
+	// RevokeAgentDelegation は未撤回の付与を now に撤回したものとして記録する。撤回済みか、なければ何もせず false を返す。
+	RevokeAgentDelegation(ctx context.Context, tenantID, sub, agentID string, now time.Time) (bool, error)
 	// TouchAgentDelegation は付与の last_used_at を at にする。
 	TouchAgentDelegation(ctx context.Context, tenantID, sub, agentID string, at time.Time) error
 }

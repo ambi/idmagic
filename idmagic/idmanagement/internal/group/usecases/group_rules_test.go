@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
@@ -62,7 +64,7 @@ func TestGroupAttributesRequireATenantSchema(t *testing.T) {
 	if _, err := groupusecases.CreateGroup(ctx, deps, groupusecases.CreateGroupInput{ActorUserID: "operator", Name: "finance", Attributes: attrs, Now: groupRulesNow}); !errors.Is(err, groupusecases.ErrInvalidAttribute) {
 		t.Fatalf("スキーマなし: err=%v, want ErrInvalidAttribute", err)
 	}
-	if err := deps.GroupAttrSchemaRepo.Save(ctx, &groupdomain.TenantGroupAttributeSchema{
+	if err := testing_put.GroupAttributeSchema(ctx, deps.GroupAttrSchemaRepo, &groupdomain.TenantGroupAttributeSchema{
 		TenantID:   tenancydomain.DefaultTenantID,
 		Attributes: []groupdomain.GroupAttributeDef{{Key: "cost_center", Type: idmdomain.AttributeTypeString, Required: true}},
 	}); err != nil {
@@ -277,7 +279,7 @@ func TestDynamicRuleVersionsAndScheduling(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-066: 手動グループへの規則の保存を ErrDynamicMembershipManaged で拒否し、規則のない Group の有効化を ErrInvalidDynamicGroupRule で拒否すること。
 func TestDynamicRuleRefusesManualGroupsAndMissingRules(t *testing.T) {
 	ctx, deps, groups, _ := dynamicRuleFixture(t)
-	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("manual"), TenantID: pgstore.ID("acme"), Name: "manual", MembershipType: groupdomain.GroupMembershipManual, CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow}); err != nil {
+	if err := groups.Create(ctx, &groupdomain.Group{ID: pgstore.ID("manual"), TenantID: pgstore.ID("acme"), Name: "manual", MembershipType: groupdomain.GroupMembershipManual, CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", pgstore.ID("manual"), `user.department == "Engineering"`, groupRulesNow); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
@@ -350,7 +352,7 @@ func TestStaleReconcileJobLeavesMembershipUntouched(t *testing.T) {
 	}
 	moved := *sales
 	moved.Attributes = map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: new("Engineering")}}
-	if err := users.Save(ctx, &moved); err != nil {
+	if err := testing_put.User(ctx, users, &moved); err != nil {
 		t.Fatal(err)
 	}
 	run := func(version int64) {

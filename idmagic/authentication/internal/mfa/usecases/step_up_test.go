@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -32,7 +34,7 @@ func newStepUpFixture(t *testing.T, now time.Time) (StepUpDeps, *sessionusecases
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: pgstore.ID("user-1"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash, MfaEnrolled: true,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
@@ -43,7 +45,7 @@ func newStepUpFixture(t *testing.T, now time.Time) (StepUpDeps, *sessionusecases
 		t.Fatal(err)
 	}
 	mfaRepo := pgstore.NewMfaFactorRepository(t)
-	if err := mfaRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: pgstore.ID("user-1"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)

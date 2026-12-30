@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -156,7 +158,7 @@ func TestTrustedDeviceHTTPContracts(t *testing.T) {
 			t.Fatal(err)
 		}
 		tenant.TrustedDeviceMaxAgeSeconds = new(30 * 24 * 60 * 60)
-		if err := d.TenantRepo.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), d.TenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	})

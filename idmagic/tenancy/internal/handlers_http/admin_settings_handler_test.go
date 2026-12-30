@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -36,14 +40,14 @@ func newSettingsServer(t *testing.T, actor *userdomain.User, tenants ...*tenancy
 	db := rows.DB(t)
 	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
 	for _, tenant := range tenants {
-		if err := tenantRepo.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	resolver := &fakeAuthnResolver{}
 	if actor != nil {
-		if err := userRepo.Save(t.Context(), actor); err != nil {
+		if err := testing_put.User(t.Context(), userRepo, actor); err != nil {
 			t.Fatal(err)
 		}
 		resolver.ctx = &authdomain.AuthenticationContext{

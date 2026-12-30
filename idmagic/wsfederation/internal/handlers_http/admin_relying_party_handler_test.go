@@ -31,7 +31,7 @@ func TestRegisterRelyingPartyRefusesApplicationOwnedParty(t *testing.T) {
 	}
 	// PostgreSQL の保存先は所属を Save で書かないので、本番と同じ結び付けを使う。
 	seedWsFedApplication(t, rows.ID(rows.ID("app-1")), wtrealm)
-	if err := module.RPRepo.Save(context.Background(), owned); err != nil {
+	if err := module.RPRepo.Create(context.Background(), owned); err != nil {
 		t.Fatal(err)
 	}
 	inTx(t, func(tx pgx.Tx) error {

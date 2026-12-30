@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
@@ -47,7 +49,7 @@ func TestServerWiresScimUserStopsThroughIdManagement(t *testing.T) {
 		t.Fatalf("owner=%v err=%v", owner, err)
 	}
 	now := time.Now()
-	if err := agents.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, agents, &agentdomain.Agent{
 		ID: rows.ID("deploy-bot"), TenantID: tenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -104,7 +106,7 @@ func TestSCIMUserLifecycleAdvancesTheRevocationEpochOfOwnedAgents(t *testing.T) 
 		t.Fatalf("owner=%v err=%v", owner, err)
 	}
 	now := time.Now()
-	if err := agents.Save(ctx, &agentdomain.Agent{
+	if err := testing_put.Agent(ctx, agents, &agentdomain.Agent{
 		ID: rows.ID("deploy-bot"), TenantID: tenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

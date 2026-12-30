@@ -105,7 +105,7 @@ func seedSignOutSession(t *testing.T, s *stack.Stack) string {
 		ID: rows.ID("sess-sign-out"), TenantID: tenancydomain.DefaultTenantID, UserID: stack.UserID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: authdomain.ACRPassword, ExpiresAt: now.Add(time.Hour),
 	}
-	if err := s.SessionStore.Save(s.RealmContext(t, tenancydomain.DefaultRealm), session); err != nil {
+	if err := s.SessionStore.Create(s.RealmContext(t, tenancydomain.DefaultRealm), session); err != nil {
 		t.Fatal(err)
 	}
 	return session.ID
@@ -132,7 +132,7 @@ const signOutServiceProviderEntityID = "https://sp.example.com"
 func seedSamlLogoutServiceProvider(t *testing.T, s *stack.Stack) {
 	t.Helper()
 	now := pgtest.Now()
-	if err := s.SamlSPs.Save(t.Context(), &samldomain.SamlServiceProvider{
+	if err := s.SamlSPs.Create(t.Context(), &samldomain.SamlServiceProvider{
 		TenantID:  tenancydomain.DefaultTenantID,
 		EntityID:  signOutServiceProviderEntityID,
 		ACSURLs:   []string{"https://sp.example.com/acs"},

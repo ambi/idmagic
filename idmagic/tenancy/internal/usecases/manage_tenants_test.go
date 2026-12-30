@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -285,7 +287,7 @@ func TestUpdateDefaultLocale(t *testing.T) {
 	newRepo := func(t *testing.T) *dbpg.TenantRepository {
 		t.Helper()
 		repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-		if err := repo.Save(t.Context(), &tenancydomain.Tenant{
+		if err := testing_tenant.Put(t.Context(), repo, &tenancydomain.Tenant{
 			ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.",
 			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {

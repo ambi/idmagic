@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -47,7 +49,7 @@ func TestDelegationHTTPContracts(t *testing.T) {
 		t.Fatal("encryption key is not separate")
 	}
 	userID := rows.ID("directory-user")
-	if err := s.users.Save(t.Context(), &userdomain.User{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "directory-user", CreatedAt: s.now, UpdatedAt: s.now}); err != nil {
+	if err := testing_put.User(t.Context(), s.users, &userdomain.User{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "directory-user", CreatedAt: s.now, UpdatedAt: s.now}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.correlations.SaveUserCorrelation(t.Context(), directoryports.UserCorrelation{TenantID: tenancydomain.DefaultTenantID, ConnectorID: enrollment.ConnectorID, ExternalID: "external-user", UserID: userID, LastSeenRunID: rows.ID("run")}); err != nil {

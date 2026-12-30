@@ -9,6 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -58,7 +62,7 @@ func seedTenant(t *testing.T, db sharedpg.DB) *tenancydomain.Tenant {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant
@@ -76,7 +80,7 @@ func seedUser(t *testing.T, db sharedpg.DB, tenantID string) *userdomain.User {
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}
-	if err := idmanagement.NewPostgresModule(db).UserRepo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), idmanagement.NewPostgresModule(db).UserRepo, user); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 	return user
@@ -99,7 +103,7 @@ func seedClient(t *testing.T, db sharedpg.DB, tenantID string) *oauthdomain.OAut
 		CreatedAt:                now,
 		UpdatedAt:                now,
 	}
-	if err := (&oauth2clientpostgres.OAuth2ClientRepository{Pool: db}).Save(context.Background(), client); err != nil {
+	if err := (&oauth2clientpostgres.OAuth2ClientRepository{Pool: db}).Create(context.Background(), client); err != nil {
 		t.Fatalf("seed client: %v", err)
 	}
 	return client
@@ -216,7 +220,7 @@ func TestConsentRepositoryRoundTrip(t *testing.T) {
 		GrantedAt: now,
 		ExpiresAt: pgtest.Now().Add(24 * time.Hour),
 	}
-	if err := repo.Save(ctx, tenant.ID, consent); err != nil {
+	if err := repo.Grant(ctx, tenant.ID, consent); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -233,7 +237,7 @@ func TestConsentRepositoryRoundTrip(t *testing.T) {
 		t.Fatalf("find all: %v len=%d", err, len(all))
 	}
 
-	if err := repo.Revoke(ctx, tenant.ID, user.ID, client.ClientID, time.Now().UTC()); err != nil {
+	if _, err := repo.Revoke(ctx, tenant.ID, user.ID, client.ClientID, time.Now().UTC()); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
 	got, err = repo.Find(ctx, tenant.ID, user.ID, client.ClientID)
@@ -268,7 +272,7 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if err := repo.Save(ctx, m); err != nil {
+	if err := repo.Create(ctx, m); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -319,7 +323,7 @@ func TestRefreshTokenStoreRoundTrip_PreservesResource(t *testing.T) {
 		t.Fatalf("generate: %v", err)
 	}
 	gen.Record.TenantID = tenant.ID
-	if err := store.Save(ctx, gen.Record); err != nil {
+	if err := store.Create(ctx, gen.Record); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
@@ -365,7 +369,7 @@ func TestRefreshTokenStoreRevokeFamily_ReportsNewlyRevokedIDs(t *testing.T) {
 		t.Fatalf("generate: %v", err)
 	}
 	first.Record.TenantID = tenant.ID
-	if err := store.Save(ctx, first.Record); err != nil {
+	if err := store.Create(ctx, first.Record); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	rotated, err := oauthdomain.RotateRefreshToken(first.Record, now.Add(time.Minute), entropy.Crypto())
@@ -381,7 +385,7 @@ func TestRefreshTokenStoreRevokeFamily_ReportsNewlyRevokedIDs(t *testing.T) {
 		t.Fatalf("generate other family: %v", err)
 	}
 	otherFamily.Record.TenantID = tenant.ID
-	if err := store.Save(ctx, otherFamily.Record); err != nil {
+	if err := store.Create(ctx, otherFamily.Record); err != nil {
 		t.Fatalf("save other family: %v", err)
 	}
 

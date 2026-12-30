@@ -20,7 +20,7 @@ type fakeRepository struct {
 	revoked [][3]string
 }
 
-func (r *fakeRepository) Save(_ context.Context, token *apitokendomain.ApiToken) error {
+func (r *fakeRepository) Create(_ context.Context, token *apitokendomain.ApiToken) error {
 	clone := *token
 	clone.Scopes = append(apitokendomain.Scopes(nil), token.Scopes...)
 	r.saved = append(r.saved, &clone)

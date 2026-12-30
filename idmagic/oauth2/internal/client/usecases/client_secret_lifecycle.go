@@ -114,10 +114,16 @@ func RevokeClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Revo
 		if !credentials[i].IsActiveAt(now) {
 			return nil, ErrClientSecretCredentialNotActive
 		}
-		credentials[i].RevokedAt = &now
-		if err := deps.ClientRepo.UpdateClientSecretCredential(ctx, credentials[i]); err != nil {
+		revoked, err := deps.ClientRepo.RevokeClientSecretCredential(ctx, client.ClientID, in.CredentialID, now)
+		if err != nil {
 			return nil, err
 		}
+		if !revoked {
+			// 別の操作が先に失効させたので、その時刻を保って返し、イベントは重ねない。
+			credentials, err := deps.ClientRepo.ListClientSecretCredentials(ctx, client.ClientID)
+			return &RevokeClientSecretResult{Credentials: credentials}, err
+		}
+		credentials[i].RevokedAt = &now
 		emit(deps.Emit, &oauthdomain.ClientSecretRevoked{
 			At: now, TenantID: tenantID, ActorUserID: in.ActorUserID,
 			ClientID: client.ClientID, CredentialID: credentials[i].ID,

@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -44,7 +48,7 @@ func seedTenant(t *testing.T, db sharedpg.DB) *tenancydomain.Tenant {
 		ID: newUUID(t), Realm: uniqueID("tenant"), DisplayName: "Test Tenant",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 	return tenant
@@ -57,14 +61,14 @@ func seedAgent(t *testing.T, db sharedpg.DB, tenantID string) *agentdomain.Agent
 		ID: newUUID(t), TenantID: tenantID, PreferredUsername: uniqueID("username"),
 		PasswordHash: "hash", Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := idmanagement.NewPostgresModule(db).UserRepo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), idmanagement.NewPostgresModule(db).UserRepo, user); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 	agent := &agentdomain.Agent{
 		ID: newUUID(t), TenantID: tenantID, Name: uniqueID("agent"), Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: user.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := idmanagement.NewPostgresModule(db).AgentRepo.Save(context.Background(), agent); err != nil {
+	if err := testing_put.Agent(context.Background(), idmanagement.NewPostgresModule(db).AgentRepo, agent); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	return agent

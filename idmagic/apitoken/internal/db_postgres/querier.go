@@ -9,11 +9,11 @@ import (
 )
 
 type Querier interface {
+	CreateApiToken(ctx context.Context, arg CreateApiTokenParams) error
 	FindApiTokenByJTI(ctx context.Context, arg FindApiTokenByJTIParams) (*FindApiTokenByJTIRow, error)
 	ListApiTokensByTenant(ctx context.Context, tenantID string) ([]*ListApiTokensByTenantRow, error)
 	RevokeApiToken(ctx context.Context, arg RevokeApiTokenParams) error
 	RevokeApiTokenByJTI(ctx context.Context, arg RevokeApiTokenByJTIParams) error
-	SaveApiToken(ctx context.Context, arg SaveApiTokenParams) error
 }
 
 var _ Querier = (*Queries)(nil)

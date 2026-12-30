@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -61,7 +65,7 @@ func newIdmWiringServer(t *testing.T, deps httpadapter.Deps) *idmWiringServer {
 			CreatedAt: now, UpdatedAt: now,
 		},
 	} {
-		if err := users.Save(context.Background(), user); err != nil {
+		if err := testing_put.User(context.Background(), users, user); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -148,7 +152,7 @@ func (f *credentialCascadeFixture) seed(t *testing.T, sub string) {
 	ctx := context.Background()
 	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 	label := "YubiKey " + sub
-	if err := f.credentials.Save(ctx, &webauthndomain.WebAuthnCredential{
+	if err := f.credentials.Create(ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: "credential-" + sub, UserID: sub,
 		PublicKey: "cG9zdC1xdWFudHVtLXB1YmxpYy1rZXk", Label: &label, CreatedAt: now,
 	}); err != nil {
@@ -244,14 +248,14 @@ func TestAccountDataExport(t *testing.T) {
 	server := newIdmWiringServer(t, httpadapter.Deps{OAuth2: oauth2.Module{ClientRepo: clients, ConsentRepo: consents}})
 
 	clientName := "Client One"
-	if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName, ClientType: spec.ClientPublic,
 		GrantTypes: []spec.GrantType{spec.GrantDeviceCode}, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutConsent(context.Background(), consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: rows.ID(rows.ID("regular")), ClientID: "client-1",
 		Scopes: []string{"openid", "profile"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 		State: oauthdomain.ConsentGranted,
@@ -322,7 +326,7 @@ func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {
 		t.Fatal("expected KillAgent to advance the agent's revocation epoch via the composed reactor, got none")
 	}
 	now := time.Now().UTC()
-	mustSave(t, oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo, &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "agent-client", ClientType: spec.ClientConfidential,
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,

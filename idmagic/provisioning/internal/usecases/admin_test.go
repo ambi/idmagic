@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -156,7 +158,7 @@ func TestResumeConnection_ClearsQuarantineAndAllowsNextTask(t *testing.T) {
 	if err := conn.Quarantine("too many failures", now); err != nil {
 		t.Fatalf("Quarantine() error = %v", err)
 	}
-	if err := connRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, connRepo, conn); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
 
@@ -234,7 +236,7 @@ func TestProvisionOnDemand_CreatesPendingTaskForSubjectInScope(t *testing.T) {
 		t.Fatalf("RegisterConnection() error = %v", err)
 	}
 	conn.Scope = provisioningdomain.ScopeAllUsers
-	if err := deps.ConnectionRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, deps.ConnectionRepo, conn); err != nil {
 		t.Fatalf("ConnectionRepo.Update() error = %v", err)
 	}
 

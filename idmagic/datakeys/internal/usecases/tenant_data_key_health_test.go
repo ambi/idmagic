@@ -41,7 +41,7 @@ func (f *fakeTenantRepo) ListPage(ctx context.Context, page tenantports.TenantPa
 	return tenantports.PageTenants(all, page), err
 }
 
-func (f *fakeTenantRepo) Save(ctx context.Context, tenant *tenancydomain.Tenant) error {
+func (f *fakeTenantRepo) Create(ctx context.Context, tenant *tenancydomain.Tenant) error {
 	return nil
 }
 

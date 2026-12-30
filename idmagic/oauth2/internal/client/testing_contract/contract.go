@@ -59,7 +59,7 @@ func client(f Fixture) *oauthdomain.OAuth2Client {
 
 func save(t *testing.T, f Fixture, c *oauthdomain.OAuth2Client) {
 	t.Helper()
-	if err := f.Repository.Save(context.Background(), c); err != nil {
+	if err := f.Repository.Create(context.Background(), c); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 }
@@ -97,7 +97,7 @@ func roundTrip(t *testing.T, f Fixture) {
 		NameID: claimdomain.NameIdConfiguration{Format: "persistent", SourceAttribute: "sub"},
 		Rules:  []claimdomain.ClaimMappingRule{{ClaimType: "dept", Source: "attribute", SourceKey: "department", FixedValue: "x", Required: true}},
 	}
-	applicationID := testing_roundtrip.Except("ApplicationID", "Save は書かず、Application への結び付けは管理の BindApplication だけが書く")
+	applicationID := testing_roundtrip.Except("ApplicationID", "保存は書かず、Application への結び付けは Application の作成が同じトランザクションで書く")
 	metadataDocument := testing_roundtrip.Except("MetadataDocument", "CIMD は別の共有契約が同じ URL の保存と読み戻しを確かめる")
 	testing_roundtrip.RequireFullyPopulated(t, *full, applicationID, metadataDocument)
 	save(t, f, full)
@@ -115,9 +115,17 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindAll にクライアントがない: %+v", all)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *all[index], applicationID)
-	testing_invariants.RequireRejected(t, *full,
-		func(c *oauthdomain.OAuth2Client) error { return f.Repository.Save(context.Background(), c) },
-		func() (*oauthdomain.OAuth2Client, error) { return find(t, f, f.TenantID, full.ClientID), nil })
+	testing_invariants.RequireRejected(t, *full, func(c *oauthdomain.OAuth2Client) error { return f.Repository.Create(context.Background(), c) }, func() (*oauthdomain.OAuth2Client, error) { return find(t, f, f.TenantID, full.ClientID), nil })
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := f.Repository.Update(context.Background(), f.TenantID, full.ClientID, func(current *oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error) {
+			during()
+			return current, nil
+		})
+		return err
+	})
+	recreated := *full
+	recreated.ClientName = new("Recreated client")
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(c *oauthdomain.OAuth2Client) error { return f.Repository.Create(context.Background(), c) }, func() (*oauthdomain.OAuth2Client, error) { return find(t, f, f.TenantID, full.ClientID), nil })
 }
 
 //spec:covers REQ-OAUTH2-118, REQ-APPLICATION-007: 同じ URL の許可とスコープ上限はテナントごとに独立している。
@@ -137,11 +145,14 @@ func metadataDocumentIsolation(t *testing.T, f Fixture) {
 		if err := f.Repository.InsertClientMetadataDocument(t.Context(), c); !errors.Is(err, clientports.ErrClientAlreadyRegistered) {
 			t.Fatalf("duplicate error=%v", err)
 		}
-		testing_invariants.RequireRejected(t, *c,
-			func(c *oauthdomain.OAuth2Client) error {
-				return f.Repository.InsertClientMetadataDocument(t.Context(), c)
-			},
-			func() (*oauthdomain.OAuth2Client, error) { return find(t, f, tenant, url), nil })
+		testing_invariants.RequireRejected(t, *c, func(c *oauthdomain.OAuth2Client) error {
+			return f.Repository.InsertClientMetadataDocument(t.Context(), c)
+		}, func() (*oauthdomain.OAuth2Client, error) { return find(t, f, tenant, url), nil })
+		recreated := *c
+		recreated.ClientName = new("Recreated client")
+		testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(c *oauthdomain.OAuth2Client) error {
+			return f.Repository.InsertClientMetadataDocument(t.Context(), c)
+		}, func() (*oauthdomain.OAuth2Client, error) { return find(t, f, tenant, url), nil })
 	}
 	for _, tenant := range []string{f.TenantID, f.OtherTenantID} {
 		got := find(t, f, tenant, url)
@@ -336,8 +347,18 @@ func secretCredentials(t *testing.T, f Fixture) {
 	revokedAt, extended := f.Now.Add(time.Minute), f.Now.Add(2*time.Hour)
 	issued.RevokedAt, issued.ExpiresAt = &revokedAt, &extended
 	testing_roundtrip.RequireFullyPopulated(t, issued)
-	if err := f.Repository.UpdateClientSecretCredential(ctx, issued); err != nil {
-		t.Fatalf("UpdateClientSecretCredential: %v", err)
+	if expired, err := f.Repository.ExpireClientSecretCredential(ctx, c.ClientID, issued.ID, extended); err != nil || !expired {
+		t.Fatalf("ExpireClientSecretCredential = (%v, %v)、書くはず", expired, err)
+	}
+	if revoked, err := f.Repository.RevokeClientSecretCredential(ctx, c.ClientID, issued.ID, revokedAt); err != nil || !revoked {
+		t.Fatalf("RevokeClientSecretCredential = (%v, %v)、失効させるはず", revoked, err)
+	}
+	later := revokedAt.Add(time.Hour)
+	if revoked, err := f.Repository.RevokeClientSecretCredential(ctx, c.ClientID, issued.ID, later); err != nil || revoked {
+		t.Fatalf("失効済みへの RevokeClientSecretCredential = (%v, %v)、何もしないはず", revoked, err)
+	}
+	if expired, err := f.Repository.ExpireClientSecretCredential(ctx, c.ClientID, issued.ID, later); err != nil || expired {
+		t.Fatalf("失効済みへの ExpireClientSecretCredential = (%v, %v)、何もしないはず", expired, err)
 	}
 	listed, err = f.Repository.ListClientSecretCredentials(ctx, c.ClientID)
 	if err != nil {

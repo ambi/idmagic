@@ -32,7 +32,7 @@ func codeFromPayload(payload []byte, state string, redeemedAt pgtype.Timestamptz
 	return &rec, rec.Validate()
 }
 
-func (s *AuthorizationCodeStore) Save(ctx context.Context, code *oauthdomain.AuthorizationCodeRecord) error {
+func (s *AuthorizationCodeStore) Create(ctx context.Context, code *oauthdomain.AuthorizationCodeRecord) error {
 	code.TenantID = tenantports.TenantID(ctx)
 	if err := code.Validate(); err != nil {
 		return err
@@ -41,7 +41,7 @@ func (s *AuthorizationCodeStore) Save(ctx context.Context, code *oauthdomain.Aut
 	if err != nil {
 		return err
 	}
-	return New(s.Pool).SaveAuthorizationCode(ctx, SaveAuthorizationCodeParams{
+	return New(s.Pool).CreateAuthorizationCode(ctx, CreateAuthorizationCodeParams{
 		Code:            code.Code,
 		TenantID:        code.TenantID,
 		State:           string(code.State),

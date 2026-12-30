@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -32,7 +34,7 @@ func TestRevokeConsent_decrementsQuotaUsage(t *testing.T) {
 	if err := quotaRepo.CheckAndIncrement(ctx, tenancydomain.DefaultTenantID, tenancydomain.ResourceConsents, 1); err != nil {
 		t.Fatalf("seed usage: %v", err)
 	}
-	if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutConsent(ctx, consentRepo, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("user-1"), ClientID: "client-1", Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.Add(365 * 24 * time.Hour),
 	}); err != nil {
@@ -89,7 +91,7 @@ func TestAdminConsents(t *testing.T) {
 			ClientID: "client-1",
 			Scopes:   []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 		}
-		if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, consent); err != nil {
+		if err := testing_oauth2.PutConsent(ctx, consentRepo, tenancydomain.DefaultTenantID, consent); err != nil {
 			t.Fatal(err)
 		}
 

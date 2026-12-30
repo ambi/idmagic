@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -77,11 +79,11 @@ func newProvisioningContractServer(t *testing.T, configure ...func(*provisioning
 	now := clock.Now()
 	stores := provisioningStores(t)
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	_ = users.Save(context.Background(), &userdomain.User{
+	_ = testing_put.User(context.Background(), users, &userdomain.User{
 		ID: rows.ID("member"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})

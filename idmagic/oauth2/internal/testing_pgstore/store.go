@@ -125,7 +125,7 @@ func NewClientAssertionReplayStore(tb testing.TB) *ReplayStore {
 }
 
 const seedClients = `INSERT INTO oauth2_clients (tenant_id, client_id, client_type, redirect_uris, grant_types, token_endpoint_auth_method, scope)
-SELECT $1::uuid, id, 'public', '[]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)
+SELECT $1::uuid, id, 'public', '["https://client.example/cb"]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)
 ON CONFLICT DO NOTHING`
 
 // SeedClients は、外部キーの親になるクライアントの行だけを、まだなければ作る。クライアントの内容を読むテストでは使わない。

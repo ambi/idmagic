@@ -130,14 +130,36 @@ type UpdateConnectionInput struct {
 // UpdateConnection applies a partial update to an existing connection
 // (docs/modules/provisioning/ interfaces.UpdateProvisioningConnection).
 func UpdateConnection(ctx context.Context, deps AdminDeps, in UpdateConnectionInput) (*provisioningdomain.ProvisioningConnection, error) {
-	conn, err := deps.ConnectionRepo.Find(ctx, in.TenantID, in.ApplicationID)
+	var wasDisabled, rotated bool
+	conn, err := deps.ConnectionRepo.Update(ctx, in.TenantID, in.ApplicationID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+		wasDisabled = current.Status == provisioningdomain.ConnectionDisabled
+		secret, err := in.apply(current)
+		rotated = secret != nil
+		return secret, err
+	})
 	if err != nil {
 		return nil, err
 	}
 	if conn == nil {
 		return nil, ErrConnectionNotFound
 	}
-	wasDisabled := conn.Status == provisioningdomain.ConnectionDisabled
+	isDisabled := conn.Status == provisioningdomain.ConnectionDisabled
+	if in.changesSettings() || (wasDisabled && !isDisabled) {
+		emit(deps.Emit, &provisioningdomain.ProvisioningConnectionUpdated{At: conn.UpdatedAt, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID})
+	}
+	if !wasDisabled && isDisabled {
+		emit(deps.Emit, &provisioningdomain.ProvisioningConnectionDisabled{At: conn.UpdatedAt, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID})
+	}
+	if rotated {
+		emit(deps.Emit, &provisioningdomain.ProvisioningCredentialRotated{
+			At: conn.UpdatedAt, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID, CredentialID: conn.Credential.CredentialID,
+		})
+	}
+	return conn, nil
+}
+
+// apply は指定された項目だけを conn に書き、資格情報を置き換えるなら新しい秘密の値を返す。
+func (in UpdateConnectionInput) apply(conn *provisioningdomain.ProvisioningConnection) (*string, error) {
 	if in.BaseURL != nil {
 		if err := provisioningdomain.ValidateOutboundBaseURL(*in.BaseURL); err != nil {
 			return nil, &InvalidInputError{cause: err}
@@ -194,22 +216,7 @@ func UpdateConnection(ctx context.Context, deps AdminDeps, in UpdateConnectionIn
 		s := in.Credential.Secret()
 		secret = &s
 	}
-	if err := deps.ConnectionRepo.Update(ctx, conn, secret); err != nil {
-		return nil, err
-	}
-	isDisabled := conn.Status == provisioningdomain.ConnectionDisabled
-	if in.changesSettings() || (wasDisabled && !isDisabled) {
-		emit(deps.Emit, &provisioningdomain.ProvisioningConnectionUpdated{At: conn.UpdatedAt, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID})
-	}
-	if !wasDisabled && isDisabled {
-		emit(deps.Emit, &provisioningdomain.ProvisioningConnectionDisabled{At: conn.UpdatedAt, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID})
-	}
-	if secret != nil {
-		emit(deps.Emit, &provisioningdomain.ProvisioningCredentialRotated{
-			At: conn.UpdatedAt, TenantID: conn.TenantID, ApplicationID: conn.ApplicationID, CredentialID: conn.Credential.CredentialID,
-		})
-	}
-	return conn, nil
+	return secret, nil
 }
 
 // changesSettings は、資格情報と status 以外の設定を指定しているかを返す。
@@ -288,10 +295,16 @@ func TestConnection(ctx context.Context, deps AdminDeps, tenantID, applicationID
 		return TestConnectionResult{Reachable: false, Error: "The provisioning target could not be reached."}, nil
 	}
 	caps.DiscoveredAt = now.UTC()
-	conn.Capabilities = &caps
-	conn.UpdatedAt = now.UTC()
-	if err := deps.ConnectionRepo.Update(ctx, conn, nil); err != nil {
+	// 下流の応答を待つ間に管理者が接続を変えていることがあるので、最新の接続へ結果だけを書く。
+	saved, err := deps.ConnectionRepo.Update(ctx, tenantID, applicationID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+		current.Capabilities, current.UpdatedAt = &caps, now.UTC()
+		return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
+	})
+	if err != nil {
 		return TestConnectionResult{}, err
+	}
+	if saved == nil {
+		return TestConnectionResult{}, ErrConnectionNotFound
 	}
 	return TestConnectionResult{Reachable: true, Capabilities: &caps}, nil
 }
@@ -426,8 +439,10 @@ func StartFullResync(ctx context.Context, deps AdminDeps, tenantID, applicationI
 	if err := enqueue(provisioningdomain.SourceTypeGroup, groupIDs); err != nil {
 		return enqueued, err
 	}
-	conn.LastFullSyncAt = new(now.UTC())
-	if err := deps.ConnectionRepo.Update(ctx, conn, nil); err != nil {
+	if _, err := deps.ConnectionRepo.Update(ctx, tenantID, applicationID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+		current.LastFullSyncAt = new(now.UTC())
+		return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
+	}); err != nil {
 		return enqueued, err
 	}
 	// 対象が 0 件のとき、または作り終える前にすべて終端になったときは、ここで完了する。
@@ -491,18 +506,14 @@ func RetryTask(ctx context.Context, deps AdminDeps, tenantID, applicationID, tas
 // ResumeConnection clears quarantine (docs/modules/provisioning/
 // interfaces.ResumeProvisioningConnection).
 func ResumeConnection(ctx context.Context, deps AdminDeps, tenantID, applicationID string, now time.Time) (*provisioningdomain.ProvisioningConnection, error) {
-	conn, err := deps.ConnectionRepo.Find(ctx, tenantID, applicationID)
+	conn, err := deps.ConnectionRepo.Update(ctx, tenantID, applicationID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+		return nil, current.Resume(now)
+	})
 	if err != nil {
 		return nil, err
 	}
 	if conn == nil {
 		return nil, ErrConnectionNotFound
-	}
-	if err := conn.Resume(now); err != nil {
-		return nil, err
-	}
-	if err := deps.ConnectionRepo.Update(ctx, conn, nil); err != nil {
-		return nil, err
 	}
 	emit(deps.Emit, &provisioningdomain.ProvisioningConnectionQuarantineCleared{At: now.UTC(), TenantID: conn.TenantID, ApplicationID: conn.ApplicationID})
 	return conn, nil

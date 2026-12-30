@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
@@ -21,7 +23,7 @@ func TestVaultStateStoreCommitsOnlySuccessfulUpdates(t *testing.T) {
 	db := testing_rows.DB(t)
 	now := pgtest.Now()
 	tenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenancy.NewPostgresModule(db).TenantRepo, tenant); err != nil {
 		t.Fatal(err)
 	}
 	ctx := signingports.WithKeyUsage(tenantports.WithTenant(context.Background(), tenant, "", ""), signingdomain.KeyUsageXMLFederationSigning)

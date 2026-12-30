@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/idmagic/application"
@@ -79,7 +81,7 @@ func TestConditionalAdminResources(t *testing.T) {
 		{ID: actorID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now},
 		{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "editor", PasswordHash: "unused", Roles: []string{}, CreatedAt: now, UpdatedAt: now},
 	} {
-		if err := identity.UserRepo.Save(t.Context(), user); err != nil {
+		if err := testing_put.User(t.Context(), identity.UserRepo, user); err != nil {
 			t.Fatal(err)
 		}
 	}

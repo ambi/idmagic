@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -57,7 +59,7 @@ func TestFederatedLoginPrimaryUseCase_REQ_AUTHENTICATION_001(t *testing.T) {
 			now := time.Now().UTC()
 			repos := pgstore.NewFederationRepositories(t)
 			users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-			_ = users.Save(context.Background(), &userdomain.User{
+			_ = testing_put.User(context.Background(), users, &userdomain.User{
 				ID: pgstore.ID("user-alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com", PasswordHash: "unused",
 				Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 			})
@@ -70,7 +72,7 @@ func TestFederatedLoginPrimaryUseCase_REQ_AUTHENTICATION_001(t *testing.T) {
 				ClaimMapping: federationdomain.ClaimMapping{Subject: "sub", Username: "email"}, LinkingPolicy: federationdomain.LinkingNone,
 				CreatedAt: now, UpdatedAt: now,
 			}
-			if err := repos.Connections.Save(testing_tenant.Default(context.Background()), connection); err != nil {
+			if err := repos.Connections.Create(testing_tenant.Default(context.Background()), connection); err != nil {
 				t.Fatal(err)
 			}
 			if err := repos.Identities.Create(testing_tenant.Default(context.Background()), &federationdomain.FederatedIdentity{

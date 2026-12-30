@@ -48,6 +48,7 @@ type IngestionRunRepository interface {
 	// WithConnectorLock はプロセスをまたいで同じ Connector の変更を排他し、競合は ErrRunBusy で返す。
 	WithConnectorLock(ctx context.Context, tenantID, connectorID string, apply func() error) error
 	// SaveProgress は実行の状態、保留と無効化件数を保存する。バッチの集計を書き戻さない。
+	// WithConnectorLock の中で読んだ実行だけを渡す。
 	SaveProgress(ctx context.Context, run directorydomain.IngestionRun) error
 	// Start は run を保存し、同じ Connector の running の実行を superseded にする。
 	Start(ctx context.Context, run directorydomain.IngestionRun) error

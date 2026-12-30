@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -67,7 +69,7 @@ func (plaintextCipher) Decrypt(_ context.Context, _, _, _, _, _ string, _ int, c
 func seedUserRow(t *testing.T, id, username string) {
 	t.Helper()
 	now := time.Now().UTC()
-	mustSave(t, idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo, &userdomain.User{
 		ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: username, PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	}))

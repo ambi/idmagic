@@ -21,6 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
@@ -92,7 +96,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 		maxAge := opts.trustedDeviceMaxAgeSeconds
 		tenant.TrustedDeviceMaxAgeSeconds = &maxAge
 	}
-	if err := tenants.Save(ctx, tenant); err != nil {
+	if err := testing_tenant.Put(ctx, tenants, tenant); err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}
 
@@ -102,7 +106,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 		t.Fatalf("seed password: %v", err)
 	}
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
-	if err := users.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, users, &userdomain.User{
 		ID: tdUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: tdUsername,
 		PasswordHash: hash, MfaEnrolled: opts.totpSecret != "",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -114,7 +118,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 	postgres := newPostgresAuthentication(t)
 	if opts.totpSecret != "" {
 		secret := opts.totpSecret
-		if err := postgres.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+		if err := postgres.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 			UserID: tdUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed mfa factor: %v", err)
@@ -125,7 +129,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 	}
 	policies := signinpolicy.NewPostgresModule(pgstore.DB(t)).DefaultRepo
 	if !opts.passwordOnly {
-		if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
+		if err := testing_signinpolicy.PutDefault(ctx, policies, &policydomain.TenantDefaultSignInPolicy{
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 			Rules: []policydomain.SignInRule{{
 				RuleID: "default", Name: "Require MFA", Enabled: true,
@@ -518,7 +522,7 @@ func TestTrustedDeviceBeyondTheAbsoluteLifetimeRequiresTheSecondFactor(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := pgstore.NewTrustedDeviceRepository(t).Save(ctx, device); err != nil {
+	if err := pgstore.NewTrustedDeviceRepository(t).Create(ctx, device); err != nil {
 		t.Fatal(err)
 	}
 

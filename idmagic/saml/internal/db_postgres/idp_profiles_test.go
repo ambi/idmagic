@@ -31,20 +31,31 @@ func TestSamlIdentityProviderProfileRepository(t *testing.T) {
 	dedicated := &samldomain.SamlIdentityProviderProfile{
 		TenantID: tenant.ID, ProfileID: "dedicated-a", Name: "Dedicated A", Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
 	}
-	if err := profiles.SaveIDPProfile(ctx, dedicated); err != nil {
+	if err := profiles.CreateIDPProfile(ctx, dedicated); err != nil {
 		t.Fatal(err)
 	}
-	testing_invariants.RequireRejected(t, *dedicated,
-		func(p *samldomain.SamlIdentityProviderProfile) error { return profiles.SaveIDPProfile(ctx, p) },
-		func() (*samldomain.SamlIdentityProviderProfile, error) {
-			return profiles.FindIDPProfileByID(ctx, tenant.ID, dedicated.ProfileID)
-		})
-	if err := serviceProviders.Save(ctx, &samldomain.SamlServiceProvider{
+	createProfile := func(p *samldomain.SamlIdentityProviderProfile) error { return profiles.CreateIDPProfile(ctx, p) }
+	loadProfile := func() (*samldomain.SamlIdentityProviderProfile, error) {
+		return profiles.FindIDPProfileByID(ctx, tenant.ID, dedicated.ProfileID)
+	}
+	testing_invariants.RequireRejected(t, *dedicated, createProfile, loadProfile)
+	testing_invariants.RequireRejected(t, *dedicated, func(p *samldomain.SamlIdentityProviderProfile) error {
+		_, err := profiles.UpdateIDPProfile(ctx, tenant.ID, dedicated.ProfileID, func(current *samldomain.SamlIdentityProviderProfile) { *current = *p })
+		return err
+	}, loadProfile)
+	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
+		_, err := profiles.UpdateIDPProfile(ctx, tenant.ID, dedicated.ProfileID, func(*samldomain.SamlIdentityProviderProfile) { during() })
+		return err
+	})
+	recreated := *dedicated
+	recreated.Name, recreated.Mode = "Recreated", samldomain.IDPProfileModeShared
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, createProfile, loadProfile)
+	if err := serviceProviders.Create(ctx, &samldomain.SamlServiceProvider{
 		TenantID: tenant.ID, EntityID: "urn:sp:a", IDPProfileID: dedicated.ProfileID,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := serviceProviders.Save(ctx, &samldomain.SamlServiceProvider{
+	if err := serviceProviders.Create(ctx, &samldomain.SamlServiceProvider{
 		TenantID: tenant.ID, EntityID: "urn:sp:b", IDPProfileID: dedicated.ProfileID,
 	}); !errors.Is(err, samldomain.ErrDedicatedIDPProfileCardinality) {
 		t.Fatalf("second dedicated binding error = %v", err)
@@ -65,30 +76,33 @@ func TestSamlIdentityProviderProfileRepository(t *testing.T) {
 	}
 }
 
-// 別のトランザクションが作成の途中で保存を重ねる。ロック待ちを観測してから確定するので、
+// 別のトランザクションが SP を関連付ける途中で更新を重ねる。ロック待ちを観測してから確定するので、
 // タイミングに依らず同じ順序になる。
 //
-//spec:covers REQ-SAML-004: 同時に作成された shared のプロファイルに SP が二つ関連付いていれば、dedicated への保存は確定後の件数で拒否され、プロファイルは shared のまま残る。
-func TestSaveIDPProfileSeesConcurrentCreationBeforeValidating(t *testing.T) {
+//spec:covers REQ-SAML-004: 同時に shared のプロファイルへ SP が二つ関連付けば、dedicated への更新は確定後の件数で拒否され、プロファイルは shared のまま残る。
+func TestUpdateIDPProfileSeesConcurrentBindingsBeforeValidating(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)
 	ctx := context.Background()
 	profiles := &SamlIdentityProviderProfileRepository{Pool: db}
 	now := pgtest.Now()
 
+	if err := profiles.CreateIDPProfile(ctx, &samldomain.SamlIdentityProviderProfile{
+		TenantID: tenant.ID, ProfileID: "concurrent", Name: "Concurrent", Mode: samldomain.IDPProfileModeShared, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := New(tx)
-	if err := q.UpsertSamlIDPProfile(ctx, UpsertSamlIDPProfileParams{
-		TenantID: tenant.ID, ProfileID: "concurrent", Name: "Concurrent", Mode: string(samldomain.IDPProfileModeShared), CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
+	if _, err := q.GetSamlIDPProfileForUpdate(ctx, GetSamlIDPProfileForUpdateParams{TenantID: tenant.ID, ProfileID: "concurrent"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, entityID := range []string{"urn:sp:a", "urn:sp:b"} {
-		if err := q.UpsertSamlServiceProvider(ctx, UpsertSamlServiceProviderParams{
+		if err := q.CreateSamlServiceProvider(ctx, CreateSamlServiceProviderParams{
 			TenantID: tenant.ID, EntityID: entityID, IdpProfileID: "concurrent", AcsUrls: []byte("[]"), ClaimPolicy: []byte("{}"), CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
@@ -97,17 +111,18 @@ func TestSaveIDPProfileSeesConcurrentCreationBeforeValidating(t *testing.T) {
 
 	saved := make(chan error, 1)
 	go func() {
-		saved <- profiles.SaveIDPProfile(ctx, &samldomain.SamlIdentityProviderProfile{
-			TenantID: tenant.ID, ProfileID: "concurrent", Name: "Dedicated", Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
+		_, err := profiles.UpdateIDPProfile(ctx, tenant.ID, "concurrent", func(p *samldomain.SamlIdentityProviderProfile) {
+			p.Name, p.Mode, p.UpdatedAt = "Dedicated", samldomain.IDPProfileModeDedicated, time.Now().UTC()
 		})
+		saved <- err
 	}()
-	waitForBlockedInsert(t, db)
+	waitForBlockedUpdate(t, db)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := <-saved; !errors.Is(err, samldomain.ErrDedicatedIDPProfileCardinality) {
-		t.Fatalf("save error = %v, want ErrDedicatedIDPProfileCardinality", err)
+		t.Fatalf("update error = %v, want ErrDedicatedIDPProfileCardinality", err)
 	}
 	stored, err := profiles.FindIDPProfileByID(ctx, tenant.ID, "concurrent")
 	if err != nil {
@@ -118,7 +133,7 @@ func TestSaveIDPProfileSeesConcurrentCreationBeforeValidating(t *testing.T) {
 	}
 }
 
-func waitForBlockedInsert(t *testing.T, db *pgxpool.Pool) {
+func waitForBlockedUpdate(t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -132,5 +147,5 @@ func waitForBlockedInsert(t *testing.T, db *pgxpool.Pool) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("the save never blocked on the uncommitted creation")
+	t.Fatal("the update never blocked on the uncommitted bindings")
 }

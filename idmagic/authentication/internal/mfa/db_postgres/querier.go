@@ -10,10 +10,10 @@ import (
 
 type Querier interface {
 	ConsumeActiveMfaEnrollmentBypass(ctx context.Context, arg ConsumeActiveMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
+	CreateMfaEnrollmentBypass(ctx context.Context, arg CreateMfaEnrollmentBypassParams) error
 	ExpireOpenMfaEnrollmentBypass(ctx context.Context, arg ExpireOpenMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
 	FindActiveMfaEnrollmentBypass(ctx context.Context, arg FindActiveMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
 	RevokeActiveMfaEnrollmentBypass(ctx context.Context, arg RevokeActiveMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
-	SaveMfaEnrollmentBypass(ctx context.Context, arg SaveMfaEnrollmentBypassParams) error
 }
 
 var _ Querier = (*Queries)(nil)

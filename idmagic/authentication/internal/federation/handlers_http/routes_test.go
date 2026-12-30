@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
@@ -66,7 +68,7 @@ func (driverStub) Complete(
 func TestPublicProviderDiscoveryOmitsTrustAndSecret(t *testing.T) {
 	e, repos := newServer(t)
 	now := time.Now().UTC()
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
 		ID: "oidc", TenantID: tenancydomain.DefaultTenantID, DisplayName: "Workforce",
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
 		Issuer: "https://idp.example", ClientID: "client", SecretReference: "env:SECRET",
@@ -102,7 +104,7 @@ func TestStartFederatedLoginRedirectsOnlyThroughSavedProvider(t *testing.T) {
 		ClaimMapping:  federationdomain.ClaimMapping{Subject: "sub", Username: "email"},
 		LinkingPolicy: federationdomain.LinkingNone, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), connection); err != nil {
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), connection); err != nil {
 		t.Fatal(err)
 	}
 	request := httptest.NewRequest(http.MethodGet, "/api/auth/federation/start?provider_id=oidc", http.NoBody)
@@ -121,7 +123,7 @@ func newAdminServer(t *testing.T, oidcClient *oidcprotocol.Client, configure ...
 	repos := pgstore.NewFederationRepositories(t)
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
-	if err := users.Save(testing_tenant.Default(context.Background()), &userdomain.User{
+	if err := testing_put.User(testing_tenant.Default(context.Background()), users, &userdomain.User{
 		ID: pgstore.ID("admin-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -377,7 +379,7 @@ func TestUpdateAdminNormalizesSAMLSigningCertificatesBeforeComparingTrust(t *tes
 		ClaimMapping:  federationdomain.ClaimMapping{Subject: "NameID", Username: "email"},
 		LinkingPolicy: federationdomain.LinkingNone, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), connection); err != nil {
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), connection); err != nil {
 		t.Fatal(err)
 	}
 
@@ -420,7 +422,7 @@ func TestUpdateAdminDegradesOnlyOnTrustSourceChange(t *testing.T) {
 		LinkingPolicy: federationdomain.LinkingNone,
 		CreatedAt:     now, UpdatedAt: now,
 	}
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), connection); err != nil {
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), connection); err != nil {
 		t.Fatal(err)
 	}
 	body := map[string]any{
@@ -455,7 +457,7 @@ func TestUpdateAdminDegradesOnlyOnTrustSourceChange(t *testing.T) {
 func TestDeleteAdminSucceedsForActiveConnection(t *testing.T) {
 	e, repos := newAdminServer(t, nil)
 	now := time.Now().UTC()
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
 		ID: "google", TenantID: tenancydomain.DefaultTenantID, DisplayName: "Google",
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
 		Issuer: "https://accounts.example.com", ClientID: "client-1",
@@ -479,7 +481,7 @@ func TestDeleteAdminRefusesAConnectionWithLinkedIdentities(t *testing.T) {
 	e, repos := newAdminServer(t, nil)
 	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"))
 	now := time.Now().UTC()
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
 		ID: "google", TenantID: tenancydomain.DefaultTenantID, DisplayName: "Google",
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
 		Issuer: "https://accounts.example.com", ClientID: "client-1",
@@ -531,7 +533,7 @@ func TestTestAdminReportsStructuredReachabilityResult(t *testing.T) {
 	})}}
 	e, repos := newAdminServer(t, &oidcClient)
 	now := time.Now().UTC()
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
+	if err := repos.Connections.Create(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
 		ID: "google", TenantID: tenancydomain.DefaultTenantID, DisplayName: "Google",
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionDisabled,
 		Issuer: "https://accounts.example.com", ClientID: "client-1",

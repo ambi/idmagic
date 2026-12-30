@@ -168,13 +168,13 @@ func seedNeighbourUsers(t *testing.T, f approvalFixture) {
 	t.Helper()
 	repo := f.startDeps.UserRepo
 	now := time.Now().UTC()
-	if err := repo.Save(context.Background(), &userdomain.User{
+	if err := repo.Create(context.Background(), &userdomain.User{
 		ID: pgstore.ID("bob-id"), TenantID: pgstore.ID("tenant-b"), PreferredUsername: "bob",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(context.Background(), &userdomain.User{
+	if err := repo.Create(context.Background(), &userdomain.User{
 		ID: pgstore.ID("carol-id"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "carol",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled},
 		CreatedAt: now, UpdatedAt: now,

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
@@ -51,7 +53,7 @@ func newAccountServerWithRepo(
 		userRepo.Seed(other)
 	}
 	tenantRepo := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
-	if err := tenantRepo.Save(context.Background(), activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
+	if err := testing_tenant.Put(context.Background(), tenantRepo, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
 	resolver := &fakeAuthnResolver{}

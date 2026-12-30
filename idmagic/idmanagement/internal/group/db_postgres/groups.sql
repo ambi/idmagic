@@ -47,13 +47,14 @@ WHERE tenant_id=sqlc.arg(tenant_id)
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1 AND id=$2;
 
--- name: SaveGroup :exec
+-- name: CreateGroup :exec
 INSERT INTO groups (id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,name_key=EXCLUDED.name_key,description=EXCLUDED.description,
- email=EXCLUDED.email,attributes=EXCLUDED.attributes,
- roles=EXCLUDED.roles,updated_at=EXCLUDED.updated_at,
- upstream_managed=groups.upstream_managed OR EXCLUDED.upstream_managed;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14);
+
+-- name: UpdateGroup :exec
+UPDATE groups SET name = @name,name_key = @name_key,description = @description,email = @email,attributes = @attributes,
+ roles = @roles,updated_at = @updated_at,upstream_managed=upstream_managed OR @upstream_managed
+WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: SetGroupRoleDelegation :execrows
 UPDATE groups SET role_delegation=$3, updated_at=$4 WHERE tenant_id=$1 AND id=$2;
@@ -100,8 +101,13 @@ SELECT group_id,tenant_id,expression,enabled,version,referenced_attributes,creat
 -- name: ListDynamicGroupRules :many
 SELECT group_id FROM dynamic_group_rules WHERE tenant_id=$1 ORDER BY group_id;
 
--- name: SaveDynamicGroupRule :exec
-INSERT INTO dynamic_group_rules (group_id,tenant_id,expression,enabled,version,referenced_attributes,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (group_id) DO UPDATE SET expression=EXCLUDED.expression,enabled=EXCLUDED.enabled,version=EXCLUDED.version,referenced_attributes=EXCLUDED.referenced_attributes,updated_at=EXCLUDED.updated_at;
+-- name: CreateDynamicGroupRule :exec
+INSERT INTO dynamic_group_rules (group_id,tenant_id,expression,enabled,version,referenced_attributes,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
+
+-- name: UpdateDynamicGroupRule :exec
+UPDATE dynamic_group_rules SET expression = @expression,enabled = @enabled,version = @version,
+ referenced_attributes = @referenced_attributes,updated_at = @updated_at
+WHERE tenant_id = @tenant_id AND group_id = @group_id;
 
 -- name: LockGroupForUpdate :one
 SELECT id FROM groups WHERE tenant_id = $1 AND id = $2 FOR UPDATE;

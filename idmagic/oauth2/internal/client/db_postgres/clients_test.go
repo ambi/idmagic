@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
@@ -37,7 +39,7 @@ func TestAdminOAuth2ClientRedirectURIWrites(t *testing.T) {
 	client := pgfixtures.SeedClient(t, repo, tenant.ID)
 	legacyRedirectURIs := []string{"https://client.example/cb#old"}
 	client.RedirectURIs = legacyRedirectURIs
-	if err := repo.Save(ctx, client); err != nil {
+	if err := testing_oauth2.PutClient(ctx, repo, client); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,7 +90,7 @@ func TestOAuth2ClientRepositoryPreservesPKCEPolicy(t *testing.T) {
 	client := pgfixtures.SeedClient(t, repo, tenant.ID)
 	for _, required := range []bool{true, false} {
 		client.RequirePKCE = required
-		if err := repo.Save(t.Context(), client); err != nil {
+		if err := testing_oauth2.PutClient(t.Context(), repo, client); err != nil {
 			t.Fatal(err)
 		}
 		stored, err := repo.FindByID(t.Context(), tenant.ID, client.ClientID)
@@ -120,7 +122,7 @@ func TestFirstPartyDeletionWithRefreshToken(t *testing.T) {
 		TenantID: tenant.ID, ClientID: client.ClientID, UserID: user.ID,
 		Scopes: []string{"openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour),
 	}
-	if err := store.Save(t.Context(), token); err != nil {
+	if err := store.Create(t.Context(), token); err != nil {
 		t.Fatal(err)
 	}
 	// 元の制約違反を再現し、トークン参照による拒否と組み込み保護の拒否を区別する。
@@ -130,7 +132,7 @@ func TestFirstPartyDeletionWithRefreshToken(t *testing.T) {
 		t.Fatalf("delete error=%v", err)
 	}
 	client.FirstParty = true
-	if err := repo.Save(t.Context(), client); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), repo, client); err != nil {
 		t.Fatal(err)
 	}
 	before, err := repo.FindByID(t.Context(), tenant.ID, client.ClientID)
@@ -177,7 +179,7 @@ func TestOAuth2ClientRepositoryStoresPostLogoutRedirectURIs(t *testing.T) {
 
 	want := []string{"https://client.example/logged-out", "https://client.example/bye"}
 	client.PostLogoutRedirectURIs = want
-	if err := repo.Save(t.Context(), client); err != nil {
+	if err := testing_oauth2.PutClient(t.Context(), repo, client); err != nil {
 		t.Fatal(err)
 	}
 	stored, err = repo.FindByID(t.Context(), tenant.ID, client.ClientID)

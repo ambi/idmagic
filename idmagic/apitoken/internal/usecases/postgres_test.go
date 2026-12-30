@@ -5,6 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -24,12 +28,10 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 func seedUser(t *testing.T, db sharedpg.DB) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
-		ID: seededTenantID, Realm: "tenant", DisplayName: "tenant", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
+	if err := testing_tenant.Put(t.Context(), tenancy.NewPostgresModule(db).TenantRepo, &tenancydomain.Tenant{ID: seededTenantID, Realm: "tenant", DisplayName: "tenant", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := idmanagement.NewPostgresModule(db).UserRepo.Save(t.Context(), &userdomain.User{
+	if err := testing_put.User(t.Context(), idmanagement.NewPostgresModule(db).UserRepo, &userdomain.User{
 		ID: seededUserID, TenantID: seededTenantID, PreferredUsername: "user", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

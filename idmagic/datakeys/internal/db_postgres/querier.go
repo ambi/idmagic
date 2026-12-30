@@ -12,8 +12,8 @@ import (
 
 type Querier interface {
 	CountNonDestroyedDataKeys(ctx context.Context, tenantID string) (int64, error)
-	DestroyDataKey(ctx context.Context, arg DestroyDataKeyParams) error
-	DisableDataKey(ctx context.Context, arg DisableDataKeyParams) error
+	DestroyDataKey(ctx context.Context, arg DestroyDataKeyParams) (int64, error)
+	DisableDataKey(ctx context.Context, arg DisableDataKeyParams) (int64, error)
 	GetActiveDataKey(ctx context.Context, tenantID string) (*GetActiveDataKeyRow, error)
 	GetDataKeyByVersion(ctx context.Context, arg GetDataKeyByVersionParams) (*GetDataKeyByVersionRow, error)
 	InsertDataKey(ctx context.Context, arg InsertDataKeyParams) error

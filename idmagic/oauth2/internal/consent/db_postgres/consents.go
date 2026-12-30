@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	consentports "github.com/ambi/idmagic/idmagic/oauth2/consent/ports"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -175,7 +177,7 @@ func (r *ConsentRepository) ListPageBefore(ctx context.Context, tenantID, before
 	})
 }
 
-func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+func (r *ConsentRepository) Grant(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
@@ -187,7 +189,7 @@ func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthd
 	if c.RevokedAt != nil {
 		revokedAt = pgtype.Timestamptz{Time: *c.RevokedAt, Valid: true}
 	}
-	return oauth2pg.New(r.Pool).UpsertConsent(ctx, oauth2pg.UpsertConsentParams{
+	rows, err := oauth2pg.New(r.Pool).GrantConsent(ctx, oauth2pg.GrantConsentParams{
 		TenantID:  tenantID,
 		UserID:    c.UserID,
 		ClientID:  clientText(c.ClientID),
@@ -196,13 +198,38 @@ func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthd
 		ExpiresAt: c.ExpiresAt,
 		RevokedAt: revokedAt,
 	})
+	return writtenOr(rows, err, consentports.ErrConsentHeld)
 }
 
-func (r *ConsentRepository) Revoke(ctx context.Context, tenantID, sub, clientID string, now time.Time) error {
-	if !sharedpg.IsUUIDText(sub) {
-		return nil
+// writtenOr は、条件に合う行がなく何も書かなかった更新を refused にする。
+func writtenOr(rows int64, err, refused error) error {
+	if err == nil && rows == 0 {
+		return refused
 	}
-	return oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{TenantID: tenantID, UserID: sub, ClientID: clientText(clientID), RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	return err
+}
+
+func (r *ConsentRepository) Renew(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	scopes, err := json.Marshal(c.Scopes)
+	if err != nil {
+		return err
+	}
+	rows, err := oauth2pg.New(r.Pool).RenewConsent(ctx, oauth2pg.RenewConsentParams{
+		TenantID: tenantID, UserID: c.UserID, ClientID: clientText(c.ClientID),
+		Scopes: scopes, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
+	})
+	return writtenOr(rows, err, consentports.ErrConsentNotHeld)
+}
+
+func (r *ConsentRepository) Revoke(ctx context.Context, tenantID, sub, clientID string, now time.Time) (bool, error) {
+	if !sharedpg.IsUUIDText(sub) {
+		return false, nil
+	}
+	rows, err := oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{TenantID: tenantID, UserID: sub, ClientID: clientText(clientID), RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	return rows == 1, err
 }
 
 func (r *ConsentRepository) DeleteAllForSub(ctx context.Context, sub string) (int, error) {
@@ -309,7 +336,7 @@ func (r *ConsentRepository) ListAgentDelegationPageBefore(ctx context.Context, t
 	})
 }
 
-func (r *ConsentRepository) SaveAgentDelegation(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+func (r *ConsentRepository) GrantAgentDelegation(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
@@ -321,17 +348,37 @@ func (r *ConsentRepository) SaveAgentDelegation(ctx context.Context, tenantID st
 	if err != nil {
 		return err
 	}
-	return oauth2pg.New(r.Pool).UpsertAgentDelegation(ctx, oauth2pg.UpsertAgentDelegationParams{
+	rows, err := oauth2pg.New(r.Pool).GrantAgentDelegation(ctx, oauth2pg.GrantAgentDelegationParams{
 		TenantID: tenantID, UserID: c.UserID, AgentID: agent, Scopes: scopes, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
 	})
+	return writtenOr(rows, err, consentports.ErrConsentHeld)
 }
 
-func (r *ConsentRepository) RevokeAgentDelegation(ctx context.Context, tenantID, sub, agentID string, now time.Time) error {
-	agent, err := uuidParam(agentID)
+func (r *ConsentRepository) RenewAgentDelegation(ctx context.Context, tenantID string, c *oauthdomain.Consent) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	scopes, err := json.Marshal(c.Scopes)
 	if err != nil {
 		return err
 	}
-	return oauth2pg.New(r.Pool).RevokeAgentDelegation(ctx, oauth2pg.RevokeAgentDelegationParams{TenantID: tenantID, UserID: sub, AgentID: agent, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	agent, err := uuidParam(c.AgentID)
+	if err != nil {
+		return err
+	}
+	rows, err := oauth2pg.New(r.Pool).RenewAgentDelegation(ctx, oauth2pg.RenewAgentDelegationParams{
+		TenantID: tenantID, UserID: c.UserID, AgentID: agent, Scopes: scopes, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
+	})
+	return writtenOr(rows, err, consentports.ErrConsentNotHeld)
+}
+
+func (r *ConsentRepository) RevokeAgentDelegation(ctx context.Context, tenantID, sub, agentID string, now time.Time) (bool, error) {
+	agent, err := uuidParam(agentID)
+	if err != nil {
+		return false, err
+	}
+	rows, err := oauth2pg.New(r.Pool).RevokeAgentDelegation(ctx, oauth2pg.RevokeAgentDelegationParams{TenantID: tenantID, UserID: sub, AgentID: agent, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	return rows == 1, err
 }
 
 func (r *ConsentRepository) TouchAgentDelegation(ctx context.Context, tenantID, sub, agentID string, at time.Time) error {

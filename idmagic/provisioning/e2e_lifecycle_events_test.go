@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -159,7 +161,7 @@ func TestQuarantinedTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 	if err := conn.Quarantine("downstream unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.connRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, h.connRepo, conn); err != nil {
 		t.Fatal(err)
 	}
 	job.Attempts = job.MaxAttempts
@@ -219,7 +221,7 @@ func TestDisabledTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.ConsecutiveFailureCount = 3
-	if err := h.connRepo.Update(ctx, conn, nil); err != nil {
+	if err := testing_connections.Put(ctx, h.connRepo, conn); err != nil {
 		t.Fatal(err)
 	}
 	admin := provisioningusecases.AdminDeps{ConnectionRepo: h.connRepo, TaskRepo: h.taskRepo}

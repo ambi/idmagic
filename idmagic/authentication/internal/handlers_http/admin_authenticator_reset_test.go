@@ -26,6 +26,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
@@ -110,7 +114,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := users.Save(ctx, &userdomain.User{
+		if err := testing_put.User(ctx, users, &userdomain.User{
 			ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: username, PasswordHash: hash,
 			MfaEnrolled: true, Roles: roles,
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -118,7 +122,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := module.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+		if err := module.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 			UserID: id, Type: spec.MfaFactorTOTP, Secret: &totpSecret, CreatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
@@ -133,7 +137,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 		t.Fatal(err)
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	if err := module.WebAuthnCredentialRepo.Save(ctx, &webauthndomain.WebAuthnCredential{
+	if err := module.WebAuthnCredentialRepo.Create(ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: encode([]byte("credential-user_bob")), UserID: resetBobID,
 		PublicKey: encode([]byte("public-key")), CreatedAt: now,
 	}); err != nil {
@@ -145,7 +149,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 	if !opts.noDefaultMFA {
 		start := now.Add(-time.Minute)
 		grace := 3600
-		if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
+		if err := testing_signinpolicy.PutDefault(ctx, policies, &policydomain.TenantDefaultSignInPolicy{
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 			Rules: []policydomain.SignInRule{{
 				RuleID: "default", Name: "Require MFA", Enabled: true,

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/labstack/echo/v5"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -38,13 +40,13 @@ func newAttributeSchemaServer(
 	t.Helper()
 	module := idmanagement.NewPostgresModule(pgstore.DB(t))
 	for _, user := range users {
-		if err := module.UserRepo.Save(context.Background(), user); err != nil {
+		if err := module.UserRepo.Create(context.Background(), user); err != nil {
 			t.Fatal(err)
 		}
 	}
 	tenantRepo := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range tenants {
-		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenantRepo, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}

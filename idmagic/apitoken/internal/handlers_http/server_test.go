@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -62,9 +66,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 	for id, realm := range map[string]string{
 		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenantID: exampleOtherRealm,
 	} {
-		if err := tenants.TenantRepo.Save(ctx, &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
+		if err := testing_tenant.Put(ctx, tenants.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatalf("seed tenant %s: %v", realm, err)
 		}
 		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(ctx, id, now); err != nil {
@@ -104,7 +106,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 func (s *exampleStack) addUser(t *testing.T, id, tenantID, role string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := s.Users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), s.Users, &userdomain.User{
 		ID: id, TenantID: tenantID, PreferredUsername: role, PasswordHash: "unused", Roles: []string{role},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

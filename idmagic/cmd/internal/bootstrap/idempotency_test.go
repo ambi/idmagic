@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -88,9 +90,7 @@ func TestPostgresIdempotencySurvivesReassembly(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := pgtest.Now()
-	if err := first.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenantID, Realm: "idem-" + tenantID, DisplayName: "Idempotency", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
+	if err := testing_tenant.Put(t.Context(), first.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: tenantID, Realm: "idem-" + tenantID, DisplayName: "Idempotency", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if first.Idempotency == nil {

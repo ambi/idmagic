@@ -22,6 +22,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -110,25 +116,25 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 			EndpointStyle: tenancydomain.TenantEndpointStyleSubdomain, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: apiTokenAdminSub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: created, UpdatedAt: created,
 	}))
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: apiTokenTargetSub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "target",
 		PasswordHash: "unused", Roles: []string{"user"}, CreatedAt: created, UpdatedAt: created,
 	}))
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: apiTokenHostAdminSub, TenantID: apiTokenHostTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: created, UpdatedAt: created,
 	}))
-	mustSave(t, users.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), users, &userdomain.User{
 		ID: apiTokenHostTargetSub, TenantID: apiTokenHostTenantID, PreferredUsername: "target",
 		PasswordHash: "unused", Roles: []string{"user"}, CreatedAt: created, UpdatedAt: created,
 	}))
@@ -138,7 +144,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		tenancydomain.DefaultTenantID: apiTokenRSClientID, apiTokenOtherTenantID: apiTokenOtherRSClientID,
 	} {
 		secretHash := oauthdomain.HashClientSecret(apiTokenRSSecret)
-		mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		mustSave(t, testing_oauth2.PutClient(context.Background(), clients, &oauthdomain.OAuth2Client{
 			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenantID, ClientID: clientID, ClientSecretHash: &secretHash,
 			ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 			GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: created, UpdatedAt: created,

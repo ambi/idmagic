@@ -3,6 +3,8 @@ package usecases
 import (
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 )
@@ -51,7 +53,7 @@ func TestGroupCSVNormalizesAContactWithADisplayName(t *testing.T) {
 func TestGroupCSVEmptyEnabledCellKeepsTheCurrentState(t *testing.T) {
 	f := newGroupImportFixture(t)
 	f.seedGroup(t, "group-1", "dyn", groupdomain.GroupMembershipDynamic)
-	if err := f.groupRepo.SaveDynamicRule(f.ctx, &groupdomain.DynamicGroupRule{
+	if err := testing_put.DynamicRule(f.ctx, f.groupRepo, &groupdomain.DynamicGroupRule{
 		GroupID: pgstore.ID("group-1"), TenantID: pgstore.ID("acme"), Expression: `user.preferred_username.size() > 0`, Enabled: true, Version: 4,
 		ReferencedAttributes: []string{"preferred_username"}, CreatedAt: f.now, UpdatedAt: f.now,
 	}); err != nil {

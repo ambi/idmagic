@@ -18,7 +18,7 @@ func deleteFixture(t *testing.T) (federationusecases.BrokerDeps, pgstore.Federat
 	t.Helper()
 	repos := pgstore.NewFederationRepositories(t)
 	for _, id := range []string{"linked", "unlinked"} {
-		if err := repos.Connections.Save(context.Background(), &federationdomain.IdentityProviderConnection{
+		if err := repos.Connections.Create(context.Background(), &federationdomain.IdentityProviderConnection{
 			ID: id, TenantID: tenancydomain.DefaultTenantID, DisplayName: id,
 			Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionDisabled,
 			Issuer: "https://" + id + ".example", ClientID: "client",

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
@@ -49,7 +51,7 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 	}
 	client.GrantTypes = append(client.GrantTypes, spec.GrantCiba)
 	client.Scope = "openid tools:read"
-	if err := f.s.Clients.Save(ctx, client); err != nil {
+	if err := testing_oauth2.PutClient(ctx, f.s.Clients, client); err != nil {
 		t.Fatal(err)
 	}
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
@@ -199,7 +201,7 @@ func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 
 	token := f.approvedToken(t)
 	now := time.Now().UTC()
-	if err := f.s.Consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := testing_oauth2.PutAgentDelegation(context.Background(), f.s.Consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: stack.UserID, AgentID: fixtureAgentA1, Scopes: []string{"tools:read", "tools:write"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -238,7 +240,7 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 		if err := f.s.ApprovalRequests.DeleteAllForSub(ctx, stack.UserID); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.s.ApprovalRequests.Save(ctx, stored); err != nil {
+		if err := f.s.ApprovalRequests.Create(ctx, stored); err != nil {
 			t.Fatal(err)
 		}
 		_, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -75,7 +77,7 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 	t.Helper()
 	now := time.Now().UTC()
 	secretHash := oauthdomain.HashClientSecret(evalResourceServerSecret)
-	if err := f.s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	if err := testing_oauth2.PutClient(context.Background(), f.s.Clients, &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: evalResourceServerClient,
 		ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 		ClientSecretHash: &secretHash, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
@@ -89,7 +91,7 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
 	server.ClientID = evalResourceServerClient
-	if err := f.s.McpResourceServers.Save(context.Background(), server); err != nil {
+	if err := testing_oauth2.PutMcpResourceServer(context.Background(), f.s.McpResourceServers, server); err != nil {
 		t.Fatal(err)
 	}
 }

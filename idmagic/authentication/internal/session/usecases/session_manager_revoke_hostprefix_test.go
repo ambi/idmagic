@@ -46,7 +46,7 @@ func TestRevokeHonorsTheCookieNameOfTheTenant(t *testing.T) {
 				ID: pgstore.ID("sid-under-test"), TenantID: pgstore.DefaultTenant, UserID: pgstore.ID("user-1"),
 				AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", AuthTime: now.Unix(), ExpiresAt: now.Add(time.Hour),
 			}
-			if err := store.Save(ctx, session); err != nil {
+			if err := store.Create(ctx, session); err != nil {
 				t.Fatalf("save session: %v", err)
 			}
 

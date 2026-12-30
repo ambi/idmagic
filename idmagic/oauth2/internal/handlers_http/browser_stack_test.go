@@ -23,6 +23,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -295,7 +299,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := testing_tenant.Put(context.Background(), tenants, tenant); err != nil {
 			t.Fatalf("seed tenant %s: %v", tenant.Realm, err)
 		}
 		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenant.ID, created); err != nil {
@@ -313,7 +317,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 		user.PasswordHash = "unused"
 		user.Lifecycle = userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}
 		user.CreatedAt, user.UpdatedAt = created, created
-		if err := users.Save(context.Background(), user); err != nil {
+		if err := testing_put.User(context.Background(), users, user); err != nil {
 			t.Fatalf("seed user %s: %v", user.PreferredUsername, err)
 		}
 	}
@@ -341,7 +345,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 // AddSignInUser は、SignIn できる利用者を置く。
 func (s *oauthStack) AddSignInUser(t *testing.T, user *userdomain.User, password string) {
 	t.Helper()
-	if err := s.Users.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), s.Users, user); err != nil {
 		t.Fatalf("seed user %s: %v", user.ID, err)
 	}
 	s.passwords[user.PreferredUsername] = password

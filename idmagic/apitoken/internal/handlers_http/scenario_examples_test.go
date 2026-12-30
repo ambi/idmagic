@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -96,7 +98,7 @@ func (m managedToken) sign(t *testing.T, s *exampleStack) string {
 		Audience: realmAudience, CreatedAt: time.Now().UTC(), ExpiresAt: &recordExpiry,
 	}
 	m.record(record)
-	if err := s.ApiTokens.Save(s.RealmContext(t, realm), record); err != nil {
+	if err := s.ApiTokens.Create(s.RealmContext(t, realm), record); err != nil {
 		t.Fatalf("save record: %v", err)
 	}
 	return literal
@@ -335,7 +337,7 @@ func TestIssueApiTokenRequiresTheAdminOrSystemAdminRole(t *testing.T) {
 	withSystemAdmin := *systemAdmin
 	withSystemAdmin.ID, withSystemAdmin.PreferredUsername = rows.ID("system-admin-1"), "system-admin"
 	withSystemAdmin.Roles = []string{"system_admin"}
-	_ = s.Users.Save(context.Background(), &withSystemAdmin)
+	_ = testing_put.User(context.Background(), s.Users, &withSystemAdmin)
 	issueRequest := map[string]any{
 		"description": "Directory sync", "scopes": []string{"groups:read"}, "expiry_days": 7,
 	}

@@ -8,7 +8,8 @@ import (
 )
 
 type Repository interface {
-	Save(ctx context.Context, token *apitokendomain.ApiToken) error
+	// Create は新しいトークンを保存する。同じ ID の行があれば失敗し、失効した記録を変えない。
+	Create(ctx context.Context, token *apitokendomain.ApiToken) error
 	FindByJTI(ctx context.Context, tenantID, jti string) (*apitokendomain.ApiToken, error)
 	List(ctx context.Context, tenantID string) ([]*apitokendomain.ApiToken, error)
 	Revoke(ctx context.Context, tenantID, id string, at time.Time) error

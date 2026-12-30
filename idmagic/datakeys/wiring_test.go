@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/datakeys"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
@@ -25,7 +27,7 @@ func TestPostgresModuleDecryptsPersistedCiphertextAfterRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenancypostgres.NewPostgresModule(pool).TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: "module-" + id[:8], DisplayName: "Module", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := testing_tenant.Put(ctx, tenancypostgres.NewPostgresModule(pool).TenantRepo, &tenancydomain.Tenant{ID: id, Realm: "module-" + id[:8], DisplayName: "Module", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	master, err := cleartexttest.NewMasterKeyProvider()

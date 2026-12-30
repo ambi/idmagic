@@ -24,6 +24,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -79,12 +83,12 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 		templates: tenancy.NewPostgresModule(rows.EmptyDB(t)).NotificationTemplates,
 	}
 	for _, tenant := range []*tenancydomain.Tenant{activeTenant(tenancydomain.DefaultTenantID, "Default"), postgresTenant("acme", "Acme")} {
-		if err := s.tenants.Save(ctx, tenant); err != nil {
+		if err := testing_tenant.Put(ctx, s.tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
-	if err := userRepo.Save(context.Background(), actor); err != nil {
+	if err := testing_put.User(context.Background(), userRepo, actor); err != nil {
 		t.Fatal(err)
 	}
 	events := make([]spec.DomainEvent, 0)
@@ -329,7 +333,7 @@ func TestCreateTenantRefusesADuplicateRealm(t *testing.T) {
 //spec:covers EX-TENANCY-026-01: 一覧は id の昇順で、各テナントが quota と usage を持つ。
 func TestListTenantsOrdersByIDWithQuotaAndUsage(t *testing.T) {
 	s := newRulesServer(t, systemAdmin(), rulesOptions{})
-	if err := s.tenants.Save(context.Background(), activeTenant("0-first", "First")); err != nil {
+	if err := s.tenants.Create(context.Background(), activeTenant("0-first", "First")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -397,7 +401,7 @@ func tenantLinkCursor(t *testing.T, recorder *httptest.ResponseRecorder, rel str
 //verify:operation ListTenants: limit=1 の 3 ページの本文と Link の rel を照合する。
 func TestListTenantsPaginatesThroughLinkCursors(t *testing.T) {
 	s := newRulesServer(t, systemAdmin(), rulesOptions{})
-	if err := s.tenants.Save(context.Background(), activeTenant("0-first", "First")); err != nil {
+	if err := s.tenants.Create(context.Background(), activeTenant("0-first", "First")); err != nil {
 		t.Fatal(err)
 	}
 

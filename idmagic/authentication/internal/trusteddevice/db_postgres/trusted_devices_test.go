@@ -30,7 +30,7 @@ func TestTrustedDeviceRepositoryRoundTripsAndRotates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, device); err != nil {
+	if err := repo.Create(ctx, device); err != nil {
 		t.Fatal(err)
 	}
 	_, verifier, _ := trusteddevicedomain.ParseCookie(cookie)
@@ -50,8 +50,8 @@ func TestTrustedDeviceRepositoryRoundTripsAndRotates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, found); err != nil {
-		t.Fatal(err)
+	if saved, err := repo.SaveRotation(ctx, found); err != nil || !saved {
+		t.Fatalf("SaveRotation = (%v, %v), want true", saved, err)
 	}
 	reloaded, err := repo.FindBySelector(ctx, tenant.ID, device.Selector)
 	if err != nil || reloaded == nil {
@@ -76,7 +76,7 @@ func TestTrustedDeviceRepositoryScopesSelectorToTheTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, device); err != nil {
+	if err := repo.Create(ctx, device); err != nil {
 		t.Fatal(err)
 	}
 
@@ -103,7 +103,7 @@ func TestTrustedDeviceRepositoryRevokesAllOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.Save(ctx, device); err != nil {
+		if err := repo.Create(ctx, device); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,7 +136,7 @@ func TestTrustedDeviceRepositoryFindByIDScopesToTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, device); err != nil {
+	if err := repo.Create(ctx, device); err != nil {
 		t.Fatal(err)
 	}
 

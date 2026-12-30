@@ -59,17 +59,20 @@ func Run(t *testing.T, newFixture NewFixture) {
 				ID: f.BypassID, TenantID: f.TenantA, UserID: f.UserID, IssuedBy: f.IssuedBy,
 				IssuedAt: f.Now, ExpiresAt: f.Now.Add(time.Minute),
 			}
-			if err := f.Repository.Save(ctx, bypass); err != nil {
+			if err := f.Repository.Create(ctx, bypass); err != nil {
 				t.Fatalf("Save: %v", err)
 			}
 			if leaked, err := f.Repository.FindActive(ctx, f.TenantB, f.UserID, f.Now); err != nil || leaked != nil {
 				t.Fatalf("other tenant FindActive = (%+v, %v)", leaked, err)
 			}
-			testing_invariants.RequireRejected(t, *bypass,
-				func(b *mfadomain.MfaEnrollmentBypass) error { return f.Repository.Save(ctx, b) },
-				func() (*mfadomain.MfaEnrollmentBypass, error) {
-					return f.Repository.FindActive(ctx, f.TenantA, f.UserID, f.Now)
-				})
+			testing_invariants.RequireRejected(t, *bypass, func(b *mfadomain.MfaEnrollmentBypass) error { return f.Repository.Create(ctx, b) }, func() (*mfadomain.MfaEnrollmentBypass, error) {
+				return f.Repository.FindActive(ctx, f.TenantA, f.UserID, f.Now)
+			})
+			recreated := *bypass
+			recreated.ExpiresAt = recreated.ExpiresAt.Add(time.Minute)
+			testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(b *mfadomain.MfaEnrollmentBypass) error { return f.Repository.Create(ctx, b) }, func() (*mfadomain.MfaEnrollmentBypass, error) {
+				return f.Repository.FindActive(ctx, f.TenantA, f.UserID, f.Now)
+			})
 			changed, err := tc.act(ctx, f.Repository, f)
 			if err != nil || changed == nil || tc.field(changed) == nil {
 				t.Fatalf("first transition = (%+v, %v)", changed, err)

@@ -64,7 +64,7 @@ func TestIntrospectToken(t *testing.T) {
 				X5TS256: "x5t-val",
 			},
 		}
-		if err := refreshStore.Save(ctx, rec); err != nil {
+		if err := refreshStore.Create(ctx, rec); err != nil {
 			t.Fatal(err)
 		}
 
@@ -97,7 +97,7 @@ func TestIntrospectToken(t *testing.T) {
 				IssuedAt: now.Add(-10 * time.Minute), ExpiresAt: now.Add(10 * time.Minute), AbsoluteExpiresAt: now.Add(24 * time.Hour),
 			}
 			change(rec)
-			if err := refreshStore.Save(ctx, rec); err != nil {
+			if err := refreshStore.Create(ctx, rec); err != nil {
 				t.Fatal(err)
 			}
 			resp, err := IntrospectToken(ctx, deps, IntrospectInput{Token: name}, now)
@@ -192,7 +192,7 @@ func TestIntrospectTokenSearchesTheRefreshStoreWhateverTheHint(t *testing.T) {
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-1")
 	pgstore.SeedClients(t, pgstore.ID("another-tenant"), "foreign-client")
 	const tokenVal = "refresh-under-another-hint"
-	if err := refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
+	if err := refreshStore.Create(ctx, &oauthdomain.RefreshTokenRecord{
 		ID: pgstore.ID("rt-hint"), FamilyID: pgstore.ID("family of rt-hint"), TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", UserID: pgstore.ID("user-1"),
 		Scopes: []string{"openid"}, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
 		AbsoluteExpiresAt: now.Add(24 * time.Hour), Hash: oauthdomain.HashRefreshToken(tokenVal),
@@ -282,7 +282,7 @@ func TestIntrospectTokenReportsTheRFC6749PresentationType(t *testing.T) {
 
 	t.Run("リフレッシュトークンは提示形式を名乗らない", func(t *testing.T) {
 		tokenVal := "refresh-token-presentation"
-		if err := refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
+		if err := refreshStore.Create(ctx, &oauthdomain.RefreshTokenRecord{
 			ID: pgstore.ID("rt-presentation"), FamilyID: pgstore.ID("family of rt-presentation"),
 			TenantID:          tenancydomain.DefaultTenantID,
 			ClientID:          "client-1",

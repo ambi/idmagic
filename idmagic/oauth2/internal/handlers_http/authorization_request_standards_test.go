@@ -56,9 +56,9 @@ type countingRequestStore struct {
 	saves atomic.Int64
 }
 
-func (s *countingRequestStore) Save(ctx context.Context, request *oauthdomain.AuthorizationRequest) error {
+func (s *countingRequestStore) Create(ctx context.Context, request *oauthdomain.AuthorizationRequest) error {
 	s.saves.Add(1)
-	return s.AuthorizationRequestStore.Save(ctx, request)
+	return s.AuthorizationRequestStore.Create(ctx, request)
 }
 
 type arFixture struct {

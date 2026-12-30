@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -90,7 +92,7 @@ func TestSCIMCommittedGroupEventsSurviveNotificationFailure(t *testing.T) {
 	ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
 	identity := idmanagement.NewPostgresModule(pool)
 	member := &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: pgfixtures.NewUUID(t), TenantID: tenant.ID, PreferredUsername: "member"}
-	if err := identity.UserRepo.Save(ctx, member); err != nil {
+	if err := testing_put.User(ctx, identity.UserRepo, member); err != nil {
 		t.Fatal(err)
 	}
 	notificationError := errors.New("injected downstream failure")

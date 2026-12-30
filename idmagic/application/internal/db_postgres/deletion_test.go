@@ -8,6 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -55,7 +61,7 @@ func TestDeleteApplicationWithRefreshTokens(t *testing.T) {
 		Hash: pgfixtures.UniqueID("refresh"), ClientID: client.ClientID, UserID: user.ID,
 		Scopes: []string{"openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour),
 	}
-	if err := oauth.RefreshStore.Save(t.Context(), token); err != nil {
+	if err := oauth.RefreshStore.Create(t.Context(), token); err != nil {
 		t.Fatal(err)
 	}
 	ctx := tenantports.WithTenantID(t.Context(), tenant.ID)
@@ -115,7 +121,7 @@ func TestApplicationDeletionRetainsAssignmentsOnFailure(t *testing.T) {
 	tenant := pgfixtures.SeedTenant(t, db)
 	app := seedApplication(t, db, tenant.ID)
 	assignments := &ApplicationAssignmentRepository{Pool: db}
-	if err := assignments.Save(t.Context(), &appdomain.ApplicationAssignment{
+	if err := assignments.Replace(t.Context(), &appdomain.ApplicationAssignment{
 		TenantID: tenant.ID, ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser,
 		SubjectID: pgfixtures.NewUUID(t), Visibility: appdomain.AssignmentVisible,
 		CreatedAt: pgfixtures.TestClock(), UpdatedAt: pgfixtures.TestClock(),
@@ -148,7 +154,7 @@ func TestApplicationDeletionAtomicState(t *testing.T) {
 			user := pgfixtures.SeedUser(t, idm.UserRepo, tenant.ID)
 			client := pgfixtures.SeedClient(t, oauth.ClientRepo, tenant.ID)
 			client.FirstParty = phase == "protected"
-			if err := oauth.ClientRepo.Save(t.Context(), client); err != nil {
+			if err := testing_oauth2.PutClient(t.Context(), oauth.ClientRepo, client); err != nil {
 				t.Fatal(err)
 			}
 			now := pgfixtures.TestClock()
@@ -166,35 +172,35 @@ func TestApplicationDeletionAtomicState(t *testing.T) {
 				TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), FamilyID: pgfixtures.NewUUID(t), Hash: pgfixtures.UniqueID("parent"),
 				ClientID: client.ClientID, UserID: user.ID, Scopes: []string{"openid"}, IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour), Rotated: true,
 			}
-			if err := oauth.RefreshStore.Save(ctx, parent); err != nil {
+			if err := oauth.RefreshStore.Create(ctx, parent); err != nil {
 				t.Fatal(err)
 			}
 			child := *parent
 			child.ID, child.Hash, child.ParentID, child.Rotated = pgfixtures.NewUUID(t), pgfixtures.UniqueID("child"), &parent.ID, false
-			if err := oauth.RefreshStore.Save(ctx, &child); err != nil {
+			if err := oauth.RefreshStore.Create(ctx, &child); err != nil {
 				t.Fatal(err)
 			}
 			otherClient := pgfixtures.SeedClient(t, oauth.ClientRepo, tenant.ID)
 			other := *parent
 			other.ID, other.Hash, other.ClientID = pgfixtures.NewUUID(t), pgfixtures.UniqueID("other"), otherClient.ClientID
-			if err := oauth.RefreshStore.Save(ctx, &other); err != nil {
+			if err := oauth.RefreshStore.Create(ctx, &other); err != nil {
 				t.Fatal(err)
 			}
-			if err := oauth.ConsentRepo.Save(ctx, tenant.ID, &oauthdomain.Consent{UserID: user.ID, ClientID: client.ClientID, State: oauthdomain.ConsentGranted, Scopes: []string{"openid"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+			if err := testing_oauth2.PutConsent(ctx, oauth.ConsentRepo, tenant.ID, &oauthdomain.Consent{UserID: user.ID, ClientID: client.ClientID, State: oauthdomain.ConsentGranted, Scopes: []string{"openid"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 				t.Fatal(err)
 			}
 			assignments := &ApplicationAssignmentRepository{Pool: db}
-			if err := assignments.Save(ctx, &appdomain.ApplicationAssignment{TenantID: tenant.ID, ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: user.ID, Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now}); err != nil {
+			if err := assignments.Replace(ctx, &appdomain.ApplicationAssignment{TenantID: tenant.ID, ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: user.ID, Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now}); err != nil {
 				t.Fatal(err)
 			}
-			if err := signinpolicy.NewPostgresModule(db).ApplicationRepo.Save(ctx, &policydomain.AppSignInPolicy{TenantID: tenant.ID, ApplicationID: app.ID, Rules: []policydomain.SignInRule{}, CreatedAt: now, UpdatedAt: now}); err != nil {
+			if err := testing_signinpolicy.PutApplication(ctx, signinpolicy.NewPostgresModule(db).ApplicationRepo, &policydomain.AppSignInPolicy{TenantID: tenant.ID, ApplicationID: app.ID, Rules: []policydomain.SignInRule{}, CreatedAt: now, UpdatedAt: now}); err != nil {
 				t.Fatal(err)
 			}
-			if err := (&ApplicationIconStore{Pool: db}).Save(ctx, &appdomain.ApplicationIcon{TenantID: tenant.ID, ApplicationID: app.ID, ID: pgfixtures.NewUUID(t), ContentType: "image/png", SizeBytes: 1, Data: []byte{1}, CreatedAt: now, UpdatedAt: now}); err != nil {
+			if err := (&ApplicationIconStore{Pool: db}).Create(ctx, &appdomain.ApplicationIcon{TenantID: tenant.ID, ApplicationID: app.ID, ID: pgfixtures.NewUUID(t), ContentType: "image/png", SizeBytes: 1, Data: []byte{1}, CreatedAt: now, UpdatedAt: now}); err != nil {
 				t.Fatal(err)
 			}
 			agentID := pgfixtures.NewUUID(t)
-			if err := idm.AgentRepo.Save(ctx, &agentdomain.Agent{TenantID: tenant.ID, ID: agentID, Name: pgfixtures.UniqueID("agent"), Kind: idmdomain.AgentKindAutonomous, OwnerUserID: user.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+			if err := testing_put.Agent(ctx, idm.AgentRepo, &agentdomain.Agent{TenantID: tenant.ID, ID: agentID, Name: pgfixtures.UniqueID("agent"), Kind: idmdomain.AgentKindAutonomous, OwnerUserID: user.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := idm.AgentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: client.ClientID, CreatedAt: now}); err != nil {

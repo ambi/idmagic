@@ -172,7 +172,7 @@ func UploadBrandingAsset(
 		ContentType: contentType, SizeBytes: len(in.Data), Data: slices.Clone(in.Data),
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := assetStore.Save(ctx, asset); err != nil {
+	if err := assetStore.Create(ctx, asset); err != nil {
 		return nil, err
 	}
 

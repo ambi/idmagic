@@ -33,22 +33,22 @@ func (q *Queries) DeleteExpiredWebauthnSessionsBatch(ctx context.Context, arg De
 	return result.RowsAffected(), nil
 }
 
-const saveWebauthnSession = `-- name: SaveWebauthnSession :exec
+const replaceWebauthnSession = `-- name: ReplaceWebauthnSession :exec
 INSERT INTO webauthn_sessions (tenant_id, session_key, data, expires_at)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, session_key) DO UPDATE
     SET data = EXCLUDED.data, expires_at = EXCLUDED.expires_at, updated_at = now()
 `
 
-type SaveWebauthnSessionParams struct {
+type ReplaceWebauthnSessionParams struct {
 	TenantID   string
 	SessionKey string
 	Data       []byte
 	ExpiresAt  time.Time
 }
 
-func (q *Queries) SaveWebauthnSession(ctx context.Context, arg SaveWebauthnSessionParams) error {
-	_, err := q.db.Exec(ctx, saveWebauthnSession,
+func (q *Queries) ReplaceWebauthnSession(ctx context.Context, arg ReplaceWebauthnSessionParams) error {
+	_, err := q.db.Exec(ctx, replaceWebauthnSession,
 		arg.TenantID,
 		arg.SessionKey,
 		arg.Data,

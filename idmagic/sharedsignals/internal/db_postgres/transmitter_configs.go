@@ -35,20 +35,44 @@ func (r *SsfTransmitterConfigRepository) FindByStream(ctx context.Context, tenan
 	return transmitterConfigFromRow(row)
 }
 
-func (r *SsfTransmitterConfigRepository) Save(ctx context.Context, tenantID string, c *ssdomain.SsfTransmitterConfig) error {
+func (r *SsfTransmitterConfigRepository) Create(ctx context.Context, tenantID string, c *ssdomain.SsfTransmitterConfig) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	return New(r.Pool).SaveSsfTransmitterConfig(ctx, SaveSsfTransmitterConfigParams{
+	return New(r.Pool).CreateSsfTransmitterConfig(ctx, CreateSsfTransmitterConfigParams{
 		StreamID: c.StreamID, TenantID: tenantID, DeliveryEndpoint: c.DeliveryEndpoint, Audience: c.Audience,
 		DeliveryAuthorization: textOrNilPtr(c.DeliveryAuthorization),
 		MaxDeliveryAttempts:   int32(c.MaxDeliveryAttempts), //nolint:gosec // G115: admin-configured small positive count
 	})
 }
 
-func (r *SsfTransmitterConfigRepository) Delete(ctx context.Context, tenantID, streamID string) error {
+func (r *SsfTransmitterConfigRepository) Update(ctx context.Context, tenantID, streamID string, change func(*ssdomain.SsfTransmitterConfig) error) (*ssdomain.SsfTransmitterConfig, error) {
 	if !sharedpg.IsUUIDText(streamID) {
-		return nil
+		return nil, nil
 	}
-	return New(r.Pool).DeleteSsfTransmitterConfig(ctx, DeleteSsfTransmitterConfigParams{TenantID: tenantID, StreamID: streamID})
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*ssdomain.SsfTransmitterConfig, error) {
+		q := New(tx)
+		row, err := q.LockSsfTransmitterConfig(ctx, LockSsfTransmitterConfigParams{TenantID: tenantID, StreamID: streamID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		c, err := transmitterConfigFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		if err := change(c); err != nil {
+			return nil, err
+		}
+		if err := c.Validate(); err != nil {
+			return nil, err
+		}
+		return c, q.UpdateSsfTransmitterConfig(ctx, UpdateSsfTransmitterConfigParams{
+			TenantID: tenantID, StreamID: streamID, DeliveryEndpoint: c.DeliveryEndpoint, Audience: c.Audience,
+			DeliveryAuthorization: textOrNilPtr(c.DeliveryAuthorization),
+			MaxDeliveryAttempts:   int32(c.MaxDeliveryAttempts), //nolint:gosec // G115: admin-configured small positive count
+		})
+	})
 }

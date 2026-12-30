@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	CreateWsFedRelyingParty(ctx context.Context, arg CreateWsFedRelyingPartyParams) error
 	DeleteEntraFederationObservation(ctx context.Context, arg DeleteEntraFederationObservationParams) error
 	DeleteEntraRelyingParty(ctx context.Context, arg DeleteEntraRelyingPartyParams) error
 	DeleteWsFedRelyingParty(ctx context.Context, arg DeleteWsFedRelyingPartyParams) error
@@ -25,7 +26,7 @@ type Querier interface {
 	// 保存済みの記録より前に取得した観測では更新しない。影響行数 0 が古い観測を表す。
 	SaveEntraFederationObservation(ctx context.Context, arg SaveEntraFederationObservationParams) (int64, error)
 	UpdateEntraRelyingParty(ctx context.Context, arg UpdateEntraRelyingPartyParams) error
-	UpsertWsFedRelyingParty(ctx context.Context, arg UpsertWsFedRelyingPartyParams) error
+	UpdateWsFedRelyingParty(ctx context.Context, arg UpdateWsFedRelyingPartyParams) error
 }
 
 var _ Querier = (*Queries)(nil)

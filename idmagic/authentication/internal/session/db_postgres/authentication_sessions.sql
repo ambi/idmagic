@@ -1,22 +1,26 @@
--- name: UpsertAuthenticationSession :exec
+-- name: CreateAuthenticationSession :exec
 INSERT INTO authentication_sessions (
     id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
     pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
     sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now()
-)
--- サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。
-ON CONFLICT (id) DO UPDATE SET
-    amr = EXCLUDED.amr,
-    acr = EXCLUDED.acr,
-    authentication_pending = EXCLUDED.authentication_pending,
-    pending_purpose = EXCLUDED.pending_purpose,
-    enrollment_deadline = EXCLUDED.enrollment_deadline,
-    enrollment_bypass_id = EXCLUDED.enrollment_bypass_id,
-    step_up_at = EXCLUDED.step_up_at,
-    expires_at = EXCLUDED.expires_at,
-    updated_at = now();
+);
+
+-- name: UpdateAuthenticationSession :exec
+-- サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。失効は
+-- RevokeAuthenticationSession だけが書く。
+UPDATE authentication_sessions SET
+    amr = sqlc.arg(amr),
+    acr = sqlc.arg(acr),
+    authentication_pending = sqlc.arg(authentication_pending),
+    pending_purpose = sqlc.arg(pending_purpose),
+    enrollment_deadline = sqlc.arg(enrollment_deadline),
+    enrollment_bypass_id = sqlc.arg(enrollment_bypass_id),
+    step_up_at = sqlc.arg(step_up_at),
+    expires_at = sqlc.arg(expires_at),
+    updated_at = now()
+WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id);
 
 -- name: FindActiveAuthenticationSession :one
 -- 認証解決用の fail-closed lookup。tenant_id / revoked_at / expires_at を DB 層で検証し、
@@ -26,6 +30,14 @@ SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
        sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
 FROM authentication_sessions
 WHERE id = $1 AND tenant_id = $2 AND revoked_at IS NULL AND expires_at > $3;
+
+-- name: FindActiveAuthenticationSessionForUpdate :one
+SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
+       pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
+FROM authentication_sessions
+WHERE id = $1 AND tenant_id = $2 AND revoked_at IS NULL AND expires_at > $3
+FOR UPDATE;
 
 -- name: FindOwnedAuthenticationSession :one
 -- revoked/expired を含む所有者確認用 lookup。self-service revoke の idempotency 判定に使う。

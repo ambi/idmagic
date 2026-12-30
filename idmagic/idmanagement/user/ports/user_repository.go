@@ -36,11 +36,15 @@ type UserRepository interface {
 	// CountHoldingQuota は、テナントの User の使用量を占める User (User.HoldsQuota) を数える。
 	CountHoldingQuota(ctx context.Context, tenantID string) (int64, error)
 	CountFiltered(ctx context.Context, tenantID, query string, status *idmdomain.UserStatus) (int64, error)
-	Save(ctx context.Context, user *userdomain.User) error
+	// Create は、同じ ID の User があれば失敗し、その User を変えない。
+	Create(ctx context.Context, user *userdomain.User) error
 	// Update は sub の User の行を固定して読み直し、change をその最新の値に当てて保存し、
-	// 保存した User を返す。先に読んだ User を Save すると、その間の別の書き込み (無効化など) を
-	// 書き戻すので、一部の値だけを記録する書き手はこれを使う。
+	// 保存した User を返す。User を変える操作はこれを使い、
+	// 先に読んだ User の値で上書きしない。Tombstone は対象にせず、nil を返す。
 	Update(ctx context.Context, sub string, change UserChange) (*userdomain.User, error)
+	// AdvancePurge は、Tombstone の PendingPurge の手順が from のときだけ to へ進め、この呼び出しが進めたかを返す。
+	// to が空なら PendingPurge を消して完全削除を終える。
+	AdvancePurge(ctx context.Context, sub string, from, to userdomain.PurgeStep) (bool, error)
 }
 
 // UserChange は、Update が最新の User に当てる変更である。false を返すと保存しない。
@@ -51,7 +55,8 @@ type UserChange func(user *userdomain.User) (bool, error)
 // ほかのモジュールが自分の書き込みと User の変更を一緒に確定するときに使い、
 // 確定と巻き戻しは呼び出し側のトランザクションが決める。
 type UserWriter interface {
-	Save(ctx context.Context, user *userdomain.User) error
+	// Create は、同じ ID の User があれば失敗し、その User を変えない。
+	Create(ctx context.Context, user *userdomain.User) error
 	// Update は呼び出し側のトランザクションの中で、UserRepository.Update と同じことを行う。
 	Update(ctx context.Context, sub string, change UserChange) (*userdomain.User, error)
 }

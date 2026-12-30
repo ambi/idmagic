@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -26,7 +28,7 @@ func TestRetentionSweepReconcilesSoftQuotas(t *testing.T) {
 	}
 	deps.OAuth2.EventSink = sink
 	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
-		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		if err := deps.Audit.AuditEventRepo.Append(ctx, &auditports.AuditEventRecord{ID: rows.ID("created-" + id), TenantID: id, Type: "TenantCreated", OccurredAt: now}); err != nil {
@@ -110,7 +112,7 @@ func TestRetentionSweepKeepsUsageWhenMeasurementFails(t *testing.T) {
 	}
 	deps.OAuth2.EventSink = sink
 	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
-		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := testing_tenant.Put(ctx, deps.Tenancy.TenantRepo, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		if err := deps.Tenancy.QuotaRepo.SetSoftUsage(ctx, id, tenancydomain.SoftQuotaUsage{AuditEventsRetained: 12, ExportArtifactsBytes: 34}); err != nil {

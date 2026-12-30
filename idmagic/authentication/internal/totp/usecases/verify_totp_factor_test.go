@@ -32,7 +32,7 @@ func TestVerifyTOTPFactorUpdatesLastUsedAt(t *testing.T) {
 	secret := rfc6238SHA1SecretBase32
 	created := time.Unix(1, 0).UTC()
 	now := time.Unix(59, 0).UTC()
-	if err := repo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+	if err := repo.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 		UserID: pgstore.ID("user-1"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: created,
 	}); err != nil {
 		t.Fatalf("save factor: %v", err)
@@ -61,7 +61,7 @@ func TestVerifyTOTPFactorRejectsInvalidCode(t *testing.T) {
 	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"))
 	repo := pgstore.NewMfaFactorRepository(t)
 	secret := rfc6238SHA1SecretBase32
-	if err := repo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+	if err := repo.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 		UserID: pgstore.ID("user-1"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Unix(1, 0).UTC(),
 	}); err != nil {
 		t.Fatalf("save factor: %v", err)

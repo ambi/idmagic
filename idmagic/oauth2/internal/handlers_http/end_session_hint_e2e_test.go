@@ -75,7 +75,7 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 		t.Fatal(err)
 	}
 	sid := authenticated.SessionID
-	if err := deps.OAuth2.RefreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
+	if err := deps.OAuth2.RefreshStore.Create(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
 		ID: pgstore.ID("hint-e2e-rt"), Hash: hintE2ERefresh, FamilyID: pgstore.ID("hint-e2e-fam"), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: hintE2EClientID, UserID: pgstore.ID("alice"), Scopes: []string{"openid", "offline_access"},
 		IssuedAt: clock.Now(), ExpiresAt: clock.Now().Add(time.Hour), AbsoluteExpiresAt: clock.Now().Add(24 * time.Hour),

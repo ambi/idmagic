@@ -24,7 +24,7 @@ type AuthorizationRequestStore struct{ Pool sharedpg.DB }
 
 var errAuthorizationRequestNotFound = errors.New("authorization request not found")
 
-func (s *AuthorizationRequestStore) Save(ctx context.Context, req *oauthdomain.AuthorizationRequest) error {
+func (s *AuthorizationRequestStore) Create(ctx context.Context, req *oauthdomain.AuthorizationRequest) error {
 	req.TenantID = tenantports.TenantID(ctx)
 	if err := req.Validate(); err != nil {
 		return err
@@ -33,7 +33,7 @@ func (s *AuthorizationRequestStore) Save(ctx context.Context, req *oauthdomain.A
 	if err != nil {
 		return err
 	}
-	return New(s.Pool).SaveAuthorizationRequest(ctx, SaveAuthorizationRequestParams{
+	return New(s.Pool).CreateAuthorizationRequest(ctx, CreateAuthorizationRequestParams{
 		ID:        req.ID,
 		TenantID:  req.TenantID,
 		ExpiresAt: req.ExpiresAt,

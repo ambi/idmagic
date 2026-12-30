@@ -16,6 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -102,7 +108,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	hasher := testing_passwords.NewHasher()
 
 	secretHash := oauthdomain.HashClientSecret(demoClientSecret)
-	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, &oauthdomain.OAuth2Client{
 		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
 		RedirectURIs:             []string{demoRedirectURI},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken},
@@ -119,13 +125,13 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		t.Fatalf("hash alice password: %v", err)
 	}
 	aliceEmail := "alice@example.com"
-	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), userRepo, &userdomain.User{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_alice"), PreferredUsername: demoUsername, PasswordHash: aliceHash,
 		Email: &aliceEmail, EmailVerified: true, MfaEnrolled: true, Roles: opts.aliceRoles,
 		CreatedAt: now, UpdatedAt: now,
 	}))
 	aliceTOTPSecret := totpTestSecret
-	if err := mfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &aliceTOTPSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed alice totp: %v", err)
@@ -140,18 +146,18 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	if err != nil {
 		t.Fatalf("hash bob password: %v", err)
 	}
-	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), userRepo, &userdomain.User{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_bob"), PreferredUsername: resetBobUsername, PasswordHash: bobHash,
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
 	}))
 	bobTOTPSecret := resetBobTOTP
-	if err := mfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: rows.ID("user_bob"), Type: spec.MfaFactorTOTP, Secret: &bobTOTPSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed bob totp: %v", err)
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	if err := webAuthnCredentialRepo.Save(ctx, &webauthndomain.WebAuthnCredential{
+	if err := webAuthnCredentialRepo.Create(ctx, &webauthndomain.WebAuthnCredential{
 		CredentialID: encode([]byte("credential-user_bob")), UserID: rows.ID("user_bob"),
 		PublicKey: encode([]byte("public-key")), CreatedAt: now,
 	}); err != nil {
@@ -162,13 +168,13 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	if err != nil {
 		t.Fatalf("hash admin password: %v", err)
 	}
-	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+	mustSave(t, testing_put.User(context.Background(), userRepo, &userdomain.User{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_admin"), PreferredUsername: resetAdminUsername, PasswordHash: adminHash,
 		MfaEnrolled: true, Roles: []string{"admin"},
 		CreatedAt: now, UpdatedAt: now,
 	}))
 	adminTOTPSecret := resetAdminTOTP
-	if err := mfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: rows.ID("user_admin"), Type: spec.MfaFactorTOTP, Secret: &adminTOTPSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed admin totp: %v", err)
@@ -178,7 +184,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	grace := 3600
 	// noDefaultMFA のときはデフォルトのポリシーを保存しない。ルールのないデフォルトはすべてを許す。
 	if !opts.noDefaultMFA {
-		if err := defaultSignInPolicyRepo.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
+		if err := testing_signinpolicy.PutDefault(ctx, defaultSignInPolicyRepo, &policydomain.TenantDefaultSignInPolicy{
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 			Rules: []policydomain.SignInRule{{
 				RuleID: "default", Name: "Require MFA", Enabled: true,

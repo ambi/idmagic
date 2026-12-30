@@ -1,8 +1,4 @@
--- name: SaveIdentityProviderConnection :exec
--- secret_reference/secret_key_version/secret_ciphertext are always written as an
--- authoritative trio computed by the Go layer: the caller already resolved
--- "keep the existing secret unchanged" by copying the previous value forward, so this
--- query never needs to fall back to the stored row for those three columns.
+-- name: CreateIdentityProviderConnection :exec
 INSERT INTO identity_provider_connections (
   tenant_id, id, display_name, protocol, status, issuer, client_id, secret_reference,
   secret_key_version, secret_ciphertext,
@@ -11,20 +7,26 @@ INSERT INTO identity_provider_connections (
   allowed_email_domains, metadata_refreshed_at, created_at, updated_at, token_endpoint_auth_method
 ) VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7::text,''),NULLIF($8::text,''),$9,$10,NULLIF($11::text,''),
   NULLIF($12::text,''),NULLIF($13::text,''),NULLIF($14::text,''),NULLIF($15::text,''),
-  $16,$17,$18,$19,$20,$21,$22,$23,NULLIF($24::text,''))
-ON CONFLICT (id) DO UPDATE SET
-  display_name=EXCLUDED.display_name, protocol=EXCLUDED.protocol, status=EXCLUDED.status,
-  issuer=EXCLUDED.issuer, client_id=EXCLUDED.client_id,
-  secret_reference=EXCLUDED.secret_reference,
-  secret_key_version=EXCLUDED.secret_key_version, secret_ciphertext=EXCLUDED.secret_ciphertext,
-  authorization_endpoint=EXCLUDED.authorization_endpoint, token_endpoint=EXCLUDED.token_endpoint,
-  jwks_uri=EXCLUDED.jwks_uri, saml_sso_url=EXCLUDED.saml_sso_url,
-  saml_entity_id=EXCLUDED.saml_entity_id,
-  saml_signing_certificates=EXCLUDED.saml_signing_certificates,
-  claim_mapping=EXCLUDED.claim_mapping, linking_policy=EXCLUDED.linking_policy,
-  jit_provisioning=EXCLUDED.jit_provisioning, allowed_email_domains=EXCLUDED.allowed_email_domains,
-  metadata_refreshed_at=EXCLUDED.metadata_refreshed_at, updated_at=EXCLUDED.updated_at,
-  token_endpoint_auth_method=EXCLUDED.token_endpoint_auth_method;
+  $16,$17,$18,$19,$20,$21,$22,$23,NULLIF($24::text,''));
+
+-- name: UpdateIdentityProviderConnection :exec
+-- replace_secret が false なら、シークレットの三つの列を変えない。
+UPDATE identity_provider_connections SET
+  display_name = @display_name, protocol = @protocol, status = @status, issuer = @issuer,
+  client_id=NULLIF(@client_id::text,''),
+  secret_reference=CASE WHEN @replace_secret::bool THEN NULLIF(@secret_reference::text,'') ELSE secret_reference END,
+  secret_key_version=CASE WHEN @replace_secret::bool THEN sqlc.narg(secret_key_version)::int ELSE secret_key_version END,
+  secret_ciphertext=CASE WHEN @replace_secret::bool THEN sqlc.narg(secret_ciphertext)::bytea ELSE secret_ciphertext END,
+  authorization_endpoint=NULLIF(@authorization_endpoint::text,''), token_endpoint=NULLIF(@token_endpoint::text,''),
+  jwks_uri=NULLIF(@jwks_uri::text,''), saml_sso_url=NULLIF(@saml_sso_url::text,''),
+  saml_entity_id=NULLIF(@saml_entity_id::text,''), saml_signing_certificates = @saml_signing_certificates,
+  claim_mapping = @claim_mapping, linking_policy = @linking_policy, jit_provisioning = @jit_provisioning,
+  allowed_email_domains = @allowed_email_domains, metadata_refreshed_at = @metadata_refreshed_at,
+  updated_at = @updated_at, token_endpoint_auth_method=NULLIF(@token_endpoint_auth_method::text,'')
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LockIdentityProviderConnection :one
+SELECT id FROM identity_provider_connections WHERE tenant_id=$1 AND id=$2 FOR UPDATE;
 
 -- name: FindIdentityProviderConnection :one
 SELECT tenant_id, id, display_name, protocol, status, issuer,

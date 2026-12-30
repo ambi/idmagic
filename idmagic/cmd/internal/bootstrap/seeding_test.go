@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -85,7 +87,7 @@ func TestSeedPlansDemoDriftWithoutWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.Scope = "manual-drift"
-	if err := deps.OAuth2.ClientRepo.Save(ctx, client); err != nil {
+	if err := testing_oauth2.PutClient(ctx, deps.OAuth2.ClientRepo, client); err != nil {
 		t.Fatal(err)
 	}
 	request.Mode = seedingdomain.ModeDryRun
@@ -208,7 +210,7 @@ func TestSeedRejectsManualDriftWithoutOverwritingIt(t *testing.T) {
 		t.Fatalf("demo client redirect URIs = %v, want canonical local callback", client.RedirectURIs)
 	}
 	client.Scope = "manual-drift"
-	if err := deps.OAuth2.ClientRepo.Save(ctx, client); err != nil {
+	if err := testing_oauth2.PutClient(ctx, deps.OAuth2.ClientRepo, client); err != nil {
 		t.Fatalf("Save(manual drift) error = %v", err)
 	}
 	if _, err := Seed(ctx, deps, request, ""); err == nil {

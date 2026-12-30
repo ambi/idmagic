@@ -45,7 +45,19 @@ type notificationStore struct {
 	items map[string]*logoutdomain.LogoutNotification
 }
 
-func (s *notificationStore) Save(_ context.Context, n *logoutdomain.LogoutNotification) error {
+func (s *notificationStore) LinkJob(_ context.Context, _, id, jobID string) error {
+	s.items[id].JobID = &jobID
+	return nil
+}
+
+func (s *notificationStore) RecordAttempt(ctx context.Context, n *logoutdomain.LogoutNotification) (bool, error) {
+	if s.items[n.ID].State != logoutdomain.LogoutNotificationPending {
+		return false, nil
+	}
+	return true, s.Create(ctx, n)
+}
+
+func (s *notificationStore) Create(_ context.Context, n *logoutdomain.LogoutNotification) error {
 	if s.items == nil {
 		s.items = map[string]*logoutdomain.LogoutNotification{}
 	}

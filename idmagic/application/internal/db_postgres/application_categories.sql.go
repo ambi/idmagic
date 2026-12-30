@@ -10,6 +10,32 @@ import (
 	"time"
 )
 
+const createApplicationCategory = `-- name: CreateApplicationCategory :exec
+INSERT INTO application_categories (tenant_id, id, name, position, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CreateApplicationCategoryParams struct {
+	TenantID  string
+	ID        string
+	Name      string
+	Position  int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) CreateApplicationCategory(ctx context.Context, arg CreateApplicationCategoryParams) error {
+	_, err := q.db.Exec(ctx, createApplicationCategory,
+		arg.TenantID,
+		arg.ID,
+		arg.Name,
+		arg.Position,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const deleteApplicationCategory = `-- name: DeleteApplicationCategory :exec
 DELETE FROM application_categories WHERE tenant_id = $1 AND id = $2
 `
@@ -83,32 +109,49 @@ func (q *Queries) ListApplicationCategoriesByTenant(ctx context.Context, tenantI
 	return items, nil
 }
 
-const upsertApplicationCategory = `-- name: UpsertApplicationCategory :exec
-INSERT INTO application_categories (tenant_id, id, name, position, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (tenant_id, id) DO UPDATE SET
-  name = EXCLUDED.name,
-  position = EXCLUDED.position,
-  updated_at = EXCLUDED.updated_at
+const lockApplicationCategory = `-- name: LockApplicationCategory :one
+SELECT tenant_id, id, name, position, created_at, updated_at FROM application_categories WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
-type UpsertApplicationCategoryParams struct {
-	TenantID  string
-	ID        string
-	Name      string
-	Position  int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
+type LockApplicationCategoryParams struct {
+	TenantID string
+	ID       string
 }
 
-func (q *Queries) UpsertApplicationCategory(ctx context.Context, arg UpsertApplicationCategoryParams) error {
-	_, err := q.db.Exec(ctx, upsertApplicationCategory,
-		arg.TenantID,
-		arg.ID,
+func (q *Queries) LockApplicationCategory(ctx context.Context, arg LockApplicationCategoryParams) (*ApplicationCategory, error) {
+	row := q.db.QueryRow(ctx, lockApplicationCategory, arg.TenantID, arg.ID)
+	var i ApplicationCategory
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Position,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
+const updateApplicationCategory = `-- name: UpdateApplicationCategory :exec
+UPDATE application_categories SET name = $1, position = $2, updated_at = $3
+WHERE tenant_id = $4 AND id = $5
+`
+
+type UpdateApplicationCategoryParams struct {
+	Name      string
+	Position  int32
+	UpdatedAt time.Time
+	TenantID  string
+	ID        string
+}
+
+func (q *Queries) UpdateApplicationCategory(ctx context.Context, arg UpdateApplicationCategoryParams) error {
+	_, err := q.db.Exec(ctx, updateApplicationCategory,
 		arg.Name,
 		arg.Position,
-		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

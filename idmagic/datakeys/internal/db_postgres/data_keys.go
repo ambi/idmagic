@@ -146,12 +146,17 @@ func (r *DataKeyRepository) Disable(ctx context.Context, tenantID string, versio
 	if key.Status != datakeysdomain.DataKeyStatusRetiring {
 		return nil, datakeysdomain.ErrDataKeyNotDisableable
 	}
-	if err := New(r.Pool).DisableDataKey(ctx, DisableDataKeyParams{
+	changed, err := New(r.Pool).DisableDataKey(ctx, DisableDataKeyParams{
 		TenantID:   tenantID,
 		Version:    storedVersion,
 		DisabledAt: timeToPg(&now),
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, err
+	}
+	// 読んでから書くまでに別の操作が鍵を終わらせていれば、その結果を変えない。
+	if changed == 0 {
+		return nil, datakeysdomain.ErrDataKeyNotDisableable
 	}
 	key.Status = datakeysdomain.DataKeyStatusDisabled
 	key.DisabledAt = &now
@@ -173,12 +178,17 @@ func (r *DataKeyRepository) Destroy(ctx context.Context, tenantID string, versio
 	if key.Status != datakeysdomain.DataKeyStatusRetiring && key.Status != datakeysdomain.DataKeyStatusDisabled {
 		return nil, datakeysdomain.ErrDataKeyNotDestroyable
 	}
-	if err := New(r.Pool).DestroyDataKey(ctx, DestroyDataKeyParams{
+	changed, err := New(r.Pool).DestroyDataKey(ctx, DestroyDataKeyParams{
 		TenantID:    tenantID,
 		Version:     storedVersion,
 		DestroyedAt: timeToPg(&now),
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, err
+	}
+	// 読んでから書くまでに別の操作が鍵を終わらせていれば、その結果を変えない。
+	if changed == 0 {
+		return nil, datakeysdomain.ErrDataKeyNotDestroyable
 	}
 	key.Status = datakeysdomain.DataKeyStatusDestroyed
 	key.WrappedDEK = nil

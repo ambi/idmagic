@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -141,8 +145,8 @@ func TestClearedPasswordChangeReturnsToLogin(t *testing.T) {
 func TestRequiredPasswordChangeEvaluatesTheSignInPolicyAgain(t *testing.T) {
 	f := signInWithRequiredChange(t)
 	f.request.ClientID = authFirstPartyClientID
-	mustSave(t, f.requests.Save(testing_tenant.Default(t.Context()), f.request))
-	if err := f.policies.Save(testing_tenant.Default(t.Context()), &policydomain.TenantDefaultSignInPolicy{
+	mustSave(t, testing_oauth2.ReplaceRequest(testing_tenant.Default(t.Context()), f.db, f.requests, f.request))
+	if err := testing_signinpolicy.PutDefault(testing_tenant.Default(t.Context()), f.policies, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "mfa-required", Name: "mfa", Enabled: true,

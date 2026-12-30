@@ -107,6 +107,75 @@ func (q *Queries) CreateFederatedIdentity(ctx context.Context, arg CreateFederat
 	return err
 }
 
+const createIdentityProviderConnection = `-- name: CreateIdentityProviderConnection :exec
+INSERT INTO identity_provider_connections (
+  tenant_id, id, display_name, protocol, status, issuer, client_id, secret_reference,
+  secret_key_version, secret_ciphertext,
+  authorization_endpoint, token_endpoint, jwks_uri, saml_sso_url, saml_entity_id,
+  saml_signing_certificates, claim_mapping, linking_policy, jit_provisioning,
+  allowed_email_domains, metadata_refreshed_at, created_at, updated_at, token_endpoint_auth_method
+) VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7::text,''),NULLIF($8::text,''),$9,$10,NULLIF($11::text,''),
+  NULLIF($12::text,''),NULLIF($13::text,''),NULLIF($14::text,''),NULLIF($15::text,''),
+  $16,$17,$18,$19,$20,$21,$22,$23,NULLIF($24::text,''))
+`
+
+type CreateIdentityProviderConnectionParams struct {
+	TenantID                string
+	ID                      string
+	DisplayName             string
+	Protocol                string
+	Status                  string
+	Issuer                  string
+	Column7                 string
+	Column8                 string
+	SecretKeyVersion        pgtype.Int4
+	SecretCiphertext        []byte
+	Column11                string
+	Column12                string
+	Column13                string
+	Column14                string
+	Column15                string
+	SamlSigningCertificates []byte
+	ClaimMapping            []byte
+	LinkingPolicy           string
+	JitProvisioning         bool
+	AllowedEmailDomains     []byte
+	MetadataRefreshedAt     pgtype.Timestamptz
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	Column24                string
+}
+
+func (q *Queries) CreateIdentityProviderConnection(ctx context.Context, arg CreateIdentityProviderConnectionParams) error {
+	_, err := q.db.Exec(ctx, createIdentityProviderConnection,
+		arg.TenantID,
+		arg.ID,
+		arg.DisplayName,
+		arg.Protocol,
+		arg.Status,
+		arg.Issuer,
+		arg.Column7,
+		arg.Column8,
+		arg.SecretKeyVersion,
+		arg.SecretCiphertext,
+		arg.Column11,
+		arg.Column12,
+		arg.Column13,
+		arg.Column14,
+		arg.Column15,
+		arg.SamlSigningCertificates,
+		arg.ClaimMapping,
+		arg.LinkingPolicy,
+		arg.JitProvisioning,
+		arg.AllowedEmailDomains,
+		arg.MetadataRefreshedAt,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.Column24,
+	)
+	return err
+}
+
 const deleteExpiredReplays = `-- name: DeleteExpiredReplays :exec
 DELETE FROM federated_response_replays
 WHERE tenant_id=$1 AND response_id=$2 AND expires_at<=$3::timestamptz
@@ -495,6 +564,22 @@ func (q *Queries) ListIdentityProviderConnectionsPendingSecretReencryption(ctx c
 	return items, nil
 }
 
+const lockIdentityProviderConnection = `-- name: LockIdentityProviderConnection :one
+SELECT id FROM identity_provider_connections WHERE tenant_id=$1 AND id=$2 FOR UPDATE
+`
+
+type LockIdentityProviderConnectionParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) LockIdentityProviderConnection(ctx context.Context, arg LockIdentityProviderConnectionParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockIdentityProviderConnection, arg.TenantID, arg.ID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const reserveReplay = `-- name: ReserveReplay :one
 INSERT INTO federated_response_replays
   (tenant_id,response_id,expires_at) VALUES ($1,$2,$3)
@@ -555,88 +640,76 @@ func (q *Queries) SaveFederatedLoginAttempt(ctx context.Context, arg SaveFederat
 	return err
 }
 
-const saveIdentityProviderConnection = `-- name: SaveIdentityProviderConnection :exec
-INSERT INTO identity_provider_connections (
-  tenant_id, id, display_name, protocol, status, issuer, client_id, secret_reference,
-  secret_key_version, secret_ciphertext,
-  authorization_endpoint, token_endpoint, jwks_uri, saml_sso_url, saml_entity_id,
-  saml_signing_certificates, claim_mapping, linking_policy, jit_provisioning,
-  allowed_email_domains, metadata_refreshed_at, created_at, updated_at, token_endpoint_auth_method
-) VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7::text,''),NULLIF($8::text,''),$9,$10,NULLIF($11::text,''),
-  NULLIF($12::text,''),NULLIF($13::text,''),NULLIF($14::text,''),NULLIF($15::text,''),
-  $16,$17,$18,$19,$20,$21,$22,$23,NULLIF($24::text,''))
-ON CONFLICT (id) DO UPDATE SET
-  display_name=EXCLUDED.display_name, protocol=EXCLUDED.protocol, status=EXCLUDED.status,
-  issuer=EXCLUDED.issuer, client_id=EXCLUDED.client_id,
-  secret_reference=EXCLUDED.secret_reference,
-  secret_key_version=EXCLUDED.secret_key_version, secret_ciphertext=EXCLUDED.secret_ciphertext,
-  authorization_endpoint=EXCLUDED.authorization_endpoint, token_endpoint=EXCLUDED.token_endpoint,
-  jwks_uri=EXCLUDED.jwks_uri, saml_sso_url=EXCLUDED.saml_sso_url,
-  saml_entity_id=EXCLUDED.saml_entity_id,
-  saml_signing_certificates=EXCLUDED.saml_signing_certificates,
-  claim_mapping=EXCLUDED.claim_mapping, linking_policy=EXCLUDED.linking_policy,
-  jit_provisioning=EXCLUDED.jit_provisioning, allowed_email_domains=EXCLUDED.allowed_email_domains,
-  metadata_refreshed_at=EXCLUDED.metadata_refreshed_at, updated_at=EXCLUDED.updated_at,
-  token_endpoint_auth_method=EXCLUDED.token_endpoint_auth_method
+const updateIdentityProviderConnection = `-- name: UpdateIdentityProviderConnection :exec
+UPDATE identity_provider_connections SET
+  display_name = $1, protocol = $2, status = $3, issuer = $4,
+  client_id=NULLIF($5::text,''),
+  secret_reference=CASE WHEN $6::bool THEN NULLIF($7::text,'') ELSE secret_reference END,
+  secret_key_version=CASE WHEN $6::bool THEN $8::int ELSE secret_key_version END,
+  secret_ciphertext=CASE WHEN $6::bool THEN $9::bytea ELSE secret_ciphertext END,
+  authorization_endpoint=NULLIF($10::text,''), token_endpoint=NULLIF($11::text,''),
+  jwks_uri=NULLIF($12::text,''), saml_sso_url=NULLIF($13::text,''),
+  saml_entity_id=NULLIF($14::text,''), saml_signing_certificates = $15,
+  claim_mapping = $16, linking_policy = $17, jit_provisioning = $18,
+  allowed_email_domains = $19, metadata_refreshed_at = $20,
+  updated_at = $21, token_endpoint_auth_method=NULLIF($22::text,'')
+WHERE tenant_id = $23 AND id = $24
 `
 
-type SaveIdentityProviderConnectionParams struct {
-	TenantID                string
-	ID                      string
+type UpdateIdentityProviderConnectionParams struct {
 	DisplayName             string
 	Protocol                string
 	Status                  string
 	Issuer                  string
-	Column7                 string
-	Column8                 string
+	ClientID                string
+	ReplaceSecret           bool
+	SecretReference         string
 	SecretKeyVersion        pgtype.Int4
 	SecretCiphertext        []byte
-	Column11                string
-	Column12                string
-	Column13                string
-	Column14                string
-	Column15                string
+	AuthorizationEndpoint   string
+	TokenEndpoint           string
+	JwksUri                 string
+	SamlSsoUrl              string
+	SamlEntityID            string
 	SamlSigningCertificates []byte
 	ClaimMapping            []byte
 	LinkingPolicy           string
 	JitProvisioning         bool
 	AllowedEmailDomains     []byte
 	MetadataRefreshedAt     pgtype.Timestamptz
-	CreatedAt               time.Time
 	UpdatedAt               time.Time
-	Column24                string
+	TokenEndpointAuthMethod string
+	TenantID                string
+	ID                      string
 }
 
-// secret_reference/secret_key_version/secret_ciphertext are always written as an
-// authoritative trio computed by the Go layer: the caller already resolved
-// "keep the existing secret unchanged" by copying the previous value forward, so this
-// query never needs to fall back to the stored row for those three columns.
-func (q *Queries) SaveIdentityProviderConnection(ctx context.Context, arg SaveIdentityProviderConnectionParams) error {
-	_, err := q.db.Exec(ctx, saveIdentityProviderConnection,
-		arg.TenantID,
-		arg.ID,
+// replace_secret が false なら、シークレットの三つの列を変えない。
+func (q *Queries) UpdateIdentityProviderConnection(ctx context.Context, arg UpdateIdentityProviderConnectionParams) error {
+	_, err := q.db.Exec(ctx, updateIdentityProviderConnection,
 		arg.DisplayName,
 		arg.Protocol,
 		arg.Status,
 		arg.Issuer,
-		arg.Column7,
-		arg.Column8,
+		arg.ClientID,
+		arg.ReplaceSecret,
+		arg.SecretReference,
 		arg.SecretKeyVersion,
 		arg.SecretCiphertext,
-		arg.Column11,
-		arg.Column12,
-		arg.Column13,
-		arg.Column14,
-		arg.Column15,
+		arg.AuthorizationEndpoint,
+		arg.TokenEndpoint,
+		arg.JwksUri,
+		arg.SamlSsoUrl,
+		arg.SamlEntityID,
 		arg.SamlSigningCertificates,
 		arg.ClaimMapping,
 		arg.LinkingPolicy,
 		arg.JitProvisioning,
 		arg.AllowedEmailDomains,
 		arg.MetadataRefreshedAt,
-		arg.CreatedAt,
 		arg.UpdatedAt,
-		arg.Column24,
+		arg.TokenEndpointAuthMethod,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

@@ -78,11 +78,11 @@ func (r *TrustedDeviceRepository) ListActiveByUser(
 	return out, nil
 }
 
-func (r *TrustedDeviceRepository) Save(ctx context.Context, device *trusteddevicedomain.TrustedDevice) error {
+func (r *TrustedDeviceRepository) Create(ctx context.Context, device *trusteddevicedomain.TrustedDevice) error {
 	if err := device.Validate(); err != nil {
 		return err
 	}
-	return r.queries().UpsertTrustedDevice(ctx, UpsertTrustedDeviceParams{
+	return r.queries().CreateTrustedDevice(ctx, CreateTrustedDeviceParams{
 		ID: device.ID, TenantID: device.TenantID, UserID: device.UserID,
 		Selector: device.Selector, VerifierHash: device.VerifierHash,
 		Label:     textOrNil(device.Label),

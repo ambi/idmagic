@@ -56,7 +56,7 @@ func adminAgentListRequest(e interface {
 
 func seedAgent(t *testing.T, repo *pgstore.AgentRepository, id, name string, now time.Time) {
 	t.Helper()
-	if err := repo.Save(context.Background(), &agentdomain.Agent{
+	if err := repo.Create(context.Background(), &agentdomain.Agent{
 		ID: id, TenantID: tenancydomain.DefaultTenantID, Name: name,
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("admin"), Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,

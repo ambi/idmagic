@@ -37,7 +37,7 @@ func TestMfaFactorReencryptionSkipsDisabledKeys(t *testing.T) {
 	slices.Sort(users)
 	var disabledCiphertexts [][]byte
 	for _, userID := range users[:201] {
-		if err := repo.Save(ctx, &totpdomain.MfaFactor{
+		if err := repo.Create(ctx, &totpdomain.MfaFactor{
 			UserID: userID, Type: spec.MfaFactorTOTP, Secret: new("disabled-seed"), CreatedAt: pgfixtures.TestClock(),
 		}); err != nil {
 			t.Fatal(err)
@@ -52,13 +52,13 @@ func TestMfaFactorReencryptionSkipsDisabledKeys(t *testing.T) {
 	if _, err := stack.module.Repository.Disable(ctx, tenant.ID, 1, pgfixtures.TestClock()); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, &totpdomain.MfaFactor{
+	if err := repo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: users[201], Type: spec.MfaFactorTOTP, Secret: new("retiring-seed"), CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	stack.rotate(t, tenant.ID)
-	if err := repo.Save(ctx, &totpdomain.MfaFactor{
+	if err := repo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: users[202], Type: spec.MfaFactorTOTP, Secret: new("active-seed"), CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestMfaFactorReencryptionRejectsCorruptedCiphertext(t *testing.T) {
 	ctx := tenantports.WithTenant(context.Background(), tenant, "", "")
 	stack := newTestDataKeyStack(t, tenant.ID)
 	repo := &MfaFactorRepository{Pool: db, Cipher: stack.cipher}
-	if err := repo.Save(ctx, &totpdomain.MfaFactor{
+	if err := repo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: new("seed"), CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatal(err)
@@ -187,7 +187,7 @@ func TestMfaFactorReencryptor_MigratesLegacyPlaintext(t *testing.T) {
 	repo := &MfaFactorRepository{Pool: db, Cipher: stack.cipher}
 	migrator := &MfaFactorReencryptor{Repo: repo}
 
-	if err := New(db).UpsertMfaFactor(context.Background(), UpsertMfaFactorParams{
+	if err := New(db).CreateMfaFactor(context.Background(), CreateMfaFactorParams{
 		UserID: user.ID, Type: string(spec.MfaFactorTOTP),
 		Secret: pgtype.Text{String: "legacy-plaintext", Valid: true}, CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
@@ -240,7 +240,7 @@ func TestMfaFactorReencryptor_MigratesStaleVersionAfterRotationAndPreservesValue
 	repo := &MfaFactorRepository{Pool: db, Cipher: stack.cipher}
 	ctx := tenantports.WithTenant(context.Background(), tenant, "", "")
 
-	if err := repo.Save(ctx, &totpdomain.MfaFactor{
+	if err := repo.Create(ctx, &totpdomain.MfaFactor{
 		UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: new("JBSWY3DPEHPK3PXP"), CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatalf("save: %v", err)
@@ -291,7 +291,7 @@ func TestMfaFactorReencryptor_SkipsRowsWithNoSecretMaterial(t *testing.T) {
 	repo := &MfaFactorRepository{Pool: db, Cipher: stack.cipher}
 	migrator := &MfaFactorReencryptor{Repo: repo}
 
-	if err := New(db).UpsertMfaFactor(context.Background(), UpsertMfaFactorParams{
+	if err := New(db).CreateMfaFactor(context.Background(), CreateMfaFactorParams{
 		UserID: user.ID, Type: string(spec.MfaFactorWebAuthn), CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatalf("seed no-secret row: %v", err)
@@ -324,12 +324,12 @@ func TestMfaFactorReencryptor_TenantIsolation(t *testing.T) {
 	stackA := newTestDataKeyStack(t, tenantA.ID)
 	stackB := newTestDataKeyStack(t, tenantB.ID)
 
-	if err := New(db).UpsertMfaFactor(context.Background(), UpsertMfaFactorParams{
+	if err := New(db).CreateMfaFactor(context.Background(), CreateMfaFactorParams{
 		UserID: userA.ID, Type: string(spec.MfaFactorTOTP), Secret: pgtype.Text{String: "a-secret", Valid: true}, CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatalf("seed tenant A row: %v", err)
 	}
-	if err := New(db).UpsertMfaFactor(context.Background(), UpsertMfaFactorParams{
+	if err := New(db).CreateMfaFactor(context.Background(), CreateMfaFactorParams{
 		UserID: userB.ID, Type: string(spec.MfaFactorTOTP), Secret: pgtype.Text{String: "b-secret", Valid: true}, CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
 		t.Fatalf("seed tenant B row: %v", err)
@@ -373,7 +373,7 @@ func TestMfaFactorReencryptor_NoPlaintextSurvivesBackfillAcrossTenants(t *testin
 		stack := newTestDataKeyStack(t, tenant.ID)
 		for j := range usersPerTenant {
 			user := pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(db).UserRepo, tenant.ID)
-			if err := New(db).UpsertMfaFactor(context.Background(), UpsertMfaFactorParams{
+			if err := New(db).CreateMfaFactor(context.Background(), CreateMfaFactorParams{
 				UserID: user.ID, Type: string(spec.MfaFactorTOTP),
 				Secret:    pgtype.Text{String: fmt.Sprintf("plaintext-%d-%d", i, j), Valid: true},
 				CreatedAt: pgfixtures.TestClock(),
@@ -422,7 +422,7 @@ func TestMfaFactorReencryptorKeepsSeedEnrolledDuringBatch(t *testing.T) {
 	user := pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(db).UserRepo, tenant.ID)
 	stack := newTestDataKeyStack(t, tenant.ID)
 	ctx := context.Background()
-	if err := New(db).UpsertMfaFactor(ctx, UpsertMfaFactorParams{
+	if err := New(db).CreateMfaFactor(ctx, CreateMfaFactorParams{
 		UserID: user.ID, Type: string(spec.MfaFactorTOTP),
 		Secret: pgtype.Text{String: "old-seed", Valid: true}, CreatedAt: pgfixtures.TestClock(),
 	}); err != nil {
@@ -432,7 +432,10 @@ func TestMfaFactorReencryptorKeepsSeedEnrolledDuringBatch(t *testing.T) {
 	cipher := &racingSecretCipher{FieldCipher: stack.cipher}
 	repo := &MfaFactorRepository{Pool: db, Cipher: cipher}
 	cipher.onEncrypt = func() {
-		if err := New(db).UpsertMfaFactor(ctx, UpsertMfaFactorParams{
+		if err := repo.Delete(ctx, user.ID, spec.MfaFactorTOTP); err != nil {
+			t.Errorf("remove: %v", err)
+		}
+		if err := New(db).CreateMfaFactor(ctx, CreateMfaFactorParams{
 			UserID: user.ID, Type: string(spec.MfaFactorTOTP),
 			Secret: pgtype.Text{String: "new-seed", Valid: true}, CreatedAt: pgfixtures.TestClock(),
 		}); err != nil {

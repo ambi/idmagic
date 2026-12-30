@@ -4,6 +4,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -25,7 +27,7 @@ func TestPersistenceContract(t *testing.T) {
 		user := pgfixtures.SeedUser(t, module.UserRepo, tenant.ID)
 		now := pgfixtures.TestClock()
 		agentID := uuid.NewV4().String()
-		if err := module.AgentRepo.Save(t.Context(), &agentdomain.Agent{
+		if err := testing_put.Agent(t.Context(), module.AgentRepo, &agentdomain.Agent{
 			ID: agentID, TenantID: tenant.ID, Name: "bot", Kind: idmdomain.AgentKindAutonomous,
 			OwnerUserID: user.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {

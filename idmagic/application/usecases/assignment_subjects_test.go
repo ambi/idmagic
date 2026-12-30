@@ -74,7 +74,7 @@ func TestAssignApplicationAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 			ctx := tenantContext()
 			applications := appRepo(t)
 			assignments := assignmentRepo(t)
-			if err := applications.Save(ctx, &appdomain.Application{
+			if err := applications.Create(ctx, &appdomain.Application{
 				TenantID: rows.ID("acme"), ID: rows.ID("app-1"), Name: "App 1",
 				Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 			}); err != nil {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -32,7 +34,7 @@ func newLifecycleFixture(t *testing.T, status idmdomain.UserStatus) *lifecycleFi
 		ID: pgstore.ID("alice"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash", Roles: []string{},
 		Lifecycle: userdomain.UserLifecycle{Status: status}, CreatedAt: lifecycleNow, UpdatedAt: lifecycleNow,
 	})
-	if err := f.agents.Save(context.Background(), &agentdomain.Agent{
+	if err := testing_put.Agent(context.Background(), f.agents, &agentdomain.Agent{
 		ID: pgstore.ID("deploy-bot"), TenantID: pgstore.ID("tenant-a"), Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: pgstore.ID("alice"), Status: idmdomain.AgentStatusActive, CreatedAt: lifecycleNow, UpdatedAt: lifecycleNow,
 	}); err != nil {

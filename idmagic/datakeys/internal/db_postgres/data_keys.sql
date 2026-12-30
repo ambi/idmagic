@@ -36,12 +36,12 @@ INSERT INTO tenant_data_encryption_keys (
   $1, $2, $3, 'active', $4, $5, $6, $6, $6
 );
 
--- name: DisableDataKey :exec
+-- name: DisableDataKey :execrows
 UPDATE tenant_data_encryption_keys
 SET status='disabled', disabled_at=$3, updated_at=$3
-WHERE tenant_id=$1 AND version=$2;
+WHERE tenant_id=$1 AND version=$2 AND status='retiring';
 
--- name: DestroyDataKey :exec
+-- name: DestroyDataKey :execrows
 UPDATE tenant_data_encryption_keys
 SET status='destroyed', wrapped_dek=NULL, destroyed_at=$3, updated_at=$3
-WHERE tenant_id=$1 AND version=$2;
+WHERE tenant_id=$1 AND version=$2 AND status IN ('retiring', 'disabled');

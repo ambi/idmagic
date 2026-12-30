@@ -73,7 +73,7 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	tenantID, userID, agentID := rows.ID("acme"), rows.ID("user-1"), rows.ID("agent-1")
 	tenant := &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}
 	tenants := tenancy.NewPostgresModule(db)
-	if err := tenants.TenantRepo.Save(ctx, tenant); err != nil {
+	if err := tenants.TenantRepo.Create(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
 	keys, err := testing_keys.NewDefaultTenantKeyStore(t, db, tenantID)
@@ -85,7 +85,7 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	oauth.TokenIssuer, oauth.TokenIntrospector = signer, signer
 	const secret = "easyssf-secret"
 	hash := oauthdomain.HashClientSecret(secret)
-	if err := oauth.ClientRepo.Save(ctx, &oauthdomain.OAuth2Client{
+	if err := oauth.ClientRepo.Create(ctx, &oauthdomain.OAuth2Client{
 		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, UpdatedAt: time.Now().UTC(), TenantID: tenantID, ClientID: "easyssf", ClientSecretHash: &hash, ClientType: spec.ClientConfidential,
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 		Scope: "ssf.read ssf.manage", CreatedAt: now,
@@ -96,14 +96,14 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	emit := func(spec.DomainEvent) {}
 	const adminID = "8c6976e5-b541-4415-bde9-08bd4dee15df"
 	for _, id := range []string{userID} {
-		if err := idm.UserRepo.Save(ctx, &userdomain.User{
+		if err := idm.UserRepo.Create(ctx, &userdomain.User{
 			ID: id, TenantID: tenantID, PreferredUsername: id, PasswordHash: "unused",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := idm.UserRepo.Save(ctx, &userdomain.User{
+	if err := idm.UserRepo.Create(ctx, &userdomain.User{
 		ID: adminID, TenantID: tenantID, PreferredUsername: adminID, PasswordHash: "unused", Roles: []string{"admin"},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {

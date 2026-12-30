@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -57,7 +59,7 @@ func TestUserInfoInternalErrors(t *testing.T) {
 					ID: pgstore.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 					Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 				}
-				if err := users.Save(t.Context(), user); err != nil {
+				if err := testing_put.User(t.Context(), users, user); err != nil {
 					t.Fatal(err)
 				}
 				clients := pgstore.NewClientRepository(t)

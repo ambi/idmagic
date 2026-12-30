@@ -94,7 +94,7 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := repo.Save(t.Context(), &userdomain.User{
+	if err := repo.Create(t.Context(), &userdomain.User{
 		ID: pgstore.ID("disabled"), TenantID: pgstore.DefaultTenant, PreferredUsername: "disabled", PasswordHash: hash,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,

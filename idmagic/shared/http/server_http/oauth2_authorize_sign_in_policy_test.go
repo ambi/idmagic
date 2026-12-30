@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/application"
@@ -42,7 +46,7 @@ func TestAuthorizeDeniedBySignInPolicyReturnsProblemDetails403(t *testing.T) {
 	}
 	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	// 到達不能な CIDR だけを許可することで、どの試験用の client IP でも拒否させる。
-	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), policyRepo, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "deny-all-networks", Name: "office only", Enabled: true,
@@ -102,7 +106,7 @@ func TestAuthorizeMfaRequiredWithoutSecondFactorIssuesNoCode(t *testing.T) {
 		UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
 	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
-	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), policyRepo, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "mfa-required", Name: "mfa", Enabled: true,
@@ -145,7 +149,7 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 		UserID: rows.ID("user_alice"), SessionID: "sess-gone", AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
 	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
-	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), policyRepo, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "mfa-required", Name: "mfa", Enabled: true,
@@ -158,7 +162,7 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 	seedUserRow(t, rows.ID("user_alice"), "alice")
 	factorRepo := pgAuthn(t).MfaFactorRepo
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factorRepo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+	if err := factorRepo.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -196,14 +200,12 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"}}
 	applications := appModule(t).Repo
 	assignments := appModule(t).AssignmentRepo
-	if err := applications.Save(context.Background(), &appdomain.Application{
+	testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("hidden-app"), Name: "Hidden application",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: authClientID},
 		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	// 割当ゲートは同意の後、コード発行の直前で効く。同意を先に成立させて
 	// そこまで到達させる。first-party client はゲートを迂回するので通常の client を使う。
 	granted := &oauthdomain.Consent{
@@ -226,7 +228,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 
 	// visible 割当を先に置けばフェデレーションは完了する。拒否側だけを観測すると、
 	// 何も通さない実装も同じテストを通ってしまう。
-	if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
+	if err := assignments.Replace(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("hidden-app"),
 		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: authn.UserID, Visibility: appdomain.AssignmentVisible,
 		CreatedAt: now, UpdatedAt: now,
@@ -240,7 +242,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 	}
 
 	// hidden 割当はポータルから隠すだけで、protocol の利用は許す。
-	if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
+	if err := assignments.Replace(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("hidden-app"),
 		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: authn.UserID, Visibility: appdomain.AssignmentHidden,
 		CreatedAt: now, UpdatedAt: now,
@@ -259,7 +261,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 func defaultMfaPolicyWithTOTP(t *testing.T, now time.Time) func(*httpadapter.Deps) {
 	t.Helper()
 	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
-	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
+	if err := testing_signinpolicy.PutDefault(context.Background(), policyRepo, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
 			RuleID: "mfa-required", Name: "mfa", Enabled: true,
@@ -271,7 +273,7 @@ func defaultMfaPolicyWithTOTP(t *testing.T, now time.Time) func(*httpadapter.Dep
 	seedUserRow(t, rows.ID("user_alice"), "alice")
 	factorRepo := pgAuthn(t).MfaFactorRepo
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factorRepo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+	if err := factorRepo.Create(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
 		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

@@ -54,18 +54,16 @@ func TestRegisterServiceProviderRefusesApplicationOwnedProvider(t *testing.T) {
 		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
 	// SP が参照する Application を先に置く。
-	if err := testapps.Module(rows.Isolated(t)).Repo.Save(t.Context(), &appdomain.Application{
+	testapps.SeedUnlinked(t, rows.Isolated(t), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-1"), Name: "owned",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: entityID},
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	}); err != nil {
+	})
+	if err := repo.Create(context.Background(), owned); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(context.Background(), owned); err != nil {
-		t.Fatal(err)
-	}
-	// PostgreSQL の保存先は所属を Save で書かないので、本番と同じ結び付けを使う。
+	// PostgreSQL の保存先は所属を書かないので、本番と同じ結び付けを使う。
 	tx, err := rows.Isolated(t).Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)

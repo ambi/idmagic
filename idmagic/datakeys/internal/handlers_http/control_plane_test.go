@@ -16,6 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -73,12 +77,12 @@ func newControlPlaneServer(t *testing.T, actor *userdomain.User) *controlPlaneSe
 		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 		{ID: acmeID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 	} {
-		if err := tenants.Save(t.Context(), tenant); err != nil {
+		if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
-	if err := users.Save(t.Context(), actor); err != nil {
+	if err := testing_put.User(t.Context(), users, actor); err != nil {
 		t.Fatal(err)
 	}
 
@@ -377,7 +381,7 @@ func TestControlPlaneDisablesRetiringDataKeyAndRefusesActive(t *testing.T) {
 func TestControlPlaneDataKeyActionsMapMissingTargets(t *testing.T) {
 	t.Parallel()
 	srv := newControlPlaneOperatorServer(t)
-	if err := srv.tenants.Save(t.Context(), &tenancydomain.Tenant{
+	if err := testing_tenant.Put(t.Context(), srv.tenants, &tenancydomain.Tenant{
 		ID: rows.ID("empty"), Realm: "empty", UpdatedAt: time.Now().UTC(), DisplayName: "Empty", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)

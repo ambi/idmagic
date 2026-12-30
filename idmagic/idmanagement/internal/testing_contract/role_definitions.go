@@ -3,11 +3,13 @@ package testing_contract
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 // RoleDefinitionFixture は二つのテナントと、空のロールの定義の保存先を持つ。
@@ -47,6 +49,18 @@ func RunRoleDefinitions(t *testing.T, f RoleDefinitionFixture) {
 	if listA[1] != reader {
 		t.Fatalf("List(A)[1] = %+v; want %+v", listA[1], reader)
 	}
+	recreated := reader
+	recreated.Name, recreated.Description = "recreated", "作り直した"
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated,
+		func(def *idmdomain.RoleDefinition) error { return f.Repo.Create(ctx, *def, accept) },
+		func() (*idmdomain.RoleDefinition, error) {
+			defs, err := f.Repo.List(ctx, f.TenantA)
+			i := slices.IndexFunc(defs, func(def idmdomain.RoleDefinition) bool { return def.ID == reader.ID })
+			if err != nil || i < 0 {
+				return nil, err
+			}
+			return &defs[i], nil
+		})
 	if listB, err := f.Repo.List(ctx, f.TenantB); err != nil || len(listB) != 0 {
 		t.Fatalf("List(B) = %+v, %v; want empty", listB, err)
 	}

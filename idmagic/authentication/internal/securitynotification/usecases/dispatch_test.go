@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -64,7 +66,7 @@ func newTestUser(t *testing.T, verified bool) (userports.UserRepository, *userdo
 		Email: &email, EmailVerified: verified,
 		CreatedAt: testNow(), UpdatedAt: testNow(),
 	}
-	if err := repo.Save(context.Background(), user); err != nil {
+	if err := testing_put.User(context.Background(), repo, user); err != nil {
 		t.Fatal(err)
 	}
 	return repo, user
@@ -318,7 +320,7 @@ func TestDispatchHonorsDisabledCategoriesButNotForMandatoryOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deps.Preferences.Save(ctx, prefs); err != nil {
+	if err := deps.Preferences.Replace(ctx, prefs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -379,7 +381,7 @@ func (failingPreferences) Find(context.Context, string) (*securitynotificationdo
 	return nil, errors.New("preference store is down")
 }
 
-func (failingPreferences) Save(context.Context, securitynotificationdomain.Preferences) error {
+func (failingPreferences) Replace(context.Context, securitynotificationdomain.Preferences) error {
 	return errors.New("preference store is down")
 }
 
@@ -400,7 +402,7 @@ func TestDispatchSendsTheEmailChangeNoticeToBothAddressesInTurn(t *testing.T) {
 		ID: testSub, TenantID: testTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &address, EmailVerified: true, CreatedAt: testNow(), UpdatedAt: testNow(),
 	}
-	if err := repo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, repo, user); err != nil {
 		t.Fatal(err)
 	}
 	notifier := &recordingNotifier{}
@@ -424,7 +426,7 @@ func TestDispatchSendsTheEmailChangeNoticeToBothAddressesInTurn(t *testing.T) {
 	// 確定で保存されているアドレスが入れ替わる。
 	changed := newAddress
 	user.Email = &changed
-	if err := repo.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, repo, user); err != nil {
 		t.Fatal(err)
 	}
 	if err := Dispatch(ctx, deps, &idmdomain.EmailChanged{

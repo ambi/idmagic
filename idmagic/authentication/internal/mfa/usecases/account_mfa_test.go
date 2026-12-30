@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
@@ -28,7 +30,7 @@ func newMfaDeps(t *testing.T) (mfausecases.AccountMfaDeps, userports.UserReposit
 	ctx := testing_tenant.Default(context.Background())
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	if err := userRepo.Save(ctx, &userdomain.User{
+	if err := testing_put.User(ctx, userRepo, &userdomain.User{
 		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -200,14 +202,14 @@ func (u *disableBeforeNextWrite) disableFirst(ctx context.Context, sub string) {
 		panic("concurrent disable: user not found")
 	}
 	user.Lifecycle.Status = idmdomain.UserStatusDisabled
-	if err := u.UserRepository.Save(ctx, user); err != nil {
+	if err := testing_put.User(ctx, u.UserRepository, user); err != nil {
 		panic(err)
 	}
 }
 
-func (u *disableBeforeNextWrite) Save(ctx context.Context, user *userdomain.User) error {
+func (u *disableBeforeNextWrite) Create(ctx context.Context, user *userdomain.User) error {
 	u.disableFirst(ctx, user.ID)
-	return u.UserRepository.Save(ctx, user)
+	return u.UserRepository.Create(ctx, user)
 }
 
 func (u *disableBeforeNextWrite) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {
@@ -244,7 +246,7 @@ func TestTOTPEnrollmentAndRemovalKeepADisableMadeWhileTheyRecordTheFlag(t *testi
 
 	// 解除の前に有効へ戻し、解除の確定の直前にもう一度無効化を差し込む。
 	stored.Lifecycle.Status = idmdomain.UserStatusActive
-	if err := userRepo.Save(ctx, stored); err != nil {
+	if err := testing_put.User(ctx, userRepo, stored); err != nil {
 		t.Fatal(err)
 	}
 	// 登録を確認したコードは使用済みなので、次のステップのコードを使う。

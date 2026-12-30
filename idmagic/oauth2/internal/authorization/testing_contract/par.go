@@ -37,7 +37,7 @@ func newPAR(t *testing.T, f PARFixture) *authorizationdomain.PARRecord {
 
 func savePAR(t *testing.T, f PARFixture, rec *authorizationdomain.PARRecord) {
 	t.Helper()
-	if err := f.Store.Save(f.Tenants.In(f.Tenants.Owner), rec); err != nil {
+	if err := f.Store.Create(f.Tenants.In(f.Tenants.Owner), rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 }
@@ -62,9 +62,10 @@ func parRoundTrip(t *testing.T, f PARFixture) {
 		t.Fatalf("Find = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, want, *got)
-	testing_invariants.RequireRejected(t, want,
-		func(p *authorizationdomain.PARRecord) error { return f.Store.Save(ctx, p) },
-		func() (*authorizationdomain.PARRecord, error) { return f.Store.Find(ctx, want.RequestURI) })
+	testing_invariants.RequireRejected(t, want, func(p *authorizationdomain.PARRecord) error { return f.Store.Create(ctx, p) }, func() (*authorizationdomain.PARRecord, error) { return f.Store.Find(ctx, want.RequestURI) })
+	recreated := want
+	recreated.Used = false
+	testing_invariants.RequireCreateKeepsExisting(t, &recreated, func(p *authorizationdomain.PARRecord) error { return f.Store.Create(ctx, p) }, func() (*authorizationdomain.PARRecord, error) { return f.Store.Find(ctx, want.RequestURI) })
 }
 
 // parConsumeOnce は、期限内の要求が一度だけ消費されることを確かめる。認可エンドポイントは、nil を受け取れば

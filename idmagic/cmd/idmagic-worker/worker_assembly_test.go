@@ -44,7 +44,7 @@ func TestWorkerReconcilesAnAssignmentMadeWithoutAnEvent(t *testing.T) {
 	appID, _ := setUpProvisioning(t, s, downstream.URL)
 	user := s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "drifted", "password": "river-basalt-stone-1234"}, http.StatusCreated)
 	now := time.Now().UTC()
-	if err := s.deps.Application.AssignmentRepo.Save(s.tenantCtx, &appdomain.ApplicationAssignment{
+	if err := s.deps.Application.AssignmentRepo.Replace(s.tenantCtx, &appdomain.ApplicationAssignment{
 		TenantID: s.tenantID, ApplicationID: appID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: user["id"].(string),
 		Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -94,7 +94,7 @@ func TestWorkerAttemptsTheDeliveryOfAStreamedAuditEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.deps.SharedSignals.StreamRepo.Save(s.tenantCtx, &ssdomain.SsfStream{
+	if err := s.deps.SharedSignals.StreamRepo.Create(s.tenantCtx, &ssdomain.SsfStream{
 		ID: streamID, TenantID: s.tenantID, Direction: ssdomain.SsfStreamDirectionTransmit,
 		AuditEventTypes: []string{"UserCreated"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: time.Now().UTC(),
 	}); err != nil {
@@ -102,11 +102,11 @@ func TestWorkerAttemptsTheDeliveryOfAStreamedAuditEvent(t *testing.T) {
 	}
 	// パッケージのテストは同じ DB を使うので、後のテストの監査の記録を、このストリームへ配送させない。
 	t.Cleanup(func() {
-		if err := s.deps.SharedSignals.StreamRepo.Delete(s.tenantCtx, s.tenantID, streamID); err != nil {
+		if _, err := s.deps.SharedSignals.StreamRepo.Delete(s.tenantCtx, s.tenantID, streamID); err != nil {
 			t.Error(err)
 		}
 	})
-	if err := s.deps.SharedSignals.TransmitterConfigRepo.Save(s.tenantCtx, s.tenantID, &ssdomain.SsfTransmitterConfig{
+	if err := s.deps.SharedSignals.TransmitterConfigRepo.Create(s.tenantCtx, s.tenantID, &ssdomain.SsfTransmitterConfig{
 		StreamID: streamID, DeliveryEndpoint: "https://127.0.0.1:9/events", Audience: "https://receiver.example",
 		MaxDeliveryAttempts: ssdomain.DefaultMaxDeliveryAttempts,
 	}); err != nil {

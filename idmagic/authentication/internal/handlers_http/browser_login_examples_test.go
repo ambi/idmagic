@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -64,7 +66,7 @@ func newBrowserLoginServer(t *testing.T, opts browserLoginOptions) *browserLogin
 	}
 	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
-	if err := users.Save(context.Background(), &userdomain.User{
+	if err := testing_put.User(context.Background(), users, &userdomain.User{
 		ID: pgstore.ID("user-browser"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: browserLoginUsername,
 		PasswordHash: hash, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,

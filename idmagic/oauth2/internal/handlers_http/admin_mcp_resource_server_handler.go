@@ -151,7 +151,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		required := tokenusecases.McpServerRequiresDPoP(c.Request().Context(), d.McpMetadataFetcher, m.Resource)
 		m.DPoPRequired = &required
 	}
-	if err := d.McpResourceServerRepo.Save(c.Request().Context(), m); err != nil {
+	if err := d.McpResourceServerRepo.Create(c.Request().Context(), m); err != nil {
 		return err
 	}
 	return support.NoStoreJSON(c, http.StatusCreated, toMcpResourceServerResponse(m))

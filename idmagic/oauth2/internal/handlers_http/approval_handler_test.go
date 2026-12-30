@@ -168,7 +168,7 @@ func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Save(ctx, &approvaldomain.ApprovalRequest{
+	if err := store.Create(ctx, &approvaldomain.ApprovalRequest{
 		ID: id, ClientID: "agent-app", UserID: pgstore.ID("alice"), Scopes: []string{"openid"},
 		State: spec.ApprovalPending, AuthReqIDHash: approvaldomain.HashAuthReqID("secret"),
 		IntervalSeconds: 5, RequestedAt: now, ExpiresAt: now.Add(time.Minute),

@@ -246,7 +246,7 @@ func TestWebAuthnRegistrationRevokesTrustedDevices(t *testing.T) {
 	bobID := pgstore.ID("user-bob")
 	pgstore.SeedUsers(t, pgstore.DefaultTenant, bobID)
 	for deviceID, userID := range map[string]string{"alice-1": aliceID, "alice-2": aliceID, "bob-1": bobID} {
-		if err := devices.Save(ctx, &trusteddevicedomain.TrustedDevice{
+		if err := devices.Create(ctx, &trusteddevicedomain.TrustedDevice{
 			ID: pgstore.ID(deviceID), TenantID: tenancydomain.DefaultTenantID, UserID: userID, Selector: deviceID,
 			VerifierHash: "hash", CreatedAt: now.Add(-time.Hour), LastUsedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour),
 		}); err != nil {

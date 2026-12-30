@@ -12,6 +12,46 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createMcpResourceServer = `-- name: CreateMcpResourceServer :exec
+INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, state, created_at, updated_at, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream, scope_descriptions)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+`
+
+type CreateMcpResourceServerParams struct {
+	TenantID                      string
+	ID                            string
+	Resource                      string
+	Name                          string
+	Scopes                        []byte
+	State                         string
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	AccessTokenTtlSeconds         int32
+	DpopBoundAccessTokensRequired bool
+	ClientID                      pgtype.Text
+	Downstream                    []byte
+	ScopeDescriptions             []byte
+}
+
+func (q *Queries) CreateMcpResourceServer(ctx context.Context, arg CreateMcpResourceServerParams) error {
+	_, err := q.db.Exec(ctx, createMcpResourceServer,
+		arg.TenantID,
+		arg.ID,
+		arg.Resource,
+		arg.Name,
+		arg.Scopes,
+		arg.State,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.AccessTokenTtlSeconds,
+		arg.DpopBoundAccessTokensRequired,
+		arg.ClientID,
+		arg.Downstream,
+		arg.ScopeDescriptions,
+	)
+	return err
+}
+
 const deleteMcpResourceServer = `-- name: DeleteMcpResourceServer :exec
 DELETE FROM mcp_resource_servers WHERE tenant_id = $1 AND id = $2
 `
@@ -221,54 +261,4 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const upsertMcpResourceServer = `-- name: UpsertMcpResourceServer :exec
-INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, state, created_at, updated_at, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream, scope_descriptions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-ON CONFLICT (id) DO UPDATE SET
-  name = EXCLUDED.name,
-  scopes = EXCLUDED.scopes,
-  scope_descriptions = EXCLUDED.scope_descriptions,
-  access_token_ttl_seconds = EXCLUDED.access_token_ttl_seconds,
-  dpop_bound_access_tokens_required = EXCLUDED.dpop_bound_access_tokens_required,
-  client_id = EXCLUDED.client_id,
-  downstream = EXCLUDED.downstream,
-  state = EXCLUDED.state,
-  updated_at = EXCLUDED.updated_at
-`
-
-type UpsertMcpResourceServerParams struct {
-	TenantID                      string
-	ID                            string
-	Resource                      string
-	Name                          string
-	Scopes                        []byte
-	State                         string
-	CreatedAt                     time.Time
-	UpdatedAt                     time.Time
-	AccessTokenTtlSeconds         int32
-	DpopBoundAccessTokensRequired bool
-	ClientID                      pgtype.Text
-	Downstream                    []byte
-	ScopeDescriptions             []byte
-}
-
-func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpResourceServerParams) error {
-	_, err := q.db.Exec(ctx, upsertMcpResourceServer,
-		arg.TenantID,
-		arg.ID,
-		arg.Resource,
-		arg.Name,
-		arg.Scopes,
-		arg.State,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-		arg.AccessTokenTtlSeconds,
-		arg.DpopBoundAccessTokensRequired,
-		arg.ClientID,
-		arg.Downstream,
-		arg.ScopeDescriptions,
-	)
-	return err
 }

@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	CreateTrustedDevice(ctx context.Context, arg CreateTrustedDeviceParams) error
 	DeleteTrustedDevicesForSub(ctx context.Context, userID string) error
 	FindTrustedDeviceByID(ctx context.Context, arg FindTrustedDeviceByIDParams) (*TrustedDevice, error)
 	FindTrustedDeviceBySelector(ctx context.Context, arg FindTrustedDeviceBySelectorParams) (*TrustedDevice, error)
@@ -18,7 +19,6 @@ type Querier interface {
 	SaveTrustedDeviceRevocation(ctx context.Context, arg SaveTrustedDeviceRevocationParams) (int64, error)
 	// 照合の途中で確定した失効を、読んだ時点の値で上書きしない。
 	SaveTrustedDeviceRotation(ctx context.Context, arg SaveTrustedDeviceRotationParams) (int64, error)
-	UpsertTrustedDevice(ctx context.Context, arg UpsertTrustedDeviceParams) error
 }
 
 var _ Querier = (*Queries)(nil)

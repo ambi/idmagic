@@ -8,15 +8,20 @@ SELECT id,tenant_id,direction,event_types,status,created_at,updated_at,audit_eve
 status_changed_by,status_reason,client_id,events_requested,description,last_verification_at
 FROM ssf_streams WHERE tenant_id=$1 AND id=$2;
 
--- name: SaveSsfStream :exec
+-- name: CreateSsfStream :exec
 INSERT INTO ssf_streams (id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,
  status_changed_by,status_reason,client_id,events_requested,description)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-ON CONFLICT (id) DO UPDATE SET
- event_types=EXCLUDED.event_types,updated_at=EXCLUDED.updated_at,audit_event_types=EXCLUDED.audit_event_types,
- events_requested=EXCLUDED.events_requested,description=EXCLUDED.description;
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13);
 
--- name: DeleteSsfStream :exec
+-- name: LockSsfStream :one
+SELECT id FROM ssf_streams WHERE tenant_id=$1 AND id=$2 FOR UPDATE;
+
+-- name: UpdateSsfStreamSettings :exec
+UPDATE ssf_streams SET event_types = @event_types,updated_at = @updated_at,audit_event_types = @audit_event_types,
+ events_requested = @events_requested,description = @description
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: DeleteSsfStream :execrows
 DELETE FROM ssf_streams WHERE tenant_id=$1 AND id=$2;
 
 -- name: DeleteSsfStreamUnlessHeld :execrows

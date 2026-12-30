@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	dsig "github.com/russellhaering/goxmldsig"
@@ -125,7 +127,7 @@ func assertPassiveKerberosAuthentication(t *testing.T, passwordSession bool) {
 			ID: rows.ID("kerberos-user"), TenantID: tenancydomain.DefaultTenantID,
 			PreferredUsername: "kerberos-user", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
-		if err := deps.UserRepo.Save(context.Background(), user); err != nil {
+		if err := testing_put.User(context.Background(), deps.UserRepo, user); err != nil {
 			t.Fatal(err)
 		}
 		deps.Authentication = pgAuthn(t)

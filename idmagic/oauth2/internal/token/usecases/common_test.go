@@ -52,7 +52,7 @@ func (r *fakeMcpResourceServerRepo) ListByClientID(context.Context, string, stri
 	return nil, nil
 }
 
-func (r *fakeMcpResourceServerRepo) Save(context.Context, *oauthdomain.McpResourceServer) error {
+func (r *fakeMcpResourceServerRepo) Create(context.Context, *oauthdomain.McpResourceServer) error {
 	return nil
 }
 func (r *fakeMcpResourceServerRepo) Delete(context.Context, string, string) error { return nil }

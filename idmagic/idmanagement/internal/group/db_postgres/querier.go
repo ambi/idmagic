@@ -14,6 +14,8 @@ type Querier interface {
 	// 人の Group は利用者の成員を、エージェントの Group は Agent の成員を数える。どちらかは常に空である。
 	CountGroupMembers(ctx context.Context, arg CountGroupMembersParams) (int32, error)
 	CountGroupsByTenant(ctx context.Context, arg CountGroupsByTenantParams) (int64, error)
+	CreateDynamicGroupRule(ctx context.Context, arg CreateDynamicGroupRuleParams) error
+	CreateGroup(ctx context.Context, arg CreateGroupParams) error
 	DeleteGroup(ctx context.Context, arg DeleteGroupParams) error
 	DeleteTenantGroupAttributeSchema(ctx context.Context, tenantID string) error
 	FindDynamicGroupRule(ctx context.Context, arg FindDynamicGroupRuleParams) (*DynamicGroupRule, error)
@@ -41,10 +43,10 @@ type Querier interface {
 	RemoveAgentGroupMemberships(ctx context.Context, arg RemoveAgentGroupMembershipsParams) error
 	RemoveGroupAgentMember(ctx context.Context, arg RemoveGroupAgentMemberParams) (int64, error)
 	RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) (int64, error)
-	SaveDynamicGroupRule(ctx context.Context, arg SaveDynamicGroupRuleParams) error
-	SaveGroup(ctx context.Context, arg SaveGroupParams) error
 	SaveTenantGroupAttributeSchema(ctx context.Context, arg SaveTenantGroupAttributeSchemaParams) error
 	SetGroupRoleDelegation(ctx context.Context, arg SetGroupRoleDelegationParams) (int64, error)
+	UpdateDynamicGroupRule(ctx context.Context, arg UpdateDynamicGroupRuleParams) error
+	UpdateGroup(ctx context.Context, arg UpdateGroupParams) error
 }
 
 var _ Querier = (*Queries)(nil)

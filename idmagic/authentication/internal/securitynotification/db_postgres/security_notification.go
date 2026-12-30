@@ -34,12 +34,12 @@ func (r *PreferenceRepository) Find(ctx context.Context, userID string) (*securi
 	return &securitynotificationdomain.Preferences{UserID: row.UserID, Disabled: disabled, UpdatedAt: row.UpdatedAt}, nil
 }
 
-func (r *PreferenceRepository) Save(ctx context.Context, preferences securitynotificationdomain.Preferences) error {
+func (r *PreferenceRepository) Replace(ctx context.Context, preferences securitynotificationdomain.Preferences) error {
 	disabled := make([]string, 0, len(preferences.Disabled))
 	for _, category := range preferences.Disabled {
 		disabled = append(disabled, string(category))
 	}
-	return r.queries().UpsertNotificationPreference(ctx, UpsertNotificationPreferenceParams{
+	return r.queries().ReplaceNotificationPreference(ctx, ReplaceNotificationPreferenceParams{
 		UserID: preferences.UserID, DisabledCategories: disabled, UpdatedAt: preferences.UpdatedAt,
 	})
 }

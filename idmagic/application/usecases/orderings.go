@@ -101,7 +101,7 @@ func SaveMyApplicationOrder(ctx context.Context, deps AssignmentDeps, userID str
 	} else if existing != nil && !existing.CreatedAt.IsZero() {
 		ordering.CreatedAt = existing.CreatedAt
 	}
-	if err := deps.OrderingRepo.Save(ctx, ordering); err != nil {
+	if err := deps.OrderingRepo.Replace(ctx, ordering); err != nil {
 		return nil, err
 	}
 	return slices.Clone(cleaned), nil

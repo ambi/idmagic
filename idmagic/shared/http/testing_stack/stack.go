@@ -38,6 +38,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
@@ -261,7 +267,7 @@ func WithOAuth2Clients() Option {
 		secretHash := oauthdomain.HashClientSecret(ResourceServerSecret)
 		now := pgtest.Now()
 		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
-			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
+			if err := testing_oauth2.PutClient(b.t.Context(), b.stack.Clients, &oauthdomain.OAuth2Client{
 				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, ResourceServerClientID), ClientSecretHash: &secretHash,
 				ClientType:               spec.ClientConfidential,
 				TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
@@ -358,7 +364,7 @@ func WithBrowserFlow() Option {
 		secretHash := oauthdomain.HashClientSecret(BrowserClientSecret)
 		now := pgtest.Now()
 		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
-			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
+			if err := testing_oauth2.PutClient(b.t.Context(), b.stack.Clients, &oauthdomain.OAuth2Client{
 				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, BrowserClientID), ClientSecretHash: &secretHash,
 				ClientType:   spec.ClientConfidential,
 				RedirectURIs: []string{BrowserRedirectURI},
@@ -389,7 +395,7 @@ func WithBrowserFlow() Option {
 			b.t.Fatalf("seed user %s: user=%v err=%v", UserID, user, err)
 		}
 		user.PasswordHash = hash
-		if err := b.stack.Users.Save(b.t.Context(), user); err != nil {
+		if err := testing_put.User(b.t.Context(), b.stack.Users, user); err != nil {
 			b.t.Fatalf("save browser user %s: %v", UserID, err)
 		}
 	}
@@ -701,7 +707,7 @@ func WithWsFederation() Option {
 		b.deps.WsFederation = wsfederation.NewPostgresModule(b.db)
 		b.stack.WsFedRPs = b.deps.WsFederation.RPRepo
 		now := pgtest.Now()
-		if err := b.stack.WsFedRPs.Save(b.t.Context(), &wsfeddomain.WsFedRelyingParty{
+		if err := b.stack.WsFedRPs.Create(b.t.Context(), &wsfeddomain.WsFedRelyingParty{
 			TenantID: tenancydomain.DefaultTenantID,
 			Wtrealm:  WsFedRealm, ReplyURLs: []string{WsFedReplyURL},
 			TokenType: wsfeddomain.TokenTypeSAML11,
@@ -763,7 +769,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
-		if err := tenants.Save(ctx, tenant); err != nil {
+		if err := testing_tenant.Put(ctx, tenants, tenant); err != nil {
 			t.Fatalf("seed tenant %s: %v", tenant.Realm, err)
 		}
 		// 本番のテナントの作成と同じ SigningKeys の操作で、テナントの鍵の集合を始める。
@@ -781,7 +787,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 		{otherAdminID, otherTenantID, "admin"},
 	}
 	for _, actor := range actors {
-		if err := users.Save(ctx, &userdomain.User{
+		if err := testing_put.User(ctx, users, &userdomain.User{
 			ID: actor.id, TenantID: actor.tenantID, PreferredUsername: actor.name,
 			PasswordHash: "unused", Roles: []string{actor.name},
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
@@ -913,7 +919,7 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 	userID := s.FixtureAdminID(realm)
 	if realm != tenancydomain.DefaultRealm && userID != s.otherAdminID {
 		now := time.Now().UTC()
-		_ = s.Users.Save(context.Background(), &userdomain.User{
+		_ = testing_put.User(context.Background(), s.Users, &userdomain.User{
 			ID: userID, TenantID: s.TenantID(t, realm), PreferredUsername: "admin",
 			PasswordHash: "unused", Roles: []string{"admin"},
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
