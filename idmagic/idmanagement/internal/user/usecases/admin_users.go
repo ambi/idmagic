@@ -389,36 +389,48 @@ func SetUserDisabled(
 	if user.TenantID != tenantports.TenantID(ctx) {
 		return nil, idmusecases.ErrUserNotFound
 	}
-	if user.Lifecycle.Status == idmdomain.UserStatusPendingDeletion {
-		return nil, ErrUserPendingDeletion
-	}
-	if disabled && actorUserID == user.ID && hasPrivilegedRole(user.Roles) {
-		return nil, ErrSelfDisableForbidden
-	}
-	updated := *user
 	now = idmusecases.NormalizedNow(now)
+	target := idmdomain.UserStatusActive
 	if disabled {
-		if updated.Lifecycle.Status == idmdomain.UserStatusDisabled {
+		target = idmdomain.UserStatusDisabled
+	}
+	// 読んだ後に確定した削除の予約やパスワードの変更を戻さないよう、固定した最新の行で可否を判断し、状態だけを変える。
+	changed := false
+	updated, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+		if current.TenantID != user.TenantID {
+			return false, idmusecases.ErrUserNotFound
+		}
+		if current.Lifecycle.Status == idmdomain.UserStatusPendingDeletion {
+			return false, ErrUserPendingDeletion
+		}
+		if disabled && actorUserID == current.ID && hasPrivilegedRole(current.Roles) {
+			return false, ErrSelfDisableForbidden
+		}
+		if current.Lifecycle.Status == target {
+			return false, nil
+		}
+		current.Lifecycle.Status = target
+		current.Lifecycle.StatusChangedAt = &now
+		current.UpdatedAt = now
+		changed = true
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, idmusecases.ErrUserNotFound
+	}
+	if !changed {
+		if disabled {
 			// 前回の伝播が途中で失敗していても、無効化の再実行で残った端末と Agent を止める。
 			if err := stopUserEffects(ctx, deps, updated.TenantID, updated.ID, actorUserID, now); err != nil {
 				return nil, err
 			}
-			return &updated, nil
 		}
-		updated.Lifecycle.Status = idmdomain.UserStatusDisabled
-		updated.Lifecycle.StatusChangedAt = &now
-	} else {
-		if updated.Lifecycle.Status == idmdomain.UserStatusActive {
-			return &updated, nil
-		}
-		updated.Lifecycle.Status = idmdomain.UserStatusActive
-		updated.Lifecycle.StatusChangedAt = &now
+		return updated, nil
 	}
-	updated.UpdatedAt = now
-	if err := saveUserChange(ctx, deps, user, &updated, nil); err != nil {
-		return nil, err
-	}
-	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
+	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
 		return nil, err
 	}
 	var emitErr error
@@ -438,7 +450,7 @@ func SetUserDisabled(
 			return nil, err
 		}
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // stopUserEffects は、User を止める操作（無効化と削除の予約）が状態の確定の後に伴わせる作用である。
@@ -510,30 +522,42 @@ func setUserRequiredAction(ctx context.Context, deps AdminUserDeps, actorUserID,
 	if err != nil {
 		return nil, err
 	}
-	if slices.Contains(user.Lifecycle.RequiredActions, action) == required {
-		return user, nil
-	}
-	updated := *user
-	var event spec.DomainEvent
 	now = idmusecases.NormalizedNow(now)
+	// 読んだ後に確定した無効化やパスワードの変更を戻さないよう、固定した最新の行の必須操作だけを変える。
+	changed := false
+	updated, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+		if current.TenantID != user.TenantID {
+			return false, idmusecases.ErrUserNotFound
+		}
+		if slices.Contains(current.Lifecycle.RequiredActions, action) == required {
+			return false, nil
+		}
+		if required {
+			current.Lifecycle.RequiredActions = append(slices.Clone(current.Lifecycle.RequiredActions), action)
+		} else {
+			current.Lifecycle.RequiredActions = removeRequiredAction(current.Lifecycle.RequiredActions, action)
+		}
+		current.UpdatedAt = now
+		changed = true
+		return true, current.Validate()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, idmusecases.ErrUserNotFound
+	}
+	if !changed {
+		return updated, nil
+	}
+	var event spec.DomainEvent = &idmdomain.UserRequiredActionCleared{At: now, TenantID: updated.TenantID, ActorUserID: actorUserID, TargetUserID: targetUserID, Action: string(action)}
 	if required {
-		updated.Lifecycle.RequiredActions = append(slices.Clone(user.Lifecycle.RequiredActions), action)
 		event = &idmdomain.UserRequiredActionSet{At: now, TenantID: updated.TenantID, ActorUserID: actorUserID, TargetUserID: targetUserID, Action: string(action)}
-	} else {
-		updated.Lifecycle.RequiredActions = removeRequiredAction(user.Lifecycle.RequiredActions, action)
-		event = &idmdomain.UserRequiredActionCleared{At: now, TenantID: updated.TenantID, ActorUserID: actorUserID, TargetUserID: targetUserID, Action: string(action)}
-	}
-	updated.UpdatedAt = now
-	if err := updated.Validate(); err != nil {
-		return nil, err
-	}
-	if err := deps.UserRepo.Save(ctx, &updated); err != nil {
-		return nil, err
 	}
 	if err := idmusecases.AdminEmit(deps.Emit, event); err != nil {
 		return nil, err
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // ClearUserRequiredAction は強制アクションを解除する (admin 専用)。

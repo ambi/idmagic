@@ -19,6 +19,7 @@
 - `admin` または `system_admin` を持つ管理者が自分自身を無効化しようとした場合、IdManagement は、422 と `self_disable_forbidden` で拒否し、User を変えない。
 - 管理者が自分自身を再有効化したとき、IdManagement は、その要求を拒否しない。
 - User が `PendingDeletion` の間、無効化または再有効化を要求されたとき、IdManagement は、409 と `user_pending_deletion` で拒否し、User を変えず、イベントを発行しない。
+- 無効化または再有効化の途中で、その User への別の変更が確定したとき、IdManagement は、確定した変更を保ち、確定した後の状態で受け付けるかを判断する。
 - **判断**：削除の予約を取り消す経路を、猶予期間を確かめて `UserRestored` を発行する復元だけにする。無効化と再有効化を許すと、状態遷移表にない遷移で猶予期間の判定を迂回できる。
 
 ## 削除の予約

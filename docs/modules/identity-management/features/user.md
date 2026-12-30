@@ -223,7 +223,9 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 - 管理者が必須操作を解除したとき、IdManagement は、User から必須操作を外し、`UserRequiredActionCleared` を発行する。
 - 管理者がすでに付いている必須操作を付与したとき、IdManagement は、成功を返し、イベントを発行しない。
 - 管理者が付いていない必須操作を解除したとき、IdManagement は、成功を返し、イベントを発行しない。
+- 必須操作の付与か解除の途中で、その User への別の変更が確定したとき、IdManagement は、確定した変更を保ち、指定された必須操作と更新時刻だけを変える。
 - 定義されていない必須操作を指定された場合、IdManagement は、422 と `invalid_required_action` で拒否する。
+- **例**：EX-IDMANAGEMENT-047-01
 
 ## セキュリティ上の考慮
 

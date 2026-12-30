@@ -123,3 +123,66 @@ func TestSetUserRequiredActionRejectsUnknownAction(t *testing.T) {
 		t.Fatal("expected error for unknown required action")
 	}
 }
+
+// changedAfterLoad は、操作が User を読んだ直後に、別の要求による変更を確定させる。
+type changedAfterLoad struct {
+	*pgstore.UserRepository
+	change func()
+}
+
+func (r changedAfterLoad) FindBySub(ctx context.Context, sub string) (*userdomain.User, error) {
+	user, err := r.UserRepository.FindBySub(ctx, sub)
+	r.change()
+	return user, err
+}
+
+//spec:covers REQ-IDMANAGEMENT-047, EX-IDMANAGEMENT-047-01: 必須操作の付与と解除の途中で確定した無効化とパスワードの変更が残り、必須操作だけが変わること。
+func TestRequiredActionChangeKeepsAConcurrentDisableAndPasswordChange(t *testing.T) {
+	for name, operate := range map[string]func(context.Context, userusecases.AdminUserDeps, string, string, idmdomain.RequiredAction, time.Time) (*userdomain.User, error){
+		"付与": userusecases.SetUserRequiredAction,
+		"解除": userusecases.ClearUserRequiredAction,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, deps, events, user := newRequiredActionFixture(t)
+			now := time.Date(2026, 6, 20, 13, 0, 0, 0, time.UTC)
+			users := deps.UserRepo.(*pgstore.UserRepository)
+			granting := name == "付与"
+			if !granting {
+				if _, err := userusecases.SetUserRequiredAction(ctx, deps, "admin", user.ID, idmdomain.RequiredActionUpdatePassword, now); err != nil {
+					t.Fatal(err)
+				}
+				*events = (*events)[:0]
+			}
+			racing := deps
+			racing.UserRepo = changedAfterLoad{users, func() {
+				if _, err := users.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+					current.Lifecycle.Status, current.Lifecycle.StatusChangedAt = idmdomain.UserStatusDisabled, &now
+					current.PasswordHash = "changed-hash"
+					return true, nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}}
+
+			returned, err := operate(ctx, racing, "admin", user.ID, idmdomain.RequiredActionUpdatePassword, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored, err := users.FindBySub(ctx, user.ID)
+			if err != nil || stored == nil {
+				t.Fatalf("FindBySub = (%+v, %v)", stored, err)
+			}
+			for source, got := range map[string]*userdomain.User{"stored": stored, "returned": returned} {
+				if got.Lifecycle.Status != idmdomain.UserStatusDisabled || got.PasswordHash != "changed-hash" {
+					t.Errorf("%s: status=%q password=%q, want the committed disable and password", source, got.Lifecycle.Status, got.PasswordHash)
+				}
+				if slices.Contains(got.Lifecycle.RequiredActions, idmdomain.RequiredActionUpdatePassword) != granting {
+					t.Errorf("%s: required actions=%v, granting=%v", source, got.Lifecycle.RequiredActions, granting)
+				}
+			}
+			if len(*events) != 1 {
+				t.Errorf("events=%d, want exactly one", len(*events))
+			}
+		})
+	}
+}

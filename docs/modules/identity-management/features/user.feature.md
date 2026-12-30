@@ -91,6 +91,14 @@
 - When 管理者 "operator" が自分自身の削除を予約する
 - Then 操作は `self_delete_forbidden` で拒否される
 
+## Rule: REQ-IDMANAGEMENT-047 必須操作の付与と解除は、すでにその状態なら何もしない
+
+### Example: EX-IDMANAGEMENT-047-01 必須操作の変更と同時の無効化とパスワードの変更
+
+- Given ユーザー "alice" は `Active` である
+- When 管理者がユーザー "alice" の必須操作 `update_password` を付与か解除している途中で、"alice" の無効化とパスワードの変更が確定する
+- Then "alice" は `Disabled` のままで、変更した後のパスワードを保ち、必須操作だけが変わる
+
 ## Rule: REQ-IDMANAGEMENT-049 削除を予約した User の復元は、猶予期間の終わりの時刻まで `Active` に戻す
 
 ### Example: EX-IDMANAGEMENT-049-01 猶予期間の終わりちょうどの復元
