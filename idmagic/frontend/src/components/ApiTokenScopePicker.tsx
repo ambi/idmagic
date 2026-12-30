@@ -1,8 +1,8 @@
-import type { ApiTokenScope } from '../../types'
+import type { ApiTokenScope } from '../types'
 import { IconChevronDown } from '@tabler/icons-react'
-import type { AdminSettingsDictionary } from './AdminSettingsPage.i18n'
+import type { ApiTokensDictionary } from './ApiTokensTab.i18n'
 
-type DictionaryKey = keyof AdminSettingsDictionary
+type DictionaryKey = keyof ApiTokensDictionary
 
 type ScopePermission = {
   scope: ApiTokenScope
@@ -113,7 +113,7 @@ export function ApiTokenScopePicker({
   onChange,
   personal = false,
 }: {
-  t: AdminSettingsDictionary
+  t: ApiTokensDictionary
   selectedScopes: ApiTokenScope[]
   onChange: (scopes: ApiTokenScope[]) => void
   personal?: boolean

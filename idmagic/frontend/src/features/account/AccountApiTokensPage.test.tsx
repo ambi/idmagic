@@ -2,11 +2,11 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { adminSettingsDictionary } from '../admin-settings/AdminSettingsPage.i18n'
+import { apiTokensDictionary } from '../../components/ApiTokensTab.i18n'
 import { AccountApiTokensPage } from './AccountApiTokensPage'
 
 afterEach(() => restoreGlobals())
-const t = adminSettingsDictionary.en
+const t = apiTokensDictionary.en
 
 //spec:covers REQ-APITOKENS-005: 一般ユーザーの画面は本人のスコープだけを本人用 API へ送信する。
 it('issues a personal token with only account scope choices', async () => {

@@ -2,11 +2,11 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
-import { ApiTokensTab } from './ApiTokensTab'
+import { ApiTokensTab } from '../../components/ApiTokensTab'
+import { apiTokensDictionary } from '../../components/ApiTokensTab.i18n'
 import { AdminApiTokensPage } from './AdminApiTokensPage'
 
-const t = adminSettingsDictionary.en
+const t = apiTokensDictionary.en
 
 const integrationEndpoints = {
   issuer: 'https://login.idmagic.example/realms/acme',

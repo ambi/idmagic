@@ -1,33 +1,33 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
-import { createApiToken, listApiTokens, revokeApiToken } from '../../api'
-import { request, adminRequest, tenantURL } from '../../api/core'
-import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
-import { useStepUpGuard } from '../../components/StepUpDialog'
-import { ResourceListToolbar } from '../../components/ResourceListToolbar'
-import { FieldError } from '../../components/FieldError'
-import { Alert } from '../../components/ui/alert'
-import { Button } from '../../components/ui/button'
-import { Card } from '../../components/ui/card'
-import { Input } from '../../components/ui/input'
-import { Label } from '../../components/ui/label'
-import { Toast } from '../../components/ui/toast'
+import { createApiToken, listApiTokens, revokeApiToken } from '../api'
+import { request, adminRequest, tenantURL } from '../api/core'
+import { ConfirmActionDialog } from './ConfirmActionDialog'
+import { useStepUpGuard } from './StepUpDialog'
+import { ResourceListToolbar } from './ResourceListToolbar'
+import { FieldError } from './FieldError'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Card } from './ui/card'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Toast } from './ui/toast'
 import {
   formSchema,
   integerInRange,
   positiveInteger,
   requiredText,
   useFormValidation,
-} from '../../lib/form'
-import { useDictionary, useFormatters } from '../../lib/i18n'
+} from '../lib/form'
+import { useDictionary, useFormatters } from '../lib/i18n'
 import type {
   AdminIntegrationEndpointCatalog,
   ApiTokenMetadata,
   ApiTokenScope,
   IssueApiTokenHttpResponse,
   ListApiTokensHttpResponse,
-} from '../../types'
-import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
+} from '../types'
 import { ApiTokenScopePicker } from './ApiTokenScopePicker'
+import { apiTokensDictionary } from './ApiTokensTab.i18n'
 
 // 個人用のトークンは 1 から 365 日（IssuePersonal）、管理者のトークンは 1 日以上（Issue）である。
 const PERSONAL_MAX_EXPIRY_DAYS = 365
@@ -65,7 +65,7 @@ export function ApiTokensTab({
   const [creating, setCreating] = useState(screen === 'create')
   const [busy, setBusy] = useState(false)
   const [pendingRevoke, setPendingRevoke] = useState<ApiTokenMetadata | null>(null)
-  const t = useDictionary(adminSettingsDictionary)
+  const t = useDictionary(apiTokensDictionary)
   const schema = useMemo(() => tokenSchema(personal), [personal])
   const validation = useFormValidation(schema, { description: tokenDesc, expiryDays: tokenExpiry })
   const { formatDateTimeWithSeconds } = useFormatters()
