@@ -203,6 +203,8 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 - 管理者が `attributes` を指定して User を更新したとき、IdManagement は、属性の対応表の全体を置き換え、指定しなかったキーを消す。
 - 管理者が `email_verified` を指定せずにメールアドレスを別の値へ変えたとき、IdManagement は、`email_verified` を `false` にする。
 - 管理者がメールアドレスと `email_verified` を同じ要求で指定したとき、IdManagement は、指定した `email_verified` を保存する。
+- User の更新の途中で、その User への別の変更が確定したとき、IdManagement は、管理者が値を変えなかった項目では、確定した変更を保つ。
+- `email_verified` を指定しないメールアドレスの変更の途中で、古いアドレスの確認が確定したとき、IdManagement は、`email_verified` を `false` にする。
 - **例**：EX-IDMANAGEMENT-045-01、EX-IDMANAGEMENT-045-03
 
 #### REQ-IDMANAGEMENT-090 管理者による User の更新は、ほかの User と同じユーザー名とメールアドレスへの変更を拒否する

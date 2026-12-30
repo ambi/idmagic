@@ -175,18 +175,17 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 	}, idmusecases.NormalizedNow(in.Now))
 }
 
-// saveUserChange は before から after への変更を保存する。check があれば、最新の User を排他して条件を確かめ、
-// 変わった項目だけを当てて after を保存後の値にする。check が nil なら after をそのまま保存する。
+// saveUserChange は、固定した最新の User に、before から after へ変わったプロフィールの項目だけを当てて保存し、
+// after を保存後の値にする。check があれば、当てる前に最新の User の条件を確かめる。
 func saveUserChange(ctx context.Context, deps AdminUserDeps, before, after *userdomain.User, check func(*userdomain.User) error) error {
-	if check == nil {
-		return deps.UserRepo.Save(ctx, after)
-	}
 	saved, err := deps.UserRepo.Update(ctx, after.ID, func(current *userdomain.User) (bool, error) {
 		if current.TenantID != after.TenantID {
 			return false, idmusecases.ErrUserNotFound
 		}
-		if err := check(current); err != nil {
-			return false, err
+		if check != nil {
+			if err := check(current); err != nil {
+				return false, err
+			}
 		}
 		if before.PreferredUsername != after.PreferredUsername {
 			current.PreferredUsername = after.PreferredUsername
@@ -200,8 +199,10 @@ func saveUserChange(ctx context.Context, deps AdminUserDeps, before, after *user
 		if !idmusecases.EqualOptionalString(before.FamilyName, after.FamilyName) {
 			current.FamilyName = after.FamilyName
 		}
+		// 読んだ後に確定した古いアドレスの確認を、新しいアドレスの確認として扱わない。
 		if !idmusecases.EqualOptionalString(before.Email, after.Email) {
 			current.Email = after.Email
+			current.EmailVerified = after.EmailVerified
 		}
 		if before.EmailVerified != after.EmailVerified {
 			current.EmailVerified = after.EmailVerified
@@ -212,10 +213,6 @@ func saveUserChange(ctx context.Context, deps AdminUserDeps, before, after *user
 		if !reflect.DeepEqual(before.Attributes, after.Attributes) {
 			current.Attributes = after.Attributes
 		}
-		if before.Lifecycle.Status != after.Lifecycle.Status {
-			current.Lifecycle.Status = after.Lifecycle.Status
-			current.Lifecycle.StatusChangedAt = after.Lifecycle.StatusChangedAt
-		}
 		current.UpdatedAt = after.UpdatedAt
 		*after = *current
 		return true, after.Validate()
@@ -224,10 +221,18 @@ func saveUserChange(ctx context.Context, deps AdminUserDeps, before, after *user
 		return err
 	}
 	if saved == nil {
-		return kernel.ErrPreconditionFailed
+		return missingUserError(check)
 	}
 	*after = *saved
 	return nil
+}
+
+// missingUserError は、読んだ後に User が消えていたときのエラーを返す。条件付きの要求なら、条件の不成立とする。
+func missingUserError(check func(*userdomain.User) error) error {
+	if check != nil {
+		return kernel.ErrPreconditionFailed
+	}
+	return idmusecases.ErrUserNotFound
 }
 
 type UpdateUserInput struct {
@@ -772,30 +777,40 @@ func SoftDeleteUser(ctx context.Context, deps AdminUserDeps, in SoftDeleteUserIn
 		return ErrSelfDeleteForbidden
 	}
 	now := idmusecases.NormalizedNow(in.Now)
-	if user.Lifecycle.EffectiveStatus() == idmdomain.UserStatusPendingDeletion {
+	// 読んだ後に確定した完全削除、別の予約、パスワードの変更を戻さないよう、固定した最新の行で判断し、状態だけを変える。
+	changed := false
+	updated, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+		if current.TenantID != user.TenantID {
+			return false, idmusecases.ErrUserNotFound
+		}
+		if in.ActorUserID == current.ID && hasPrivilegedRole(current.Roles) {
+			return false, ErrSelfDeleteForbidden
+		}
 		if in.CheckCurrent != nil {
-			current, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) { return false, in.CheckCurrent(current) })
-			if err != nil {
-				return err
-			}
-			if current == nil {
-				return kernel.ErrPreconditionFailed
+			if err := in.CheckCurrent(current); err != nil {
+				return false, err
 			}
 		}
+		if current.Lifecycle.EffectiveStatus() == idmdomain.UserStatusPendingDeletion {
+			return false, nil
+		}
+		current.Lifecycle.Status = idmdomain.UserStatusPendingDeletion
+		current.Lifecycle.StatusChangedAt = &now
+		current.UpdatedAt = now
+		changed = true
+		return true, current.Validate()
+	})
+	if err != nil {
+		return err
+	}
+	if updated == nil {
+		return missingUserError(in.CheckCurrent)
+	}
+	if !changed {
 		// 前回の伝播が途中で失敗していても、削除の予約の再実行で残った端末と Agent を止める。
-		return stopUserEffects(ctx, deps, user.TenantID, user.ID, in.ActorUserID, now)
+		return stopUserEffects(ctx, deps, updated.TenantID, updated.ID, in.ActorUserID, now)
 	}
-	updated := *user
-	updated.Lifecycle.Status = idmdomain.UserStatusPendingDeletion
-	updated.Lifecycle.StatusChangedAt = &now
-	updated.UpdatedAt = now
-	if err := updated.Validate(); err != nil {
-		return err
-	}
-	if err := saveUserChange(ctx, deps, user, &updated, in.CheckCurrent); err != nil {
-		return err
-	}
-	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
+	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
 		return err
 	}
 	if err := idmusecases.EmitRevoking(ctx, deps.Emit, deps.Revocation, &idmdomain.UserSoftDeleted{
@@ -818,24 +833,33 @@ func RestoreUser(
 	if err != nil {
 		return nil, err
 	}
-	if actorUserID == user.ID && hasPrivilegedRole(user.Roles) {
-		return nil, ErrSelfDeleteForbidden
-	}
-	if user.Lifecycle.EffectiveStatus() != idmdomain.UserStatusPendingDeletion {
-		return nil, ErrUserNotPendingDeletion
-	}
 	now = idmusecases.NormalizedNow(now)
-	if softDeleteExpired(user, now, deps.graceSeconds()) {
-		return nil, ErrRestoreGracePeriodExpired
-	}
-	updated := *user
-	updated.Lifecycle.Status = idmdomain.UserStatusActive
-	updated.Lifecycle.StatusChangedAt = &now
-	updated.UpdatedAt = now
-	if err := saveUserChange(ctx, deps, user, &updated, nil); err != nil {
+	// 読んだ後に確定した完全削除やパスワードの変更を戻さないよう、固定した最新の行で可否を判断し、状態だけを変える。
+	updated, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+		if current.TenantID != user.TenantID {
+			return false, idmusecases.ErrUserNotFound
+		}
+		if actorUserID == current.ID && hasPrivilegedRole(current.Roles) {
+			return false, ErrSelfDeleteForbidden
+		}
+		if current.Lifecycle.EffectiveStatus() != idmdomain.UserStatusPendingDeletion {
+			return false, ErrUserNotPendingDeletion
+		}
+		if softDeleteExpired(current, now, deps.graceSeconds()) {
+			return false, ErrRestoreGracePeriodExpired
+		}
+		current.Lifecycle.Status = idmdomain.UserStatusActive
+		current.Lifecycle.StatusChangedAt = &now
+		current.UpdatedAt = now
+		return true, nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
+	if updated == nil {
+		return nil, idmusecases.ErrUserNotFound
+	}
+	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
 		return nil, err
 	}
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.UserRestored{
@@ -846,7 +870,7 @@ func RestoreUser(
 	// 下流では、削除の予約を DeprovisionPolicy に従って無効化、削除、予約のどれかにしている。
 	// 再有効化として通知すれば、Provisioning がそのどれからも有効な User へ戻す。
 	notifyProvisioning(ctx, deps, updated.TenantID, updated.ID, userports.ProvisioningUserEnabled, now)
-	return &updated, nil
+	return updated, nil
 }
 
 // PurgeExpiredSoftDeleted は、文脈のテナントで猶予期間を過ぎた PendingDeletion の User を
