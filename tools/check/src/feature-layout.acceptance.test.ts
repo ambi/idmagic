@@ -78,9 +78,9 @@ const DECISIONS = [
   '',
   '### 検討した代替案',
   '',
-  '| 案 | 利点 | 欠点 | 採らない理由 |',
-  '| --- | --- | --- | --- |',
-  '| 物理削除 | 領域を使わない | 参照が壊れる | 監査記録を壊す |',
+  '| 案 | 利点 | 採らない理由 |',
+  '| --- | --- | --- |',
+  '| 物理削除 | 領域を使わない | 監査記録の参照を壊す |',
   '',
   '### 結果と再検討の条件',
   '',
@@ -93,13 +93,7 @@ const DECISIONS = [
 ].join('\n')
 
 /** モジュールの直下の、設計領域以外の文書の索引。 */
-const MODULE_DOCUMENT_TABLE = [
-  '| 文書 | 内容 |',
-  '| --- | --- |',
-  '| [用語集](glossary.md) | 語義 |',
-  '| [設計判断](decisions.md) | 判断 |',
-  '',
-].join('\n')
+const MODULE_DOCUMENT_LINKS = 'ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)\n'
 
 /**
  * モジュールの README の最後の節「文書」に、最小の設計領域の索引とモジュールの文書だけを書く。
@@ -116,7 +110,7 @@ function areaIndex(title: string, data: string, rows: string[] = []): string {
     `| データ設計 | ${data} | 集約 |`,
     ...rows,
     '',
-    MODULE_DOCUMENT_TABLE,
+    MODULE_DOCUMENT_LINKS,
   ].join('\n')
 }
 
@@ -255,13 +249,25 @@ describe('機能仕様と内部設計の形式の文書検査', () => {
     expect(result.output).toContain('タスクを物理削除しない must have the section 検討した代替案')
   })
 
+  it('正当化する要件のない判断は、関連する要件の節を省ける', async () => {
+    const root = await featureLayoutWorkspace()
+    await write(
+      root,
+      'docs/modules/demo/decisions.md',
+      DECISIONS.replace('### 関連する要件\n\nREQ-DEMO-002\n', ''),
+    )
+    const result = await runCheck(root, 'documents')
+    expect(result.output).not.toContain('must have the section')
+    expect(result.code).toBe(0)
+  })
+
   it('accepts the quality requirements allocated to a context', async () => {
     const root = await featureLayoutWorkspace()
     await write(root, 'docs/modules/demo/quality.md', '# Demo の品質要件\n')
     await write(
       root,
       'docs/modules/demo/README.md',
-      `${areaIndex('Demo', '[構成](data.md#構成)')}| [品質要件](quality.md) | 割り当て |\n`,
+      `${areaIndex('Demo', '[構成](data.md#構成)')}\n[品質要件](quality.md)\n`,
     )
     const result = await runCheck(root, 'documents')
     expect(result.output).not.toContain('docs/modules/demo/quality.md')
@@ -274,7 +280,7 @@ describe('機能仕様と内部設計の形式の文書検査', () => {
     await write(
       root,
       'docs/modules/demo/README.md',
-      `# Demo\n\n## 文書\n\n${MODULE_DOCUMENT_TABLE}`,
+      `# Demo\n\n## 文書\n\n${MODULE_DOCUMENT_LINKS}`,
     )
     const result = await runCheck(root, 'documents')
     expect(result.code).toBe(0)

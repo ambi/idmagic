@@ -32,7 +32,4 @@ Application は、プロトコル設定を中身に依存しないキーで参�
 | データ設計 | [Application のデータ](data.md#集約) | Aggregate とその関係、Application とプロトコル設定の関係、作成の原子性 |
 | セキュリティ設計 | [割り当て](features/assignment.md#セキュリティ上の考慮)、[サインインポリシー](features/sign-in-policy.md#セキュリティ上の考慮) | フェデレーションの関門は割り当てとサインインポリシーのセキュリティ上の考慮の節が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [Application の用語集](glossary.md) | このモジュールでの語義 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)

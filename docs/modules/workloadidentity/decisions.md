@@ -1,7 +1,6 @@
 # WorkloadIdentity の設計判断
 
-この文書は、WorkloadIdentity の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
-一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+この文書は、WorkloadIdentity の設計判断を扱う。
 
 | ID | 判断 |
 | --- | --- |
@@ -28,10 +27,10 @@ IdMagic は SPIRE のサーバーやエージェントを同梱、運用せず�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| SPIRE のサーバーを同梱し、IdMagic が SVID を発行する | 実行環境に基盤がなくても、ワークロードを認証できる | 製品が実行環境のアテステーションの基盤を運用することになる | 既存の実行環境の資格情報を使えば足り、運用の範囲が広がりすぎる |
-| Agent に長期のクライアントシークレットを配る | 実行環境を問わず使える | シークレットの配布、保管、ローテーションを利用者に負わせる | 漏えいが成りすましに直結する |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| SPIRE のサーバーを同梱し、IdMagic が SVID を発行する | 実行環境に基盤がなくても、ワークロードを認証できる | 製品が実行環境のアテステーションの基盤を運用することになり、範囲が広がりすぎる。既存の実行環境の資格情報を使えば足りる |
+| Agent に長期のクライアントシークレットを配る | 実行環境を問わず使える | シークレットの配布、保管、ローテーションを利用者に負わせ、漏えいが成りすましに直結する |
 
 ### 結果と再検討の条件
 
@@ -41,11 +40,7 @@ X.509-SVID による mTLS など、JWT 以外のアテステーションが要�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WORKLOADIDENTITY-001 | [アテステーションの交換](features/attestation-exchange.md) |
-| REQ-WORKLOADIDENTITY-002 | [アテステーションの交換](features/attestation-exchange.md) |
-| REQ-WORKLOADIDENTITY-019 | [アテステーションの交換](features/attestation-exchange.md) |
+- [アテステーションの交換](features/attestation-exchange.md)：REQ-WORKLOADIDENTITY-001、REQ-WORKLOADIDENTITY-002、REQ-WORKLOADIDENTITY-019
 
 <a id="adr-workloadidentity-002"></a>
 
@@ -61,9 +56,9 @@ X.509-SVID による mTLS など、JWT 以外のアテステーションが要�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| より具体的なパターンを優先する規則を置く | 広いパターンと狭いパターンを併用できる | 関連付けを 1 本足しただけで、既存のワークロードの対応先が変わりうる | 管理者の意図しない成りすまし先の変化を、交換の時点まで検出できない |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| より具体的なパターンを優先する規則を置く | 広いパターンと狭いパターンを併用できる | 関連付けを 1 本足しただけで既存のワークロードの対応先が変わりうる。管理者の意図しない成りすまし先の変化を、交換の時点まで検出できない |
 
 ### 結果と再検討の条件
 
@@ -78,9 +73,7 @@ WAG の対応付けでは、一つの主体を値の完全一致で指す個別�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WORKLOADIDENTITY-005 | [アテステーションの交換](features/attestation-exchange.md) |
+- [アテステーションの交換](features/attestation-exchange.md)：REQ-WORKLOADIDENTITY-005
 
 <a id="adr-workloadidentity-003"></a>
 
@@ -103,10 +96,10 @@ SPIRE は `jwt_issuer` を設定しない限り `iss` を入れないため、`i
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| `sub` が `spiffe://` で始まるときだけ SPIFFE の規則を掛ける | 信頼設定に項目を足さずに済む | トークンの内容で検証の厳しさが変わる | `sub` の形を選べる発行者が、規則を外せる |
-| `iss` を必須のままにし、SPIRE に `jwt_issuer` の設定を求める（Entra ID と PingFederate の形） | 信頼設定の探し方と一意性の制約を変えずに済む | デフォルトの SPIRE で使えず、SPIRE の OIDC Discovery Provider を外部から到達できる発行者として置く運用が増える | SPIFFE の信頼の単位はトラストドメインであり、`iss` はその代わりにならない。この形の使い方は `oidc` の信頼設定で引き続き使えるため、`spiffe` を足しても失われない |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| `sub` が `spiffe://` で始まるときだけ SPIFFE の規則を掛ける | 信頼設定に項目を足さずに済む | トークンの内容で検証の厳しさが変わり、`sub` の形を選べる発行者が規則を外せる |
+| `iss` を必須のままにし、SPIRE に `jwt_issuer` の設定を求める（Entra ID と PingFederate の形） | 信頼設定の探し方と一意性の制約を変えずに済む | デフォルトの SPIRE で使えず、SPIRE の OIDC Discovery Provider を外部から到達できる発行者として置く運用が増える。SPIFFE の信頼の単位はトラストドメインであり、`iss` はその代わりにならない。この形の使い方は `oidc` の信頼設定で引き続き使えるため、`spiffe` を足しても失われない |
 
 ### 結果と再検討の条件
 
@@ -118,10 +111,8 @@ X.509-SVID を受け付ける場合に、種別とトラストドメインの扱
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WORKLOADIDENTITY-008 | [信頼設定と関連付けの管理](features/trust-configuration.md) |
-| REQ-WORKLOADIDENTITY-011 | [アテステーションの交換](features/attestation-exchange.md) |
+- [信頼設定と関連付けの管理](features/trust-configuration.md)：REQ-WORKLOADIDENTITY-008
+- [アテステーションの交換](features/attestation-exchange.md)：REQ-WORKLOADIDENTITY-011
 
 <a id="adr-workloadidentity-004"></a>
 
@@ -154,12 +145,12 @@ Bundle Endpoint は Web PKI で検証する `https_web` だけに対応する。
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| `jwt-svid` の鍵だけを使う | SPIFFE の仕様どおりで、規則が一つで済む | OIDC Discovery Provider の JWKS を登録した `spiffe` の信頼設定は鍵を一つも得られない | Entra ID と同じ構成の SPIRE を、トラストドメインの検証付きで使えなくなる |
-| Keycloak と同じく、`use` のない鍵も SPIFFE バンドルから使う | Keycloak と同じ結果になる | 仕様が無視を求める鍵で署名を検証する | 取得元の誤りで混ざった鍵を受け付ける |
-| `spiffe_refresh_hint` をそのまま再利用の期間にする（Keycloak の形） | 取得元の意図どおりに取得の回数を減らせる | 28 日のようなヒントでは、鍵の入れ替えに遅れる | `kid` の不一致で取得し直す仕組みを持たない |
-| `https_spiffe` にも対応する（Vault Enterprise の形） | 仕様の MUST を満たす | 信頼設定にエンドポイントの SPIFFE ID と最初のバンドルを足し、X.509-SVID の検証器を要する | 利用者の要求がなく、Keycloak も対応しない |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| `jwt-svid` の鍵だけを使う | SPIFFE の仕様どおりで、規則が一つで済む | OIDC Discovery Provider の JWKS を登録した `spiffe` の信頼設定が鍵を一つも得られず、Entra ID と同じ構成の SPIRE を、トラストドメインの検証付きで使えなくなる |
+| Keycloak と同じく、`use` のない鍵も SPIFFE バンドルから使う | Keycloak と同じ結果になる | 仕様が無視を求める鍵で署名を検証し、取得元の誤りで混ざった鍵を受け付ける |
+| `spiffe_refresh_hint` をそのまま再利用の期間にする（Keycloak の形） | 取得元の意図どおりに取得の回数を減らせる | 28 日のようなヒントでは、鍵の入れ替えに遅れる。`kid` の不一致で取得し直す仕組みを持たない |
+| `https_spiffe` にも対応する（Vault Enterprise の形） | 仕様の MUST を満たす | 信頼設定にエンドポイントの SPIFFE ID と最初のバンドルを足し、X.509-SVID の検証器を要する。利用者の要求がなく、Keycloak も対応しない |
 
 ### 結果と再検討の条件
 
@@ -172,11 +163,8 @@ SPIFFE バンドルに `use` のない鍵を混ぜた取得元では、その鍵
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WORKLOADIDENTITY-003 | [アテステーションの交換](features/attestation-exchange.md) |
-| REQ-WORKLOADIDENTITY-012 | [アテステーションの交換](features/attestation-exchange.md) |
-| REQ-WORKLOADIDENTITY-008 | [信頼設定と関連付けの管理](features/trust-configuration.md) |
+- [アテステーションの交換](features/attestation-exchange.md)：REQ-WORKLOADIDENTITY-003、REQ-WORKLOADIDENTITY-012
+- [信頼設定と関連付けの管理](features/trust-configuration.md)：REQ-WORKLOADIDENTITY-008
 
 <a id="adr-workloadidentity-005"></a>
 
@@ -200,11 +188,11 @@ WAG から発行したトークンには、人の承認とトークン交換を�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| 初回の交換で Agent を自動で作る | 個体ごとの登録が要らない | 所有者を決められず、発行元の停止状態との同期が要る | 所有者のいない Agent が増え、停止が発行元の状態に追い付かない |
-| 外部の主体を Agent と別の種類の主体に保ち、発行ポリシーに割り当てる | 発行元だけで権限を設定できる | 所有者、停止、ガードレールを個体にも集合にも適用できない | エージェントの統制が二系統になる |
-| 対応先のない主体だけを発行ポリシーで受け入れる | 登録の前から使える | 対応付けを外した主体が別の経路で通る | 停止のつもりの操作が、別の権限での実行になりうる |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| 初回の交換で Agent を自動で作る | 個体ごとの登録が要らない | 所有者を決められず、所有者のいない Agent が増える。発行元の停止状態との同期も要り、停止が追い付かない |
+| 外部の主体を Agent と別の種類の主体に保ち、発行ポリシーに割り当てる | 発行元だけで権限を設定できる | 所有者、停止、ガードレールを個体にも集合にも適用できず、エージェントの統制が二系統になる |
+| 対応先のない主体だけを発行ポリシーで受け入れる | 登録の前から使える | 対応付けを外した主体が別の経路で通り、停止のつもりの操作が、別の権限での実行になりうる |
 
 ### 結果と再検討の条件
 
@@ -221,8 +209,6 @@ Agent の停止、所有者の無効化、ガードレール、割り当てが�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WORKLOADIDENTITY-020、REQ-WORKLOADIDENTITY-021、REQ-WORKLOADIDENTITY-028、REQ-WORKLOADIDENTITY-029 | [WAG の発行元の信頼とエージェントへの対応付け](features/workload-authorization-grant.md) |
-| REQ-OAUTH2-110、REQ-OAUTH2-111、REQ-OAUTH2-114、REQ-OAUTH2-146 | [WAG によるアクセストークンの発行](../oauth2/features/workload-authorization-grant.md) |
-| REQ-OAUTH2-115 | [リソースアクセスの評価](../oauth2/features/resource-access.md) |
+- [WAG の発行元の信頼とエージェントへの対応付け](features/workload-authorization-grant.md)：REQ-WORKLOADIDENTITY-020、REQ-WORKLOADIDENTITY-021、REQ-WORKLOADIDENTITY-028、REQ-WORKLOADIDENTITY-029
+- [WAG によるアクセストークンの発行](../oauth2/features/workload-authorization-grant.md)：REQ-OAUTH2-110、REQ-OAUTH2-111、REQ-OAUTH2-114、REQ-OAUTH2-146
+- [リソースアクセスの評価](../oauth2/features/resource-access.md)：REQ-OAUTH2-115

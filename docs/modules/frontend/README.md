@@ -32,7 +32,4 @@ System から配置を移した要件と例は、既存の `REQ-SYSTEM-*` と `E
 | アプリケーション設計 | [フロントエンド設計](../../design/application/frontend.md#全体構成)、[Frontend のページ](pages/README.md) | フロントエンドの構成と、機能モジュールに閉じない横断ページや共有の表示 |
 | セキュリティ設計 | [ホステッド UI とポータル](features/hosted-ui.md#セキュリティ) | ブラウザー内のポータルのトークン |
 
-| 文書 | 内容 |
-| --- | --- |
-| [Frontend の用語集](glossary.md) | 表示言語とデモの入口の語義 |
-| [設計判断](decisions.md) | OIDC RP としてポータルを提供する判断 |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)

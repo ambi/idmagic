@@ -29,7 +29,4 @@ TLS の終端や汎用の通信制御は、前段のゲートウェイまたは�
 | --- | --- | --- |
 | アプリケーション設計 | [評価と転送](application.md#評価と転送)、[設定の保存と反映](application.md#設定の保存と反映) | McpGateway の転送と、管理の構成の設計 |
 
-| 文書 | 内容 |
-| --- | --- |
-| [McpGateway の標準仕様](standards.md) | MCP クライアントへの応答で採用する外部標準仕様 |
-| [McpGateway の設計判断](decisions.md) | 運用場所と設定の配信の判断 |
+ほかの文書：[標準仕様](standards.md)、[設計判断](decisions.md)

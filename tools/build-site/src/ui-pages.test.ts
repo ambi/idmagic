@@ -44,9 +44,10 @@ async function catalog(source: string) {
 }
 
 const example = `
-model States { ready: "内容を表示する。"; submitting: "送信する。"; success: "保存した内容を表示する。"; }
+@commonStates model CommonStates { ready: "内容を表示する。"; submitting: "送信する。"; success: "保存した内容を表示する。"; }
+model States { ...CommonStates; secret: "資格情報を一度だけ表示する。"; }
 model Pages {
-  @page(#{id: "example", name: "例", area: Area.admin, actor: "管理者", entry: "一覧", context: "テナント", purpose: "設定を編集する", content: #["現在値"], references: #[]})
+  @page(#{id: "example", name: "例", area: Area.admin, entry: "一覧", purpose: "設定を編集する", content: #["現在値"]})
   @category(Category.users)
   example: {
     states: States;
@@ -165,7 +166,10 @@ describe('UI ページの設計', () => {
         { path: 'docs/design/README.md', source: '# 設計\n' },
         { path: 'docs/design/application/README.md', source: '# アプリケーション\n' },
         { path: 'docs/design/application/frontend.md', source: '# フロントエンド設計\n' },
-        { path: 'docs/design/application/user-interface.md', source: '# 共通の UI\n' },
+        {
+          path: 'docs/design/application/user-interface.md',
+          source: '# 共通の UI\n\n## 表示状態\n\n## 検証の分担\n',
+        },
       ],
       repositoryRoot: '/test',
       outputDirectory: '/test/site',
@@ -213,6 +217,33 @@ describe('UI ページの設計', () => {
     expect(
       validateUiCatalog(result, [{ id: '/example', path: '/example', markers: ['example'] }]),
     ).toEqual([])
+  })
+
+  it('ページには固有の内容だけを示し、領域と状態の共通の扱いは索引と共通の設計に任せる', async () => {
+    const result = await resolved()
+    const documents = renderUiDocuments(result)
+    const markdown = documents.get('docs/modules/identity-management/pages/example.md')!
+    expect(markdown).toContain('| secret | 資格情報を一度だけ表示する。 |')
+    expect(markdown).not.toContain('| submitting |')
+    const area = result.areas.find((one) => one.id === 'admin')!
+    expect(markdown).not.toContain(area.context)
+    const areaIndex = documents.get('docs/reference/ui-pages/admin/README.md')!
+    expect(areaIndex).toContain(area.actor)
+    expect(areaIndex).toContain(area.context)
+    expect(documents.get('docs/reference/ui-pages/README.md')).toContain(
+      'design/application/user-interface.md#表示状態',
+    )
+  })
+
+  it('操作の表は、すべての操作がデフォルト値の列を省く', async () => {
+    const page = (source: string) =>
+      resolved(source).then(
+        (result) =>
+          renderUiDocuments(result).get('docs/modules/identity-management/pages/example.md')!,
+      )
+    expect(await page(example)).toContain('| 操作 | 契機 | 条件 | 結果 | 到達先 | データ |')
+    const plain = example.replace('condition: "成功", ', '').replace('data: "入力値", ', '')
+    expect(await page(plain)).toContain('| 操作 | 契機 | 結果 | 到達先 |')
   })
 
   it('経路の欠落を双方向に検出する', async () => {

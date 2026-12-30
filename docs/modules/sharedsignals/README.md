@@ -22,14 +22,9 @@ SET の署名鍵は [SigningKeys](../signing-keys/README.md) が管理する。
 
 | 設計領域 | 文書 | 内容 |
 | --- | --- | --- |
-| アプリケーション設計 | [標準仕様](standards.md#security-event-token-set) | 管理 API はシステムのアプリケーション設計に従い、受信のエンドポイントの形は標準仕様が定める |
-| データ設計 | [SharedSignals のデータ](data.md#集約) | Aggregate とその関係。テーブルの定義はスキーマファイルが扱う |
+| アプリケーション設計 | [標準仕様](standards.md#security-event-token-set) | 受信のエンドポイントの形は標準仕様が定める |
+| データ設計 | [SharedSignals のデータ](data.md#集約) | Aggregate とその関係 |
 | セキュリティ設計 | [SET の受信](features/receiver.md#セキュリティ上の考慮)、[受信側によるストリームの管理](features/stream-management.md#セキュリティ上の考慮)、[失効エポック](features/revocation.md#セキュリティ上の考慮) | 受信の検証はSET の受信が、受信側への許可の範囲は受信側によるストリームの管理が、エポックの公開の範囲は失効エポックのセキュリティ上の考慮の節が扱う |
 | 信頼性設計 | [SET の配送の設計](features/transmitter.md#信頼性) | 配送の再試行と配信不能はSET の配送の設計が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [SharedSignals の用語集](glossary.md) | このモジュールでの語義 |
-| [SharedSignals の標準仕様](standards.md) | 採用する外部標準仕様 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
-| [リスク](risks.md) | 既知の欠陥、技術的負債、受容したリスク |
+ほかの文書：[用語集](glossary.md)、[標準仕様](standards.md)、[設計判断](decisions.md)、[リスク](risks.md)

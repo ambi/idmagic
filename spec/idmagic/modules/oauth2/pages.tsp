@@ -1,7 +1,7 @@
 namespace IdMagicUi;
 
 model AdminConsentPages {
-  @page(#{...adminContext, id: "admin-consents", name: "同意と委任", entry: "管理メニュー", purpose: "ユーザーの同意を確認して取り消し、Agent への委任を確認する", content: #["ユーザー、アプリケーション、スコープと期限", "検索と再取得", "同意の取消確認", "Agent 委任の一覧"]}) @category(Category.consent)
+  @page(#{area: Area.admin, id: "admin-consents", name: "同意と委任", entry: "管理メニュー", purpose: "ユーザーの同意を確認して取り消し、Agent への委任を確認する", content: #["ユーザー、アプリケーション、スコープと期限", "検索と再取得", "同意の取消確認", "Agent 委任の一覧"]}) @category(Category.consent)
   list: PageData<{
     @transition(#{...update, event: "検索または再取得", result: "対象の同意と委任を表示する"}, AdminConsentPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminConsents, IdMagic.OAuth2.Operations.ListAdminAgentDelegations) refresh: unknown;
     @transition(#{...update, event: "取消を確認", result: "対象の同意を取り消し一覧を更新する"}, AdminConsentPages.list) @uses(IdMagic.OAuth2.Operations.RevokeAdminConsent) revoke: unknown;
@@ -9,18 +9,18 @@ model AdminConsentPages {
 }
 
 model CrossAppAccessPages {
-  @page(#{...adminContext, id: "admin-cross-app-access", name: "Cross App Access", entry: "管理メニュー", purpose: "Cross App Access の発行と受け入れの許可を管理する", content: #["発行の許可と受け入れの許可の一覧", "再取得、追加と削除の確認"]}) @category(Category.authorization)
+  @page(#{area: Area.admin, id: "admin-cross-app-access", name: "Cross App Access", entry: "管理メニュー", purpose: "Cross App Access の発行と受け入れの許可を管理する", content: #["発行の許可と受け入れの許可の一覧", "再取得、追加と削除の確認"]}) @category(Category.authorization)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "発行と受け入れの許可を更新する"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminCrossAppAccessIssuePolicies, IdMagic.OAuth2.Operations.ListAdminCrossAppAccessRedeemPolicies, IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessIssuePolicy, IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessRedeemPolicy) refresh: unknown;
     @transition(#{event: "発行の許可を追加"}, CrossAppAccessPages.issue) issue: unknown;
     @transition(#{event: "受け入れの許可を追加"}, CrossAppAccessPages.redeem) redeem: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-cross-app-access-new-issue", name: "発行の許可の追加", entry: "Cross App Access", purpose: "対象アプリと発行できる範囲を登録する", content: #["一覧から選ぶ要求元のクライアントとシングルサインオンのアプリケーション", "認可サーバー、リソースとスコープ", "authorization_details の種類を置く詳細設定", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{area: Area.admin, id: "admin-cross-app-access-new-issue", name: "発行の許可の追加", entry: "Cross App Access", purpose: "対象アプリと発行できる範囲を登録する", content: #["一覧から選ぶ要求元のクライアントとシングルサインオンのアプリケーション", "認可サーバー、リソースとスコープ", "authorization_details の種類を置く詳細設定", "作成とキャンセル"]}) @category(Category.authorization)
   issue: PageData<{
     @transition(#{event: "追加", condition: "登録が成功", result: "許可の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminOAuth2Clients, IdMagic.Application.Operations.ListAdminApplications, IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy) save: unknown;
     @transition(#{event: "キャンセル"}, CrossAppAccessPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-cross-app-access-new-redeem", name: "受け入れの許可の追加", entry: "Cross App Access", purpose: "受け入れる発行者と利用範囲を登録する", content: #["一覧から選ぶ ID プロバイダーとクライアント", "スコープ", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{area: Area.admin, id: "admin-cross-app-access-new-redeem", name: "受け入れの許可の追加", entry: "Cross App Access", purpose: "受け入れる発行者と利用範囲を登録する", content: #["一覧から選ぶ ID プロバイダーとクライアント", "スコープ", "作成とキャンセル"]}) @category(Category.authorization)
   redeem: PageData<{
     @transition(#{event: "追加", condition: "登録が成功", result: "許可の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminOAuth2Clients, IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy) save: unknown;
     @transition(#{event: "キャンセル"}, CrossAppAccessPages.list) cancel: unknown;
@@ -28,32 +28,32 @@ model CrossAppAccessPages {
 }
 
 model McpResourceServerPages {
-  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP サーバー", entry: "管理メニュー", purpose: "ユーザーとエージェントが使う MCP サーバーを管理する", content: #["名前、URL と状態", "選択した対象の詳細、編集と削除の確認"]}) @category(Category.agents)
+  @page(#{area: Area.admin, id: "admin-mcp-resource-servers", name: "MCP サーバー", entry: "管理メニュー", purpose: "ユーザーとエージェントが使う MCP サーバーを管理する", content: #["名前、URL と状態", "選択した対象の詳細、編集と削除の確認"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "MCP サーバーの一覧を更新する"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpResourceServers, IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer) refresh: unknown;
     @transition(#{event: "登録"}, McpResourceServerPages.create) create: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "詳細"}, McpResourceServerPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP サーバーの登録", entry: "MCP サーバーの一覧", purpose: "名前と URL で MCP サーバーを登録する", content: #["名前、URL とスコープ", "MCP サーバーのメタデータからのスコープの取得"]}) @category(Category.agents)
+  @page(#{area: Area.admin, id: "admin-mcp-resource-server-create", name: "MCP サーバーの登録", entry: "MCP サーバーの一覧", purpose: "名前と URL で MCP サーバーを登録する", content: #["名前、URL とスコープ", "MCP サーバーのメタデータからのスコープの取得"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{...update, event: "スコープを取得", result: "MCP サーバーが公開するスコープを欄に加えるか、取得できない理由を示す"}, McpResourceServerPages.create) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpServerMetadata) discover: unknown;
     @transition(#{event: "登録", condition: "登録が成功", result: "割当を決める画面を開く"}, McpResourceServerPages.assignments) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP サーバーの編集", entry: "MCP サーバーの一覧または詳細", purpose: "MCP サーバーの登録を更新する", content: #["名前、URL、状態とスコープ", "MCP サーバーのメタデータからのスコープの取得", "MCP Gateway との連携の、承認と交換を行うクライアントと交換先"]}) @category(Category.agents)
+  @page(#{area: Area.admin, id: "admin-mcp-resource-server-edit", name: "MCP サーバーの編集", entry: "MCP サーバーの一覧または詳細", purpose: "MCP サーバーの登録を更新する", content: #["名前、URL、状態とスコープ", "MCP サーバーのメタデータからのスコープの取得", "MCP Gateway との連携の、承認と交換を行うクライアントと交換先"]}) @category(Category.agents)
   edit: PageData<{
     @transition(#{...update, event: "スコープを取得", result: "MCP サーバーが公開するスコープを欄に加えるか、取得できない理由を示す"}, McpResourceServerPages.edit) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpServerMetadata) discover: unknown;
     @transition(#{event: "保存", condition: "更新が成功", result: "詳細へ戻る"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーの登録と、使えるユーザーとエージェントを確かめる", content: #["MCP サーバーの URL、状態、登録したスコープと、MCP Gateway との連携", "使えるユーザー（ユーザーと人の Group）と、許すスコープ", "使えるエージェント（Agent、エージェントの Group）と、許すスコープ", "Claude Code、Codex、VS Code の接続の手順"]}) @category(Category.agents)
+  @page(#{area: Area.admin, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーの登録と、使えるユーザーとエージェントを確かめる", content: #["MCP サーバーの URL、状態、登録したスコープと、MCP Gateway との連携", "使えるユーザー（ユーザーと人の Group）と、許すスコープ", "使えるエージェント（Agent、エージェントの Group）と、許すスコープ", "Claude Code、Codex、VS Code の接続の手順"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{event: "割り当てを変更"}, McpResourceServerPages.assignments) assignments: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "戻る"}, McpResourceServerPages.list) back: unknown;
   }, ReadStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-assignments", name: "MCP サーバーの割り当て", entry: "MCP サーバーの詳細または登録の完了", purpose: "MCP サーバーを使えるユーザーとエージェントを決める", content: #["使えるユーザーと許すスコープの変更、取り消しと、検索による追加", "使えるエージェントと許すスコープの変更、取り消しと、検索による追加", "代理で使うにはユーザーとエージェントの両方の割当が要ることの説明"]}) @category(Category.agents)
+  @page(#{area: Area.admin, id: "admin-mcp-resource-server-assignments", name: "MCP サーバーの割り当て", entry: "MCP サーバーの詳細または登録の完了", purpose: "MCP サーバーを使えるユーザーとエージェントを決める", content: #["使えるユーザーと許すスコープの変更、取り消しと、検索による追加", "使えるエージェントと許すスコープの変更、取り消しと、検索による追加", "代理で使うにはユーザーとエージェントの両方の割当が要ることの説明"]}) @category(Category.agents)
   assignments: PageData<{
     @transition(#{...update, event: "主体とスコープを選んで割当を確定", result: "その主体の割当を置き換えて一覧を更新する"}, McpResourceServerPages.assignments) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
     @transition(#{...update, event: "割当の取消を確定", result: "その主体の割当を削除して一覧を更新する"}, McpResourceServerPages.assignments) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) revoke: unknown;
@@ -64,25 +64,25 @@ model McpResourceServerPages {
 
 model OAuthPages {
   // 経路は kind を認可トランザクションから決めるため、route を明示する。
-  @page(#{...browserContext, id: "consent", name: "アプリケーションへの同意", route: "/consent", entry: "認可トランザクション", purpose: "開示する情報と認可詳細を確認して許可または拒否する", content: #["要求元アプリケーション", "スコープごとの説明", "認可詳細", "同意が有効な期間", "許可と拒否"]}) @category(Category.consent)
+  @page(#{area: Area.authentication, id: "consent", name: "アプリケーションへの同意", route: "/consent", entry: "認可トランザクション", purpose: "開示する情報と認可詳細を確認して許可または拒否する", content: #["要求元アプリケーション", "スコープごとの説明", "認可詳細", "同意が有効な期間", "許可と拒否"]}) @category(Category.consent)
   consent: PageData<{
     @transition(#{...update, event: "許可・拒否", condition: "判断の記録成功", result: "認可トランザクションの結果を呼び出し元へ返す", toState: "external"}, Destinations.client) @uses(IdMagic.OAuth2.Operations.SubmitBrowserConsent) decide: unknown;
     @transition(#{...update, event: "送信", condition: "拒否または通信失敗", result: "判断が完了していないことを表示し再試行できる", toState: "error"}, OAuthPages.consent) failure: unknown;
   }>;
-  @page(#{...browserContext, id: "device", name: "デバイスの認可", entry: "デバイスが提示する確認用 URL", purpose: "デバイスのコードを指定して認可を許可または拒否する", content: #["ユーザーコードの入力。URL の user_code があれば事前に入力する", "許可と拒否", "認証切れとコードの問題"]}) @category(Category.consent)
+  @page(#{area: Area.authentication, id: "device", name: "デバイスの認可", entry: "デバイスが提示する確認用 URL", purpose: "デバイスのコードを指定して認可を許可または拒否する", content: #["ユーザーコードの入力。URL の user_code があれば事前に入力する", "許可と拒否", "認証切れとコードの問題"]}) @category(Category.consent)
   device: PageData<{
     @transition(#{...navigation, event: "許可・拒否", condition: "判断の記録成功", result: "承認または拒否の完了を表示する"}, FrontendPages.status) @uses(IdMagic.OAuth2.Operations.SubmitBrowserDevice) decide: unknown;
     @transition(#{...navigation, event: "送信", condition: "authentication_required", result: "認証が必要なことを案内する"}, FrontendPages.status) expired: unknown;
     @transition(#{...update, event: "送信", condition: "コードまたは通信の問題", result: "コードを保持して問題を表示する", toState: "error"}, OAuthPages.device) failure: unknown;
   }>;
-  @page(#{...accountContext, id: "account-applications", name: "本人の同意と Agent への委任", entry: "本人のポータル", purpose: "アプリケーションへの同意を取り消し、Agent の委任を管理する", content: #["同意したアプリケーションとスコープ", "Agent ごとの委任・期限・利用履歴", "委任の追加"]}) @category(Category.consent)
+  @page(#{area: Area.account, id: "account-applications", name: "本人の同意と Agent への委任", entry: "本人のポータル", purpose: "アプリケーションへの同意を取り消し、Agent の委任を管理する", content: #["同意したアプリケーションとスコープ", "Agent ごとの委任・期限・利用履歴", "委任の追加"]}) @category(Category.consent)
   applications: PageData<{
     @transition(#{...update, event: "同意を取り消す", condition: "取り消し成功", result: "アプリケーションを同意一覧から除く"}, OAuthPages.applications) @uses(IdMagic.OAuth2.Operations.RevokeMyConsent) revokeConsent: unknown;
     @transition(#{...update, event: "Agent に委任", condition: "付与成功", result: "委任を一覧へ反映し入力を消す"}, OAuthPages.applications) @uses(IdMagic.OAuth2.Operations.GrantMyAgentDelegation) grant: unknown;
     @transition(#{...update, event: "委任を取り消す", condition: "取り消し成功", result: "委任を一覧から除く"}, OAuthPages.applications) @uses(IdMagic.OAuth2.Operations.RevokeMyAgentDelegation) revokeDelegation: unknown;
     @transition(#{...update, event: "更新", condition: "API の拒否または通信失敗", result: "問題を表示して未確定の操作を残す", toState: "error"}, OAuthPages.applications) failure: unknown;
   }>;
-  @page(#{...accountContext, id: "account-approvals", name: "本人宛ての承認依頼", entry: "本人のポータル", purpose: "Agent の実行や認可の依頼を確認して承認または拒否する", content: #["要求元、対象、要求内容と期限", "承認と拒否", "判断の完了通知"]}) @category(Category.consent)
+  @page(#{area: Area.account, id: "account-approvals", name: "本人宛ての承認依頼", entry: "本人のポータル", purpose: "Agent の実行や認可の依頼を確認して承認または拒否する", content: #["要求元、対象、要求内容と期限", "承認と拒否", "判断の完了通知"]}) @category(Category.consent)
   approvals: PageData<{
     @transition(#{...update, event: "承認・拒否", condition: "再認証と判断の記録成功", result: "対象を一覧から除き、判断を通知する"}, OAuthPages.approvals) @uses(IdMagic.OAuth2.Operations.DecideMyApprovalRequest) decide: unknown;
     @transition(#{...update, event: "判断", condition: "再認証の中止、期限切れまたは API の拒否", result: "判断を確定せず理由を表示する", toState: "error"}, OAuthPages.approvals) failure: unknown;

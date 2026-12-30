@@ -29,8 +29,4 @@ OAuth2 と OIDC は JWK、JWKS、JWT の署名器を、SAML と WS-* は X.509 �
 | セキュリティ設計 | [SigningKeys のデータ](data.md#集約)、[秘密情報の設計](../../design/security/secrets.md#対象範囲) | 鍵素材の置き場所は集約が、鍵の種類ごとの扱いはシステムの秘密情報の設計が扱う |
 | 信頼性設計 | [鍵の提供元と健全性](features/provider.md#モデル) | 提供元の障害の扱いは鍵の提供元と健全性のモデルの節が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [SigningKeys の用語集](glossary.md) | このモジュールでの語義 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
-| [リスク](risks.md) | 既知の欠陥、技術的負債、受容したリスク |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)、[リスク](risks.md)

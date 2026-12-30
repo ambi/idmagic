@@ -27,8 +27,4 @@ username の解決には IdManagement の User から ID と存在の有無だ�
 | セキュリティ設計 | [監査イベントの検索](features/event-search.md#セキュリティ上の考慮)、[Audit のセキュリティ](security.md#パースの境界のファズテスト) | 経路による範囲の固定とカーソルの扱いは監査イベントの検索のセキュリティ上の考慮の節が、パースの境界のファズテストは Audit のセキュリティが扱う |
 | 信頼性設計 | [Audit のリスク](risks.md#audit-のリスク) | 記録の追記の失敗の扱いは配信点の側にあり、Audit のリスクに載せる |
 
-| 文書 | 内容 |
-| --- | --- |
-| [Audit の用語集](glossary.md) | このモジュールでの語義 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
-| [リスク](risks.md) | 既知の欠陥、技術的負債、受容したリスク |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)、[リスク](risks.md)

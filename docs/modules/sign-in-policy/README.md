@@ -27,6 +27,4 @@ Authentication が認証結果を読み取り専用の入力契約 `SignInAuthen
 | データ設計 | [SignInPolicy のデータ](data.md#集約) | 条件の所有、Application への参照と削除の境界 |
 | セキュリティ設計 | [認証の保証](../../design/security/authorization.md#認証の保証) | サインインポリシー、`acr_values` と `max_age`、ステップアップ認証の分担 |
 
-| 文書 | 内容 |
-| --- | --- |
-| [SignInPolicy の用語集](glossary.md) | 条件と評価が使う語彙 |
+ほかの文書：[用語集](glossary.md)

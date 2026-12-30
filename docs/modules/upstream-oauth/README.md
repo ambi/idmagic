@@ -34,8 +34,4 @@ IdMagic の本人の状態変更は RISC の SET で受け、保存した接続�
 | データ設計 | [UpstreamOAuth のデータ](data.md#集約) | Aggregate とその関係 |
 | セキュリティ設計 | [代理実行](features/execution.md#セキュリティ上の考慮) | 認可の論理積と外向きの制限 |
 
-| 文書 | 内容 |
-| --- | --- |
-| [UpstreamOAuth の用語集](glossary.md) | このモジュールでの語義 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
-| [リスク](risks.md) | 受容したリスク |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)、[リスク](risks.md)
