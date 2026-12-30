@@ -1,6 +1,6 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
-import { mcpAssignmentsDictionary } from '../../src/features/mcp-assignments/mcpAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../../src/components/mcpAssignments.i18n'
 import { agentAccessDictionary } from '../../src/features/admin-agents/AgentAccessSection.i18n'
 import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
 import { expect, test } from 'bun:test'

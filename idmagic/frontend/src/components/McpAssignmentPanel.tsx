@@ -1,10 +1,10 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
-import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
-import { Alert } from '../../components/ui/alert'
-import { Button } from '../../components/ui/button'
-import { Toast } from '../../components/ui/toast'
-import { useDictionary } from '../../lib/i18n'
-import { type McpAssignmentRange, sameRange } from '../../lib/mcpAccess'
+import { ConfirmActionDialog } from './ConfirmActionDialog'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Toast } from './ui/toast'
+import { useDictionary } from '../lib/i18n'
+import { type McpAssignmentRange, sameRange } from '../lib/mcpAccess'
 import {
   McpAssignmentRangeField,
   McpAssignmentRangeNotes,

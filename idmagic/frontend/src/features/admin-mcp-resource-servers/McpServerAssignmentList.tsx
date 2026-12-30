@@ -2,11 +2,8 @@ import type { McpAssignment, McpResourceServerResponse } from '../../types'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary } from '../../lib/i18n'
 import { mcpAssignments, subjectKey } from '../../lib/mcpAccess'
-import {
-  McpAssignmentRangeNotes,
-  registeredScopes,
-} from '../mcp-assignments/McpAssignmentRangeField'
-import { mcpAssignmentsDictionary } from '../mcp-assignments/mcpAssignments.i18n'
+import { McpAssignmentRangeNotes, registeredScopes } from '../../components/McpAssignmentRangeField'
+import { mcpAssignmentsDictionary } from '../../components/mcpAssignments.i18n'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
 import {
   type AssignmentAudience,

@@ -9,9 +9,9 @@ import { SearchableSelect } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
-import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
-import { McpClientCommands } from '../mcp-assignments/McpClientCommands'
-import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
+import { McpAssignmentPanel } from '../../components/McpAssignmentPanel'
+import { McpClientCommands } from '../../components/McpClientCommands'
+import { useMcpAssignments } from '../../lib/useMcpAssignments'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
 // AdminAgentResourcesPage は、Agent に直接付けた MCP サーバーの割当を示し、その場で追加、変更、

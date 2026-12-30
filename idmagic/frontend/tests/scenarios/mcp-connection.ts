@@ -1,4 +1,4 @@
-import { mcpAssignmentsDictionary } from '../../src/features/mcp-assignments/mcpAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../../src/components/mcpAssignments.i18n'
 import {
   chooseSearchOption,
   setSelectValue,

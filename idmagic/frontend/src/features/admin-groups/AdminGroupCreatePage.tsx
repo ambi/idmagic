@@ -17,7 +17,7 @@ import { LENGTH } from '../../lib/lengthLimits'
 import {
   RoleDefinitionPicker,
   useAdminGrantConfirmation,
-} from '../admin-roles/RoleDefinitionPicker'
+} from '../../components/RoleDefinitionPicker'
 import { AdminGroupAttributeEditor, groupAttributeMapFromDraft } from './AdminGroupAttributeEditor'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 import { createGroupSchema } from './AdminGroupsShared'

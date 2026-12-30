@@ -1,6 +1,6 @@
-import type { McpAssignment } from '../../types'
+import type { McpAssignment } from '../types'
 import { useRef, useState } from 'react'
-import { writeRelationTuples } from '../../api'
+import { writeRelationTuples } from '../api'
 import {
   assignmentTuple,
   mcpAssignments,
@@ -8,7 +8,7 @@ import {
   type McpSubject,
   subjectKey,
   subjectOfTuple,
-} from '../../lib/mcpAccess'
+} from './mcpAccess'
 
 // useMcpAssignments は、画面が持つ割当と、一つの差分として書く操作をまとめる (REQ-OAUTH2-119)。
 export function useMcpAssignments(csrfToken: string, initial: McpAssignment[]) {

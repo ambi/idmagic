@@ -5,7 +5,7 @@ import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { mcpAssignmentsDictionary } from '../mcp-assignments/mcpAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../../components/mcpAssignments.i18n'
 import { AdminAgentResourcesPage } from './AdminAgentResourcesPage'
 import { agentResourcesDictionary } from './agentResources.i18n'
 

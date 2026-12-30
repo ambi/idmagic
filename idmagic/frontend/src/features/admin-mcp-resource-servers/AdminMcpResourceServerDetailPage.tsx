@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
-import { McpClientCommands } from '../mcp-assignments/McpClientCommands'
+import { McpClientCommands } from '../../components/McpClientCommands'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import {

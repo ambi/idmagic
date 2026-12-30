@@ -18,7 +18,7 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { allowedRange } from './agentScopes'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import { registeredScopes } from '../mcp-assignments/McpAssignmentRangeField'
+import { registeredScopes } from '../../components/McpAssignmentRangeField'
 import { agentAccessDictionary } from './AgentAccessSection.i18n'
 import {
   CONNECTION_CHECK_ITEMS,

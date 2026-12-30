@@ -1,5 +1,5 @@
-import { useDictionary } from '../../lib/i18n'
-import type { McpAssignmentRange } from '../../lib/mcpAccess'
+import { useDictionary } from '../lib/i18n'
+import type { McpAssignmentRange } from '../lib/mcpAccess'
 import { mcpAssignmentsDictionary } from './mcpAssignments.i18n'
 
 // registeredScopes は、範囲のうち MCP サーバーに登録のあるスコープを返す。

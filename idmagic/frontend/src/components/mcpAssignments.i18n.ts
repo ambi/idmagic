@@ -1,4 +1,4 @@
-import { defineDictionary } from '../../lib/i18n'
+import { defineDictionary } from '../lib/i18n'
 
 // mcpAssignmentsDictionary は、MCP サーバーの割当を示し、変える操作の文言である。
 // MCP サーバーの画面とエージェントの画面で同じ操作を同じ言葉にする。

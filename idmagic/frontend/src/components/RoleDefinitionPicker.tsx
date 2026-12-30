@@ -1,11 +1,11 @@
-import type { RoleDefinition } from '../../types'
+import type { RoleDefinition } from '../types'
 import { IconX } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
-import { tenantURL } from '../../api'
-import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
-import { Button } from '../../components/ui/button'
-import { SearchableSelect } from '../../components/ui/combobox'
-import { useDictionary } from '../../lib/i18n'
+import { tenantURL } from '../api'
+import { ConfirmActionDialog } from './ConfirmActionDialog'
+import { Button } from './ui/button'
+import { SearchableSelect } from './ui/combobox'
+import { useDictionary } from '../lib/i18n'
 import { roleDefinitionPickerDictionary } from './RoleDefinitionPicker.i18n'
 
 // ADMIN_ROLE はテナント全体の管理権限を与える組み込みのロールである。

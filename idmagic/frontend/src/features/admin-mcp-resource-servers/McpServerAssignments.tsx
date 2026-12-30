@@ -6,8 +6,8 @@ import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
 import { type McpAssignmentRange, type McpSubject, subjectKey } from '../../lib/mcpAccess'
-import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
-import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
+import { McpAssignmentPanel } from '../../components/McpAssignmentPanel'
+import { useMcpAssignments } from '../../lib/useMcpAssignments'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
 import {
   type AssignmentAudience,

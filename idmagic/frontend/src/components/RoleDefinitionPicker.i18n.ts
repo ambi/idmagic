@@ -1,4 +1,4 @@
-import { defineDictionary } from '../../lib/i18n'
+import { defineDictionary } from '../lib/i18n'
 
 export const roleDefinitionPickerDictionary = defineDictionary(
   {

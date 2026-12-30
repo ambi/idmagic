@@ -1,8 +1,8 @@
-import type { RoleDefinition } from '../../types'
+import type { RoleDefinition } from '../types'
 import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { renderWithRouter } from '../../test/renderWithRouter'
+import { renderWithRouter } from '../test/renderWithRouter'
 import { RoleDefinitionPicker, useAdminGrantConfirmation } from './RoleDefinitionPicker'
 import { roleDefinitionPickerDictionary } from './RoleDefinitionPicker.i18n'
 
