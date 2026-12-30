@@ -9,14 +9,14 @@ model PageData<Actions, States = FormStates> {
   actions: Actions;
 }
 
-const accountContext = #{area: Area.account, actor: "認証済みの本人", context: "対象テナントの本人のセッションで参照する。CSRF と再認証は共通規則に従う。", references: #["[共通の UI 規則](user-interface.md)"]};
-const adminContext = #{area: Area.admin, actor: "テナント管理者", context: "対象テナントの管理権限で参照し、操作の認可は API が判断する。", references: #["[共通の UI 規則](user-interface.md)"]};
-const systemContext = #{area: Area.system, actor: "システム管理者", context: "制御プレーンの管理権限と必要な認証保証で参照する。", references: #["[共通の UI 規則](user-interface.md)"]};
-const browserContext = #{area: Area.authentication, actor: "認可フローの利用者", context: "対象テナントのブラウザートランザクションを使う。CSRF は表示 API から得る。", references: #["[共通の UI 規則](user-interface.md)"]};
-const navigation = #{condition: "リンクを選択したとき", data: "対象の識別子とテナントの文脈"};
-const update = #{mode: "data", data: "対象の識別子と操作の入力値"};
+const navigation = #{condition: "リンクを選択したとき"};
+const update = #{mode: "data"};
 
-/** 共通の状態。個別のページは必要な状態をこのモデルへ加える。 */
+/**
+ * 共通の状態。表示の仕方は docs/design/application/user-interface.md の「表示状態」が定める。
+ * 個別のページは、固有の状態をこのモデルへ加える。
+ */
+@commonStates
 model ReadStates {
   ready: "取得した内容を表示する。";
   loading: "ページ移動中は直前の表示を保つ。初回の取得はルーターが扱う。";
@@ -27,6 +27,7 @@ model ReadStates {
 }
 
 /** 入力を伴うページに適用する状態。 */
+@commonStates
 model FormStates {
   ...ReadStates;
   invalid: "入力不備の表示は共通フォーム規則に従う。項目ごとの規則は別に定義する。";
@@ -34,17 +35,24 @@ model FormStates {
 }
 
 /** 一覧に適用する状態。 */
+@commonStates
 model ListStates {
   ...FormStates;
   empty: "対象がないことと、作成または検索条件を変える入口を示す。";
 }
 
+/** 複数の項目をまとめて処理する操作に適用する状態。 */
+@commonStates
+model BatchStates {
+  partial: "成功と失敗を区別し、失敗した行と項目を示す。";
+}
+
 /** CSV の処理の結果。 */
 model ImportStates {
   ...FormStates;
+  ...BatchStates;
   preview: "取り込み前の内容と行ごとの問題を表示する。";
   confirm: "取り込みの適用対象と影響を確認するダイアログを表示する。";
-  partial: "成功と失敗を区別し、失敗した行と項目を示す。";
 }
 
 /** URL を持たない表示と、システム外の到達先。 */

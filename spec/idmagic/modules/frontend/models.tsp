@@ -2,8 +2,24 @@ namespace IdMagicUi;
 
 using TypeSpec.Reflection;
 
+/** 領域のすべてのページに共通する、利用者と利用条件。 */
+model AreaInfo {
+  name: string;
+  actor: string;
+  context: string;
+}
+
 /** ページの領域。 */
-enum Area { authentication, account, admin, system }
+enum Area {
+  @areaInfo(#{name: "認証", actor: "認証または認可のフローの利用者", context: "対象テナントの認可トランザクションとセッションの Cookie を使う。CSRF は表示 API から得る。"})
+  authentication,
+  @areaInfo(#{name: "アカウントポータル", actor: "認証済みの本人", context: "対象テナントの本人のセッションで参照する。CSRF と再認証は共通規則に従う。"})
+  account,
+  @areaInfo(#{name: "管理コンソール", actor: "テナント管理者", context: "対象テナントの管理権限で参照し、操作の認可は API が判断する。"})
+  admin,
+  @areaInfo(#{name: "システムコンソール", actor: "システム管理者", context: "制御プレーンの管理権限と必要な認証保証で参照する。"})
+  system,
+}
 
 /** 利用者の作業による UI の分類。API の所有モジュールとは独立させる。 */
 enum Category {
@@ -47,18 +63,15 @@ model PageInfo {
   route?: string;
   /** 複数の異なるページが同じマーカーを使う場合だけ、route とともに明示する。 */
   marker?: string;
-  actor: string;
   entry: string;
-  context: string;
   purpose: string;
   content: string[];
-  references: string[];
 }
 
 /**
  * 契機から結果への一つの分岐。
  * 省略時は ready から ready への無条件の移動とし、渡すデータはない。
- * mode が data の場合は result を書く。
+ * mode が data の場合は result を書く。data を省くと、対象の識別子と操作の入力値を渡す。
  */
 model TransitionInfo {
   event: string;
@@ -115,6 +128,10 @@ auto dec view(target: ModelProperty, info: valueof FlowViewInfo, page: ModelProp
 /** 同じ手順内の表示をつなぎ、既存の操作を参照する。 */
 auto dec flowLink(target: ModelProperty, info: valueof FlowLinkInfo, from: ModelProperty, to: ModelProperty);
 
+/** 領域に共通する利用者と利用条件。 */
+auto dec areaInfo(target: EnumMember, info: valueof AreaInfo);
+/** 表示の仕方を共通の UI 設計が定める状態。ページの文書には載せない。 */
+auto dec commonStates(target: Model);
 /** 一覧に載せるページ。 */
 auto dec page(target: ModelProperty, info: valueof PageInfo);
 /** ページを探すための作業カテゴリ。 */

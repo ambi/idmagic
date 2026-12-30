@@ -1,7 +1,6 @@
 # AccessControl のセキュリティ
 
 この文書は、AccessControl の信頼境界で、外部から届く入力の解析をどう確かめるかを扱う。
-制御の種類ごとの検証手段は[脅威モデル](../../design/security/threat-model.md#制御の種類ごとの検証手段)が定める。
 
 ## パースの境界のファズテスト
 

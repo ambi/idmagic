@@ -33,10 +33,6 @@ API のパスと仕様の分類は維持し、Tenancy の管理用の型と組�
 | --- | --- | --- |
 | アプリケーション設計 | [Tenancy のページ](pages/README.md#テナント) | テナントの作成と設定、属性の定義を扱うページの表示内容、状態と操作 |
 | データ設計 | [Tenancy のデータ](data.md#集約) | Aggregate とその関係、テナントの識別子、`tenant_id` のカラム、Aggregate の保存先 |
-| インフラストラクチャ設計 | [テナントの解決の設計](features/resolution.md#インフラストラクチャ) | `tenant_base_domain` の要否はテナントの解決の設計が扱い、それ以外はシステムのインフラストラクチャ設計に従う |
+| インフラストラクチャ設計 | [テナントの解決の設計](features/resolution.md#インフラストラクチャ) | `tenant_base_domain` の要否はテナントの解決の設計が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [Tenancy の用語集](glossary.md) | このモジュールでの語義 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
-| [リスク](risks.md) | 既知の欠陥、技術的負債、受容したリスク |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)、[リスク](risks.md)

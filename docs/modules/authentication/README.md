@@ -77,8 +77,4 @@ CSV には呼び出し側の Tx に束縛した履歴 writer を渡し、保存�
 | 信頼性設計 | [認証状態の障害](reliability.md#認証状態の障害) | 一時的な認証状態の保存先に到達できないときの処理 |
 | オブザーバビリティ設計 | [Authentication のオブザーバビリティ](observability.md#認証のイベントの記録) | 認証のイベントの個別の記録と 5 分の集計、相関、種別ごとの保持期間 |
 
-| 文書 | 内容 |
-| --- | --- |
-| [Authentication の用語集](glossary.md) | このモジュールでの語義 |
-| [Authentication の標準仕様](standards.md) | 採用する外部標準仕様 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
+ほかの文書：[用語集](glossary.md)、[標準仕様](standards.md)、[設計判断](decisions.md)

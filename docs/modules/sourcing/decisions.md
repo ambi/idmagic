@@ -1,7 +1,6 @@
 # Sourcing の設計判断
 
-この文書は、Sourcing の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
-一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+この文書は、Sourcing の設計判断を扱う。
 
 | ID | 判断 |
 | --- | --- |
@@ -23,9 +22,9 @@ SCIM の `DELETE /Users/{id}` は即座の完全な削除にせず、プラッ�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| SCIM の削除を即座の完全な削除にする | 外部の IdP の状態と、すぐにそろう | 誤った同期が、回復できない個人識別情報の喪失を引き起こす | 外部の誤りを、猶予の間に取り戻せない |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| SCIM の削除を即座の完全な削除にする | 外部の IdP の状態と、すぐにそろう | 誤った同期が回復できない個人識別情報の喪失を引き起こし、外部の誤りを猶予の間に取り戻せない |
 
 ### 結果と再検討の条件
 
@@ -35,9 +34,7 @@ SCIM の削除は既存の論理削除の方針に統合され、それを迂回
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-SOURCING-002 | [SCIM による取り込み](features/scim.md) |
+- [SCIM による取り込み](features/scim.md)：REQ-SOURCING-002
 
 <a id="adr-sourcing-002"></a>
 
@@ -58,11 +55,10 @@ SCIM の作成元は認証した API トークンの ID で記録する。
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採否の理由 |
-| --- | --- | --- | --- |
-| User の名前で SCIM と AD を照合する | 設定が少ない | 名前の衝突によって別人が既存アカウントへサインインできる | 不変 ID と取り込み元の信頼関係を保証できない |
-| AD の同期で既存の User とライフサイクルを共有する | 既存の Connector の同期を活用できる | AD と SCIM が同じ User の属性や状態を変更する | 外部の権威が二つになる |
-| 認証専用 Connector で照合する | SCIM の User と割り当てを保持して AD で本人確認できる | 管理者による sourceAnchor の設定と関連付けが必要 | 採用する |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| User の名前で SCIM と AD を照合する | 設定が少ない | 不変 ID と取り込み元の信頼関係を保証できず、名前の衝突によって別人が既存アカウントへサインインできる |
+| AD の同期で既存の User とライフサイクルを共有する | 既存の Connector の同期を活用できる | AD と SCIM が同じ User の属性や状態を変更し、外部の権威が二つになる |
 
 Microsoft Entra Connect の [sourceAnchor の設計](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/plan-connect-design-concepts) では、objectGUID と mS-DS-ConsistencyGuid を選べる。
 Okta の [AD インポートの構成](https://help.okta.com/en-us/content/topics/directory/ad-agent-configure-import.htm) は既存ユーザーとの照合規則と委譲認証を備える。
@@ -75,7 +71,5 @@ API トークンの更新を取り込み元の識別から独立させる必要�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-SOURCING-032、REQ-SOURCING-034 | [Directory Connector による取り込み](features/directory.md) |
-| REQ-SOURCING-033 | [SCIM による取り込み](features/scim.md) |
+- [Directory Connector による取り込み](features/directory.md)：REQ-SOURCING-032、REQ-SOURCING-034
+- [SCIM による取り込み](features/scim.md)：REQ-SOURCING-033

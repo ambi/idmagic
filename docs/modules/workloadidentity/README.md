@@ -33,11 +33,8 @@ WAG では、専用の信頼登録を使って外部の主体を検証し、登�
 | 設計領域 | 文書 | 内容 |
 | --- | --- | --- |
 | アプリケーション設計 | [WorkloadIdentity のページ](pages/README.md#ワークロード-id-発行元) | ワークロード ID 発行元（信頼設定）を管理するページの表示内容、状態と操作 |
-| データ設計 | [WorkloadIdentity のデータ](data.md#集約) | Aggregate とその関係。テーブルの定義はスキーマファイルが扱う |
+| データ設計 | [WorkloadIdentity のデータ](data.md#集約) | Aggregate とその関係 |
 | セキュリティ設計 | [アテステーションの交換](features/attestation-exchange.md#セキュリティ上の考慮) | 交換の経路が管理者の権限を通らないことと、テナントの境界はアテステーションの交換のセキュリティ上の考慮の節が扱う |
 | 信頼性設計 | [アテステーションの交換の設計](features/attestation-exchange.md#信頼性) | JWKS の取得の失敗の扱いはアテステーションの交換の設計が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [WorkloadIdentity の用語集](glossary.md) | このモジュールでの語義 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
+ほかの文書：[用語集](glossary.md)、[設計判断](decisions.md)

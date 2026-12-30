@@ -20,13 +20,9 @@ Entra の構成では、User の取り込み元による管理の有無を IdMan
 
 | 設計領域 | 文書 | 内容 |
 | --- | --- | --- |
-| アプリケーション設計 | [フェデレーションメタデータ](application.md#フェデレーションメタデータ)、[標準仕様](standards.md#web-services-federation-language-ws-federation-version-12)、[WsFederation のページ](pages/README.md#フェデレーション) | 管理 API はシステムのアプリケーション設計に従い、プロトコルの形は標準仕様が定める。Entra ドメインの信頼を扱うページはページ設計に示す |
-| データ設計 | [WsFederation のデータ](data.md#集約) | Aggregate とその関係。テーブルの定義はスキーマファイルが扱う |
+| アプリケーション設計 | [フェデレーションメタデータ](application.md#フェデレーションメタデータ)、[標準仕様](standards.md#web-services-federation-language-ws-federation-version-12)、[WsFederation のページ](pages/README.md#フェデレーション) | プロトコルの形は標準仕様が定める。Entra ドメインの信頼を扱うページはページ設計に示す |
+| データ設計 | [WsFederation のデータ](data.md#集約) | Aggregate とその関係 |
 | セキュリティ設計 | [WsFederation のセキュリティ](security.md#テナント単位の署名) | テナント単位の署名、認可の境界、パースの境界のファズテスト |
-| 信頼性設計 | [RP と Entra フェデレーションの管理の設計](features/relying-party.md#信頼性) | Entra のフェデレーションの障害の切り分けはRP と Entra フェデレーションの管理の設計が扱い、それ以外に固有の仕組みはない |
+| 信頼性設計 | [RP と Entra フェデレーションの管理の設計](features/relying-party.md#信頼性) | Entra のフェデレーションの障害の切り分けはRP と Entra フェデレーションの管理の設計が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [WsFederation の用語集](glossary.md) | このモジュールでの語義 |
-| [WsFederation の標準仕様](standards.md) | 標準と Microsoft の製品がどう組み合わさって相互運用が成り立つかのまとめと、採用する外部標準仕様と、Microsoft Entra、Microsoft Graph、MSAL.NET との相互運用で守る要件（出典と参照日付き） |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
+ほかの文書：[用語集](glossary.md)、[標準仕様](standards.md)、[設計判断](decisions.md)

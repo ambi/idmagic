@@ -1,7 +1,6 @@
 # WsFederation の設計判断
 
-この文書は、WsFederation の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
-一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+この文書は、WsFederation の設計判断を扱う。
 
 | ID | 判断 |
 | --- | --- |
@@ -31,10 +30,10 @@ Microsoft は `windowstransport` を社内向けの入口にだけ置き、社�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| WS-Trust の操作とバインディングを広く実装する | 汎用的な WS-Trust のクライアントと相互運用できる | 束縛を広く覆うほど、再送と XML の包み替えへの攻撃面が実質的に広がる | 対象のクライアントが使わない経路のために攻撃面を広げる |
-| `windowstransport` を実装し、テナントの社内の出口 IP だけから受ける | Hybrid Join の端末を、Entra Connect の同期を待たずに登録できる | インターネット上の入口になり、社内向けにだけ置けという Microsoft の要求に従えない。端末の登録のクライアントがインターネット上のホストへ Kerberos の資格情報を自動で送るかも確かめられない | 要求に従えず、sync join という文書化された代替がある |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| WS-Trust の操作とバインディングを広く実装する | 汎用的な WS-Trust のクライアントと相互運用できる | 対象のクライアントが使わない経路のために、再送と XML の包み替えへの攻撃面が広がる |
+| `windowstransport` を実装し、テナントの社内の出口 IP だけから受ける | Hybrid Join の端末を、Entra Connect の同期を待たずに登録できる | インターネット上の入口になり、社内向けにだけ置けという Microsoft の要求に従えない。端末の登録のクライアントがインターネット上のホストへ Kerberos の資格情報を自動で送るかも確かめられない。sync join という文書化された代替がある |
 
 ### 結果と再検討の条件
 
@@ -45,10 +44,7 @@ Hybrid Join の端末は、即時の登録に失敗した後、Entra Connect が
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WSFEDERATION-004 | [WS-Trust の能動的 STS](features/active-sts.md) |
-| REQ-WSFEDERATION-005 | [WS-Trust の能動的 STS](features/active-sts.md) |
+- [WS-Trust の能動的 STS](features/active-sts.md)：REQ-WSFEDERATION-004、REQ-WSFEDERATION-005
 
 <a id="adr-ws-federation-002"></a>
 
@@ -67,10 +63,10 @@ Authentication が鍵、対応付け、再送拒否、サインインポリシ�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| WS-Fed が直接 keytab とチケットを検証する | WS-Fed の内側だけで完結する | 通常ログインと再送拒否、ポリシー、セッションの処理が重複する | 本人確認の所有者をプロトコルごとに増やす |
-| プロキシが利用者名をヘッダーで通知する | API に Kerberos の鍵をデプロイせずに済む | プロキシとの認証とヘッダーの信頼契約を別に管理する | 今回の直接 SPNEGO と混在させず、検証したチケットを唯一の入力にする |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| WS-Fed が直接 keytab とチケットを検証する | WS-Fed の内側だけで完結する | 通常ログインと再送拒否、ポリシー、セッションの処理が重複し、本人確認の所有者がプロトコルごとに増える |
+| プロキシが利用者名をヘッダーで通知する | API に Kerberos の鍵をデプロイせずに済む | プロキシとの認証とヘッダーの信頼契約を別に管理する。今回の直接 SPNEGO と混在させず、検証したチケットを唯一の入力にする |
 
 ### 結果と再検討の条件
 
@@ -79,10 +75,8 @@ Authentication が鍵、対応付け、再送拒否、サインインポリシ�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WSFEDERATION-002 | [パッシブサインイン](features/passive-sign-in.md) |
-| REQ-AUTHENTICATION-042 | [Kerberos による無音サインイン](../authentication/features/negotiate.md) |
+- [パッシブサインイン](features/passive-sign-in.md)：REQ-WSFEDERATION-002
+- [Kerberos による無音サインイン](../authentication/features/negotiate.md)：REQ-AUTHENTICATION-042
 
 <a id="adr-ws-federation-003"></a>
 
@@ -100,9 +94,9 @@ Entra のドメインフェデレーションは、汎用の RP の設定では�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| 汎用の RP の設定とクレームのポリシーで書いてもらう | 専用の設定と画面が要らない | クレームの設定の JSON を手書きすることになる。設定の時点で sourceAnchor の安定性や一意性を保証できない | 誤りが Entra 側の原因の分かりにくい障害として現れる |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| 汎用の RP の設定とクレームのポリシーで書いてもらう | 専用の設定と画面が要らない | クレームの設定の JSON を手書きすることになる。設定の時点で sourceAnchor の安定性や一意性を保証できず、誤りが Entra 側の原因の分かりにくい障害として現れる |
 
 ### 結果と再検討の条件
 
@@ -114,9 +108,7 @@ Entra 以外にも定型設定が要る RP が増えた場合に、定型設定�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
+- [RP と Entra フェデレーションの管理](features/relying-party.md)：REQ-WSFEDERATION-001
 
 <a id="adr-ws-federation-004"></a>
 
@@ -136,9 +128,9 @@ Entra のドメインフェデレーションは、WS-Federation と WS-Trust �
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| アプリごとに WS-Federation と SAML 2.0 を選ばせる | PingFederate や Shibboleth と同じ構成の手順を使える | 使えるクライアントが WS-Federation と WS-Trust の部分集合になる。Entra のためだけに SHA-1 の署名を発行する | 選んでも得るものがなく、弱い構成を選ぶ余地だけが増える。両方を実装する Okta も WS-Federation だけを提供する |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| アプリごとに WS-Federation と SAML 2.0 を選ばせる | PingFederate や Shibboleth と同じ構成の手順を使える | 使えるクライアントが WS-Federation と WS-Trust の部分集合になる。Entra のためだけに SHA-1 の署名を発行する。選んでも得るものがなく、弱い構成を選ぶ余地だけが増える。両方を実装する Okta も WS-Federation だけを提供する |
 
 ### 結果と再検討の条件
 
@@ -147,9 +139,7 @@ Microsoft が SAML 2.0 の構成で SHA-256 の署名と、ブラウザー以外
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
+- [RP と Entra フェデレーションの管理](features/relying-party.md)：REQ-WSFEDERATION-001
 
 <a id="adr-ws-federation-005"></a>
 
@@ -166,9 +156,9 @@ WS-Fed の RP は、メタデータから発行者、エンドポイント、署
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| このモジュールが WS-Fed のクレームの規則を持つ | WS-Fed に特有の規則を書きやすい | SAML と同じ公開ポリシーを二重に持つ | プロトコルごとに非公開の属性が漏れる形を作れる |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| このモジュールが WS-Fed のクレームの規則を持つ | WS-Fed に特有の規則を書きやすい | SAML と同じ公開ポリシーを二重に持ち、プロトコルごとに非公開の属性が漏れる形を作れる |
 
 ### 結果と再検討の条件
 
@@ -178,10 +168,8 @@ WS-Fed にだけ必要なクレームの規則が増え、前段の整形で表�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WSFEDERATION-002 | [パッシブサインイン](features/passive-sign-in.md) |
-| REQ-WSFEDERATION-004 | [WS-Trust の能動的 STS](features/active-sts.md) |
+- [パッシブサインイン](features/passive-sign-in.md)：REQ-WSFEDERATION-002
+- [WS-Trust の能動的 STS](features/active-sts.md)：REQ-WSFEDERATION-004
 
 <a id="adr-ws-federation-006"></a>
 
@@ -200,11 +188,11 @@ IdMagic は Graph のクライアントを持たず、Entra の状態を自分�
 
 ### 検討した代替案
 
-| 案 | 利点 | 欠点 | 採らない理由 |
-| --- | --- | --- | --- |
-| 確認のダイアログだけで外す | 手順が最も少ない | Entra の戻し忘れを防げない | 事故が見えないまま全員を締め出す |
-| 読み戻しの観測記録だけを根拠にする | 公式の Graph の値を使う | 管理者にスクリプトの実行とファイルの受け渡しを求める。観測は管理者の申告である（THREAT-104） | Ping より手間が増える |
-| IdMagic が Graph で確かめる | 公式の API で確かめられる | Entra のテナントへの接続、同意、資格情報が要る | Graph のクライアントを導入する作業と合わせて検討する（[#78](https://github.com/ambi/idmagic/issues/78)） |
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| 確認のダイアログだけで外す | 手順が最も少ない | Entra の戻し忘れを防げず、事故が見えないまま全員を締め出す |
+| 読み戻しの観測記録だけを根拠にする | 公式の Graph の値を使う | 管理者にスクリプトの実行とファイルの受け渡しを求め、Ping より手間が増える。観測は管理者の申告である（THREAT-104） |
+| IdMagic が Graph で確かめる | 公式の API で確かめられる | Entra のテナントへの接続、同意、資格情報が要る。Graph のクライアントを導入する作業と合わせて検討する（[#78](https://github.com/ambi/idmagic/issues/78)） |
 
 ### 結果と再検討の条件
 
@@ -216,6 +204,4 @@ IdMagic は Graph のクライアントを持たず、Entra の状態を自分�
 
 ### 関連する要件
 
-| 要件 | 機能仕様 |
-| --- | --- |
-| REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
+- [RP と Entra フェデレーションの管理](features/relying-party.md)：REQ-WSFEDERATION-001

@@ -1,15 +1,10 @@
 import { posix } from 'node:path'
 import { UI_PAGE_DIRECTORY as root } from '../../workspace/src/document-layout.ts'
 import { moduleFlow } from './ui-flow.ts'
-import type { UiCatalog } from './ui-pages.ts'
+import { defaultData, type UiCatalog } from './ui-pages.ts'
 
 type UiPage = UiCatalog['pages'][number]
-const areas: Record<string, string> = {
-  authentication: '認証',
-  account: 'アカウントポータル',
-  admin: '管理コンソール',
-  system: 'システムコンソール',
-}
+const userInterface = 'docs/design/application/user-interface.md'
 
 function cell(value: string): string {
   return value
@@ -51,68 +46,100 @@ function summary(pages: readonly UiPage[], path: string): string[] {
   ]
 }
 
+type UiAction = UiPage['actions'][number]
+type ActionColumn = {
+  name: string
+  value: (action: UiAction) => string
+  /** 省いた値を表す。すべての操作が当てはまる列は表に出さない。 */
+  isDefault?: (action: UiAction) => boolean
+}
+
+function actionTable(page: UiPage, destination: (id: string) => string): string[] {
+  const candidates: ActionColumn[] = [
+    { name: '操作', value: (action) => action.id },
+    {
+      name: '起点',
+      value: (action) => action.from,
+      isDefault: (action) => action.from === 'ready',
+    },
+    { name: '契機', value: (action) => cell(action.event) },
+    {
+      name: '条件',
+      value: (action) => cell(action.condition),
+      isDefault: (action) => action.condition === '常時',
+    },
+    {
+      name: 'API',
+      value: (action) =>
+        cell(
+          action.operations
+            .map((name) => name.replace(/^IdMagic\.(\w+)\.Operations\./, '$1.'))
+            .join('、') || 'なし',
+        ),
+      isDefault: (action) => action.operations.length === 0,
+    },
+    { name: '結果', value: (action) => cell(action.result) },
+    {
+      name: '到達先',
+      value: (action) => {
+        const target =
+          action.destination === page.id ? 'このページ' : destination(action.destination)
+        return action.toState === 'ready' ? target : `${target}（${action.toState}）`
+      },
+    },
+    {
+      name: 'データ',
+      value: (action) => cell(action.data),
+      isDefault: (action) => action.data === defaultData(action.mode),
+    },
+  ]
+  const columns = candidates.filter(({ isDefault }) => !isDefault || !page.actions.every(isDefault))
+  const row = (cells: string[]) => `| ${cells.join(' | ')} |`
+  return [
+    row(columns.map((column) => column.name)),
+    row(columns.map(() => '---')),
+    ...page.actions.map((action) => row(columns.map((column) => column.value(action)))),
+  ]
+}
+
 function detail(page: UiPage, catalog: UiCatalog): string {
   const path = pagePath(page)
-  const categoryPath = `${root}/${page.area}/${page.category}/README.md`
-  const modulePath = `docs/modules/${page.module}/pages/README.md`
-  const moduleName = catalog.moduleNames[page.module] ?? page.module
-  const lines = introduction(page.name, `${page.name}の操作と状態`)
+  const areaName = catalog.areas.find((one) => one.id === page.area)?.name ?? page.area
   const destinationLink = (id: string) => {
     const target = catalog.pages.find((one) => one.id === id)
     return target
       ? link(path, pagePath(target), target.name)
       : (catalog.destinations.find((one) => one.id === id)?.name ?? id)
   }
-  lines.push(
-    `${link(path, `docs/modules/${page.module}/README.md`, moduleName)} / ${link(path, modulePath, 'ページ一覧')} / ${page.name}`,
+  const lines = [
+    `# ${page.name}`,
     '',
-    `分類：${link(path, `${root}/${page.area}/README.md`, areas[page.area]!)} / ${link(path, categoryPath, page.categoryName)}`,
+    `${page.purpose.replace(/。$/, '')}。`,
     '',
-    `\`${page.id}\`　\`${page.path}\``,
+    `- URL：\`${page.path}\`（ID：\`${page.id}\`）`,
+    `- 分類：${link(path, `${root}/${page.area}/README.md`, areaName)} / ${link(path, `${root}/${page.area}/${page.category}/README.md`, page.categoryName)}`,
+    `- 入口：${cell(page.entry)}`,
+    `- 生成元：${link(path, page.source, 'pages.tsp')}（\`mise run generate-ui-pages\` で生成する。手で編集しない）`,
     '',
-    page.purpose,
+    '## 表示内容',
     '',
-    '| 項目 | 内容 |',
-    '| --- | --- |',
-    `| 主担当 | ${link(path, `docs/modules/${page.module}/README.md`, moduleName)} |`,
-    `| 利用者 | ${cell(page.actor)} |`,
-    `| 入口 | ${cell(page.entry)} |`,
-    `| 利用条件 | ${cell(page.context)} |`,
-    `| 表示内容 | ${cell(page.content.join('、'))} |`,
+    ...page.content.map((one) => `- ${cell(one)}`),
     '',
-    `利用手順は${link(path, modulePath, `${moduleName} のページ一覧`)}にまとめる。`,
+    '## 操作',
     '',
-    `個々の入力項目は実装の画面が持ち、受理範囲は API 契約と${link(path, 'docs/design/application/user-interface.md', '共通の UI 設計')}の検証の分担が定める。`,
+    ...actionTable(page, destinationLink),
     '',
-  )
-  lines.push(
-    '## 操作と結果の詳細',
-    '',
-    '| 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |',
-  )
-  for (const action of page.actions)
+  ]
+  const states = Object.entries(page.states).filter(([state]) => !page.commonStates.includes(state))
+  if (states.length)
     lines.push(
-      `| ${action.id} | ${action.from} | ${cell(action.event)} | ${cell(action.condition)} | ${cell(action.operations.join('、') || 'UI 内の操作')} | ${cell(action.result)} | ${destinationLink(action.destination)} / ${action.toState} | ${cell(action.data)} |`,
+      '## 固有の表示状態',
+      '',
+      '| 状態 | 表示 |',
+      '| --- | --- |',
+      ...states.map(([state, description]) => `| ${state} | ${cell(description)} |`),
+      '',
     )
-  lines.push('', '## 表示状態', '', '| 状態 | 表示 |', '| --- | --- |')
-  for (const [state, description] of Object.entries(page.states))
-    lines.push(`| ${state} | ${cell(description)} |`)
-  const applicationDirectory = posix.relative(posix.dirname(path), 'docs/design/application')
-  const references = page.references.map((reference) =>
-    reference.replaceAll('](user-interface.md', `](${applicationDirectory}/user-interface.md`),
-  )
-  lines.push(
-    '',
-    '## 関連する設計',
-    '',
-    `- ${link(path, page.source, 'TypeSpec の定義')}`,
-    `- ${link(path, 'docs/design/application/user-interface.md', '共通の UI 設計')}`,
-    ...references.map((reference) => `- ${reference}`),
-    '',
-    `${link(path, modulePath, `${moduleName}のページ一覧へ戻る`)}`,
-    '',
-  )
   return lines.join('\n')
 }
 
@@ -129,6 +156,26 @@ export function renderUiDocuments(catalog: UiCatalog): Map<string, string> {
   }
   const indexPath = `${root}/README.md`
   const index = introduction('UI ページ', '利用者の作業で分類したページ設計の入口')
+  index.push(
+    '## 個別ページの読み方',
+    '',
+    '個別ページには、そのページに固有の内容だけを示す。共通の内容は次の場所で読む。',
+    '',
+    '- 利用者と利用条件は、[領域](#領域)の索引が示す。',
+    `- 状態の名前と表示の仕方は、[共通の UI 設計](${posix.relative(root, userInterface)}#表示状態)が定める。`,
+    `- 入力項目は実装の画面が持つ。受理範囲は API 契約と[検証の分担](${posix.relative(root, userInterface)}#検証の分担)が定める。`,
+    '- 操作の表に列がなければ、どの操作もデフォルトの値を取る。',
+    '',
+    '| 列 | デフォルトの値 |',
+    '| --- | --- |',
+    '| 起点 | `ready` の状態 |',
+    '| 条件 | 常時 |',
+    '| API | なし。UI の中で完結する |',
+    `| データ | ページ内を更新する操作は${defaultData('data')}、ほかのページへ移る操作は${defaultData('navigation')} |`,
+    '',
+    '到達先に状態がなければ、`ready` へ移る。',
+    '',
+  )
   index.push('## 主担当のモジュール', '', '| モジュール | ページ数 |', '| --- | --- |')
   for (const module of new Set(catalog.pages.map((page) => page.module))) {
     const pages = catalog.pages.filter((page) => page.module === module)
@@ -139,7 +186,7 @@ export function renderUiDocuments(catalog: UiCatalog): Map<string, string> {
   }
   index.push('')
   index.push('## 領域', '', '| 領域 | カテゴリ | ページ数 |', '| --- | --- | --- |')
-  for (const [area, name] of Object.entries(areas)) {
+  for (const { id: area, name, actor, context } of catalog.areas) {
     const pages = catalog.pages.filter((page) => page.area === area)
     if (!pages.length) continue
     const areaPath = `${root}/${area}/README.md`
@@ -150,6 +197,10 @@ export function renderUiDocuments(catalog: UiCatalog): Map<string, string> {
     const areaLines = introduction(name, `${name}の作業カテゴリ`)
     areaLines.push(
       `${link(areaPath, indexPath, 'UI ページへ戻る')}`,
+      '',
+      '## 利用者と利用条件',
+      '',
+      `${actor}が使う。${context}`,
       '',
       '## 作業カテゴリ',
       '',
@@ -177,7 +228,7 @@ export function renderUiDocuments(catalog: UiCatalog): Map<string, string> {
     '',
     '## 共通の設計',
     '',
-    `- ${link(indexPath, 'docs/design/application/user-interface.md', 'UI の共通規則')}`,
+    `- ${link(indexPath, userInterface, 'UI の共通規則')}`,
     `- ${link(indexPath, 'docs/design/application/frontend.md', 'フロントエンド設計')}`,
     `- ${link(indexPath, 'docs/modules/frontend/pages/shared.md', '共通表示と外部の到達先')}`,
     '',

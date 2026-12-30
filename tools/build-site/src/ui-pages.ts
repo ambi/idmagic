@@ -9,6 +9,7 @@ import {
   NodeHost,
   resolveCompilerOptions,
   type Model,
+  type EnumMember,
   type EnumValue,
   type ModelProperty,
   type Operation,
@@ -22,13 +23,11 @@ type PageInfo = {
   area: string
   route?: string
   marker?: string
-  actor: string
   entry: string
-  context: string
   purpose: string
   content: string[]
-  references: string[]
 }
+type UiArea = { id: string; name: string; actor: string; context: string }
 type UiAction = {
   id: string
   event: string
@@ -57,9 +56,12 @@ type UiPage = PageInfo & {
   categoryName: string
   source: string
   states: Record<string, string>
+  /** 表示の仕方を共通の UI 設計が定める状態の名前。 */
+  commonStates: string[]
   actions: UiAction[]
 }
 export type UiCatalog = {
+  areas: UiArea[]
   pages: UiPage[]
   destinations: UiDestination[]
   routeNotes: RouteNote[]
@@ -105,6 +107,11 @@ export async function loadUiCatalog(root: string): Promise<UiCatalog> {
   return catalog
 }
 
+/** データの記述を省いた操作が渡すもの。 */
+export function defaultData(mode: string | undefined): string {
+  return mode === 'data' ? '対象の識別子と操作の入力値' : 'なし'
+}
+
 /** compiler が解決した参照を、文書生成と照合で使う値へ変換する。 */
 export function extractUiCatalog(program: Program, root: string): UiCatalog {
   const metadata = <T>(name: string, target: ModelProperty | Model): T | undefined =>
@@ -113,6 +120,15 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
     const type = model.properties.get(name)?.type
     if (type?.kind !== 'Model') throw new Error(`${getTypeName(model)}: ${name} がモデルではない`)
     return [...type.properties.values()]
+  }
+  /** 展開したプロパティの宣言元までたどり、共通の状態のモデルに属するかを調べる。 */
+  const isCommonState = (property: ModelProperty): boolean => {
+    let origin = property
+    while (origin.sourceProperty) origin = origin.sourceProperty
+    return (
+      origin.model !== undefined &&
+      getAutoDecoratorValue(program, 'IdMagicUi.commonStates', origin.model) !== undefined
+    )
   }
   const pageTargets = [
     ...getAutoDecoratorTargets(program, 'IdMagicUi.page').keys(),
@@ -140,8 +156,9 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
     if (!category) throw new Error(`${info.id}: UI のカテゴリがない`)
     if (target.type.kind !== 'Model') throw new Error(`${info.id}: ページがモデルではない`)
     const model = target.type
+    const stateProperties = properties(model, 'states')
     const states = Object.fromEntries(
-      properties(model, 'states').map((property) => {
+      stateProperties.map((property) => {
         if (property.type.kind !== 'String')
           throw new Error(`${info.id}: 状態の説明が文字列ではない`)
         return [property.name, property.type.value]
@@ -162,7 +179,7 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
         toState: 'ready',
         condition: '常時',
         mode: 'navigation',
-        data: 'なし',
+        data: defaultData(declared.mode),
         result: '移動先を表示する',
         ...declared,
         id: property.name,
@@ -184,8 +201,14 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
           : (info.area as { value: { name: string } }).value.name,
       source,
       states,
+      commonStates: stateProperties.filter(isCommonState).map((property) => property.name),
       actions,
     }
+  })
+  const areas = [...getAutoDecoratorTargets(program, 'IdMagicUi.areaInfo').keys()].map((target) => {
+    const member = target as EnumMember
+    const info = getAutoDecoratorValue(program, 'IdMagicUi.areaInfo', member)!.info
+    return { ...(info as Omit<UiArea, 'id'>), id: member.name }
   })
   const routeNotes = [...getAutoDecoratorTargets(program, 'IdMagicUi.route').keys()].map(
     (target) => metadata<RouteNote>('route', target as ModelProperty)!,
@@ -241,6 +264,7 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
     return { ...info, module, views, links }
   })
   return {
+    areas,
     pages,
     flows,
     moduleNames: {},

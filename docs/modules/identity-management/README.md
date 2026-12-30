@@ -76,9 +76,4 @@ User の変更は、このモジュールが宣言するポートで、通知を
 | 性能設計 | [IdManagement の性能](performance.md#実効ポリシーを超えるエクスポート) | 実効ポリシーを超えるエクスポートと、その品質要件の確かめ方 |
 | オブザーバビリティ設計 | [IdManagement のオブザーバビリティ](observability.md#経路) | ドメインイベント、監査の記録、下流への通知の経路と、確定との関係 |
 
-| 文書 | 内容 |
-| --- | --- |
-| [IdManagement の用語集](glossary.md) | このモジュールでの語義 |
-| [IdManagement の品質要件](quality.md) | このモジュールに割り当てた品質要件 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
-| [リスク](risks.md) | 既知の欠陥、技術的負債、受容したリスク |
+ほかの文書：[用語集](glossary.md)、[品質要件](quality.md)、[設計判断](decisions.md)、[リスク](risks.md)

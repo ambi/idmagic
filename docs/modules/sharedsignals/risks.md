@@ -1,7 +1,6 @@
 # SharedSignals のリスク
 
 この文書は、SharedSignals の既知の欠陥、技術的負債、受容したリスクを扱う。
-脅威は[脅威モデル](../../design/security/threat-model.md)に置く。
 
 | リスク | 現状 | 影響 |
 | --- | --- | --- |

@@ -32,12 +32,8 @@ Group の成員は関係タプルを読まず、判定のたびに IdManagement 
 
 | 設計領域 | 文書 | 内容 |
 | --- | --- | --- |
-| データ設計 | [AccessControl のデータ](data.md#集約)、[関係の判定の設計](features/check.md#データ) | Aggregate とその関係。書き込みのバージョンと永続化は関係の判定の設計が、テーブルの定義はスキーマファイルが扱う |
+| データ設計 | [AccessControl のデータ](data.md#集約)、[関係の判定の設計](features/check.md#データ) | Aggregate とその関係。書き込みのバージョンと永続化は関係の判定の設計が扱う |
 | セキュリティ設計 | [AccessControl のセキュリティ](security.md#パースの境界のファズテスト) | パースの境界のファズテスト |
 | 信頼性設計 | [関係の判定の設計](features/check.md#アーキテクチャ) | ストアの障害は判定不能として不許可にし、関係の判定の設計が扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [AccessControl の用語集](glossary.md) | このモジュールでの語義 |
-| [AccessControl の標準仕様](standards.md) | 採用する外部標準仕様 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
+ほかの文書：[用語集](glossary.md)、[標準仕様](standards.md)、[設計判断](decisions.md)

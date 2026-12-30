@@ -41,7 +41,7 @@ const stale = existing.filter((path) => path.endsWith('.md') && !documents.has(p
 for (const path of stale) {
   if (process.argv.includes('--check'))
     throw new Error(`${path}: UI の宣言に対応しない古い生成文書がある。`)
-  if (!(await snapshot.read(path)).includes('TypeSpec の UI 宣言から'))
+  if (!(await snapshot.read(path)).includes('mise run generate-ui-pages'))
     throw new Error(`${path}: 手書きの文書を生成物として削除できない。`)
   await rm(resolve(root, path))
 }

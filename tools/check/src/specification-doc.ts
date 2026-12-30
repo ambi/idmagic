@@ -532,7 +532,7 @@ export function validateDocument(path: string, source: string): SpecificationVal
 
 /**
  * 判断の記録の各部。背景と代替案のない判断は規則の言い換えと区別できず、再検討の条件の
- * ない判断は、いつ見直すべきかを読み手に残さない。
+ * ない判断は、いつ見直すべきかを読み手に残さない。関連する要件は、正当化する要件があるときだけ置く。
  */
 const DECISION_RECORD_SECTIONS = [
   '背景',
@@ -541,6 +541,7 @@ const DECISION_RECORD_SECTIONS = [
   '結果と再検討の条件',
   '関連する要件',
 ] as const
+const OPTIONAL_DECISION_RECORD_SECTIONS: readonly string[] = ['関連する要件']
 
 /** システムとモジュールの `decisions.md` の各判断（H2）が、記録の各部（H3）をこの順で一度ずつ持つことを確かめる。 */
 function validateDecisionRecords(source: string, findings: SpecificationFinding[]): void {
@@ -554,7 +555,7 @@ function validateDecisionRecords(source: string, findings: SpecificationFinding[
     )
     const line = lineAt(source, decision.index ?? 0)
     for (const expected of DECISION_RECORD_SECTIONS) {
-      if (!sections.includes(expected)) {
+      if (!sections.includes(expected) && !OPTIONAL_DECISION_RECORD_SECTIONS.includes(expected)) {
         findings.push({ line, message: `${title} must have the section ${expected}` })
       }
     }

@@ -22,11 +22,7 @@ JWT の発行、署名、イントロスペクションと失効には [OAuth2](
 | 設計領域 | 文書 | 内容 |
 | --- | --- | --- |
 | アプリケーション設計 | [ApiTokens のページ](pages/README.md#api-トークン) | 管理者と本人が API トークンを確認、発行するページの表示内容、状態と操作 |
-| データ設計 | [ApiTokens のデータ](data.md#集約) | Aggregate とその関係。テーブルの定義はスキーマファイルが扱う |
+| データ設計 | [ApiTokens のデータ](data.md#集約) | Aggregate とその関係 |
 | セキュリティ設計 | [API アクセストークンの認証と認可](features/authentication.md#概要)、[ApiTokens のセキュリティ](security.md#パースの境界のファズテスト) | 認証と認可の規則はAPI アクセストークンの認証と認可が、スコープの割り当ては TypeSpec が、パースの境界のファズテストと共有の拒否の宣言は ApiTokens のセキュリティが扱う |
 
-| 文書 | 内容 |
-| --- | --- |
-| [ApiTokens の用語集](glossary.md) | このモジュールでの語義 |
-| [ApiTokens の標準仕様](standards.md) | 採用する外部標準仕様 |
-| [設計判断](decisions.md) | 代替案を比べた重要な判断 |
+ほかの文書：[用語集](glossary.md)、[標準仕様](standards.md)、[設計判断](decisions.md)
