@@ -359,7 +359,6 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		AccountIdentity:         authentication.AccountIdentity(authenticator),
 		PasswordHasher:          d.Authentication.PasswordHasher,
-		PasswordHistoryRepo:     d.Authentication.PasswordHistoryRepo,
 		Deps:                    d.Deps,
 		Authenticator:           authenticator,
 		Reactor:                 revocationReactor,

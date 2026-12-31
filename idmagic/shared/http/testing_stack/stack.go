@@ -579,7 +579,7 @@ func WithAccountApi() Option {
 // 発行済みトークンを無効と判定する。エポックの保存先が nil だと反応器は何もしない。
 func WithAgentRevocation() Option {
 	return func(b *builder) {
-		idmModule := idmanagement.NewPostgresModule(b.db).WithStopRevocation(sharedsignals.RecordStopInTx)
+		idmModule := idmanagement.NewPostgresModule(b.db).WithStopRevocation(sharedsignals.RecordStopInTx).WithPasswordHistory(authentication.PasswordHistoryWriterInTx)
 		b.stack.WorkloadIdentity = workloadidentity.NewPostgresModule(b.db)
 		b.stack.SharedSignals = sharedsignals.NewPostgresModule(b.db)
 		b.stack.Agents = idmModule.AgentRepo
@@ -752,7 +752,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 
 	keyStore := testing_keys.NewPostgresKeyStore(db)
 	tenants := tenancy.NewPostgresModule(db).TenantRepo
-	idmModule := idmanagement.NewPostgresModule(db).WithStopRevocation(sharedsignals.RecordStopInTx)
+	idmModule := idmanagement.NewPostgresModule(db).WithStopRevocation(sharedsignals.RecordStopInTx).WithPasswordHistory(authentication.PasswordHistoryWriterInTx)
 	const otherTenantID = "00000000-0000-4000-8000-000000000103"
 	provider, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
@@ -846,7 +846,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 			DeviceCodeStore: b.deps.OAuth2.DeviceCodeStore, ApprovalRequestStore: b.deps.OAuth2.ApprovalRequestStore,
 			UserCredentials: b.deps.Authentication.UserCredentials(), TrustedDevices: b.deps.Authentication.UserDeviceRevoker(),
 			ValidateInitialPassword: authentication.ValidateInitialPassword,
-			PasswordHasher:          b.deps.Authentication.PasswordHasher, PasswordHistoryRepo: b.deps.Authentication.PasswordHistoryRepo,
+			PasswordHasher:          b.deps.Authentication.PasswordHasher,
 		}
 		if b.stack.Sessions != nil {
 			lifecycle.SessionStore = b.stack.Sessions.Store

@@ -9,6 +9,8 @@ import (
 )
 
 type Querier interface {
+	// 評価した後に規則が変わっていれば加えない。変えた側が予約した全件の再評価が、この User も評価する。
+	AddDynamicMembership(ctx context.Context, arg AddDynamicMembershipParams) (int64, error)
 	AdvanceUserPurge(ctx context.Context, arg AdvanceUserPurgeParams) (int64, error)
 	// 削除されていない User の、属性 attribute_key の空でない文字列の値を写す。重なりは主キーが拒否する。
 	CopyUniqueAttributeValues(ctx context.Context, arg CopyUniqueAttributeValuesParams) error
@@ -32,6 +34,8 @@ type Querier interface {
 	FindUserByUsername(ctx context.Context, arg FindUserByUsernameParams) (*User, error)
 	InsertEmailChangeToken(ctx context.Context, arg InsertEmailChangeTokenParams) error
 	InsertUserUniqueAttributeValue(ctx context.Context, arg InsertUserUniqueAttributeValueParams) error
+	// User を評価する規則と、その User の今の所属。is_current は、所属が規則の現在のバージョンによるかを表す。
+	ListDynamicMemberships(ctx context.Context, arg ListDynamicMembershipsParams) ([]*ListDynamicMembershipsRow, error)
 	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
 	// Pending deletions and tombstones whose purge has not finished. The grace
 	// period is decided by the caller.
@@ -50,11 +54,17 @@ type Querier interface {
 	ListUsersByTenantPageEnd(ctx context.Context, arg ListUsersByTenantPageEndParams) ([]*User, error)
 	ListUsersByTenantPageEndFiltered(ctx context.Context, arg ListUsersByTenantPageEndFilteredParams) ([]*User, error)
 	ListUsersByTenantPageFiltered(ctx context.Context, arg ListUsersByTenantPageFilteredParams) ([]*User, error)
+	LockDynamicMemberships(ctx context.Context, tenantID string) error
+	// 規則を読む User の変更が確定まで取り、全件の再評価に自分の確定を待たせる。
+	LockDynamicMembershipsShared(ctx context.Context, tenantID string) error
+	// 規則の無効化は Group を排他してから所属を外す。同じ順に固定し、待ち合いを避ける。
+	LockGroupsForMembership(ctx context.Context, groupIds []string) (int64, error)
 	// unique の属性の集合を変える保存は排他の固定を取り、交差する User の保存を待たせる。
 	LockUniqueAttributeValuesExclusive(ctx context.Context, tenantID string) error
 	// User の保存は共有の固定を取り、unique の属性の集合を変えるスキーマの保存と交差しない。
 	LockUniqueAttributeValuesShared(ctx context.Context, tenantID string) error
 	MarkEmailChangeTokenUsed(ctx context.Context, arg MarkEmailChangeTokenUsedParams) (*MarkEmailChangeTokenUsedRow, error)
+	RemoveUserFromGroups(ctx context.Context, arg RemoveUserFromGroupsParams) error
 	SaveTenantUserAttributeSchema(ctx context.Context, arg SaveTenantUserAttributeSchemaParams) error
 	UpdateUser(ctx context.Context, arg UpdateUserParams) error
 }

@@ -52,7 +52,6 @@ func TestUniqueAttributeValuesStayUniqueOnEveryWrite(t *testing.T) {
 		UserRepo:                users,
 		AttrSchemaRepo:          schemas,
 		PasswordHasher:          testing_passwords.NewHasher(),
-		PasswordHistoryRepo:     authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 		Emit:                    func(spec.DomainEvent) error { return nil },
 	}
 	// 管理者による作成は属性を受け取らないので、作ってから管理者の更新で値を付ける。

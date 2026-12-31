@@ -7,7 +7,6 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -31,7 +30,7 @@ type newUser struct {
 
 // createUser は、User を作るすべての経路が共有する検証と作用をまとめる (REQ-IDMANAGEMENT-089)。
 // CSV の適用は一行ずつ不可分に確定する別のコミッターを通るので、ここを通らず、
-// 同じ比較キーと syncDynamicGroups を使う。
+// 同じ比較キーを使う。動的グループの所属は、どちらの経路でも保存先が User と一緒に確定する。
 func createUser(ctx context.Context, deps AdminUserDeps, in newUser, now time.Time) (*userdomain.User, error) {
 	user := in.User
 	if err := ensureUserIdentityAvailable(ctx, deps.UserRepo, user.TenantID, "", user.PreferredUsername, user.Email); err != nil {
@@ -80,18 +79,15 @@ func createUser(ctx context.Context, deps AdminUserDeps, in newUser, now time.Ti
 		return nil, err
 	}
 	defer reservation.Release(ctx)
-	if err := deps.UserRepo.Create(ctx, &user); err != nil {
+	if in.PasswordHistoryHash == "" {
+		err = deps.UserRepo.Create(ctx, &user)
+	} else {
+		err = deps.UserRepo.CreateWithPasswordHistory(ctx, &user, in.PasswordHistoryHash)
+	}
+	if err != nil {
 		return nil, err
 	}
 	reservation.Keep()
-	if err := syncDynamicGroups(ctx, deps, &user, now); err != nil {
-		return nil, err
-	}
-	if in.PasswordHistoryHash != "" {
-		if err := deps.PasswordHistoryRepo.Add(ctx, user.ID, in.PasswordHistoryHash, now); err != nil {
-			return nil, err
-		}
-	}
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.UserCreated{At: now, TenantID: user.TenantID, ActorUserID: in.ActorUserID, TargetUserID: user.ID}); err != nil {
 		return nil, err
 	}
@@ -134,13 +130,4 @@ func normalizeEmail(email *string) *string {
 		return nil
 	}
 	return &trimmed
-}
-
-// syncDynamicGroups は User を有効な動的グループの規則で評価し直す。
-// GroupRepo が未配線なら何もしない。
-func syncDynamicGroups(ctx context.Context, deps AdminUserDeps, user *userdomain.User, now time.Time) error {
-	if deps.GroupRepo == nil {
-		return nil
-	}
-	return groupusecases.SyncDynamicGroupsForUser(ctx, groupusecases.DynamicGroupDeps{GroupRepo: deps.GroupRepo, UserRepo: deps.UserRepo, SchemaRepo: deps.AttrSchemaRepo}, user, now)
 }

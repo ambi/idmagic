@@ -43,14 +43,13 @@ import (
 func TestCreateUpdateAndDisableUser(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	userRepo := pgstore.NewUserRepository(t)
-	historyRepo := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	var events []spec.DomainEvent
 	deps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
-		UserRepo:                userRepo, PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
+		UserRepo:                userRepo, PasswordHasher: hasher,
 		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		Emit:            func(event spec.DomainEvent) error { events = append(events, event); return nil },
 	}
@@ -340,7 +339,6 @@ func TestUpdateUserExtraFieldsAndNoop(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 	}
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
 	user, err := userusecases.CreateUser(ctx, deps, userusecases.CreateUserInput{
@@ -402,7 +400,6 @@ func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                repo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 	}, userusecases.CreateUserInput{
 		PreferredUsername: "bob", Password: "initial-password-9182",
 	})
@@ -427,8 +424,7 @@ func TestCreateUser_rejectsWhenHardQuotaExceeded(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                repo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
-		QuotaRepo:           quotaRepo,
+		QuotaRepo: quotaRepo,
 	}
 	now := time.Now().UTC()
 	if _, err := userusecases.CreateUser(ctx, deps, userusecases.CreateUserInput{
@@ -468,8 +464,7 @@ func TestDeleteUser_decrementsQuotaUsage(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authenticationModule.UserCredentials(),
 		UserRepo:                repo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authenticationModule.PasswordHistoryRepo,
-		QuotaRepo:           quotaRepo,
+		QuotaRepo: quotaRepo,
 	}
 	now := time.Now().UTC()
 	user, err := userusecases.CreateUser(ctx, deps, userusecases.CreateUserInput{
@@ -507,7 +502,7 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 		UserCredentials:         authentication.Module{PasswordHistoryRepo: historyRepo, MfaFactorRepo: mfaRepo}.UserCredentials(),
 		UserRepo:                userRepo, ConsentRepo: consentRepo, RefreshStore: refreshStore,
 		DeviceCodeStore: deviceStore, SessionStore: sessionStore,
-		PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
+		PasswordHasher:  hasher,
 		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		Emit:            func(event spec.DomainEvent) error { events = append(events, event); return nil },
 	}
@@ -690,8 +685,7 @@ func softDeleteTestDeps(t *testing.T, events *[]spec.DomainEvent) (userusecases.
 		UserCredentials:         authenticationModule.UserCredentials(),
 		UserRepo:                userRepo, ConsentRepo: consentRepo,
 		RefreshStore: oauth2.NewPostgresModule(pgstore.DB(t)).RefreshStore, SessionStore: authenticationModule.SessionStore,
-		PasswordHistoryRepo: authenticationModule.PasswordHistoryRepo,
-		Emit:                func(event spec.DomainEvent) error { *events = append(*events, event); return nil },
+		Emit: func(event spec.DomainEvent) error { *events = append(*events, event); return nil },
 	}
 	return deps, consentRepo, userRepo
 }
@@ -929,8 +923,7 @@ func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authenticationModule.UserCredentials(),
 		UserRepo:                pgstore.NewUserRepository(t), PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authenticationModule.PasswordHistoryRepo,
-		QuotaRepo:           quotaRepo, ConsentRepo: consentRepo,
+		QuotaRepo: quotaRepo, ConsentRepo: consentRepo,
 	}
 	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 	user, err := userusecases.CreateUser(ctx, deps, userusecases.CreateUserInput{

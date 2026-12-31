@@ -41,14 +41,9 @@ func (c UserImportRowCommitter) CommitUserImportRow(ctx context.Context, mutatio
 		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // commit path makes rollback a no-op
-	if mutation.ConsumesUserQuota {
-		if err := c.quotasInTx(tx).CheckAndIncrement(ctx, mutation.After.TenantID, tenancydomain.ResourceUsers, 1); err != nil {
-			return nil, err
-		}
-	}
 	stored := mutation.After
 	if mutation.Before == nil {
-		err = internalSaveUser(ctx, tx, stored, createUserRow)
+		err = createUserInTx(ctx, tx, stored)
 	} else {
 		stored, err = updateUserInTx(ctx, tx, mutation.Before.ID, func(current *userdomain.User) (bool, error) {
 			userdomain.ApplyImportedChanges(current, *mutation.Before, *mutation.After)
@@ -60,6 +55,12 @@ func (c UserImportRowCommitter) CommitUserImportRow(ctx context.Context, mutatio
 	}
 	if err != nil {
 		return nil, err
+	}
+	// 使用量の行は最後に固定する。動的グループの規則の変更は、Group、使用量の順に固定する。
+	if mutation.ConsumesUserQuota {
+		if err := c.quotasInTx(tx).CheckAndIncrement(ctx, mutation.After.TenantID, tenancydomain.ResourceUsers, 1); err != nil {
+			return nil, err
+		}
 	}
 	if mutation.PasswordHistoryHash != "" {
 		if err := c.historyInTx(tx).Add(ctx, mutation.After.ID, mutation.PasswordHistoryHash, mutation.Now); err != nil {

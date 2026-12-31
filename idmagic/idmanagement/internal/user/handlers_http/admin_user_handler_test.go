@@ -316,7 +316,6 @@ func newAdminUserHandler(
 ) (*echo.Echo, *pgstore.UserRepository) {
 	t.Helper()
 	repo := pgstore.NewUserRepository(t)
-	history := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	now := time.Now().UTC()
 	for _, user := range []*userdomain.User{
@@ -340,7 +339,7 @@ func newAdminUserHandler(
 		},
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{
-				ConsentRepo: oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo, PasswordHasher: hasher, PasswordHistoryRepo: history,
+				ConsentRepo: oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo, PasswordHasher: hasher,
 			},
 			ClientRepo:  oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo,
 			EmailSender: mockEmailSender{},

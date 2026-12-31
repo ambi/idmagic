@@ -75,7 +75,6 @@ type Deps struct {
 	ValidateInitialPassword func(ctx context.Context, password string, identifiers ...string) error
 	AccountIdentity         AccountIdentity
 	PasswordHasher          userports.PasswordHasher
-	PasswordHistoryRepo     userports.PasswordHistoryWriter
 	// SessionStore は匿名化 cascade がログインセッションを消す先である。nil なら消さない。
 	SessionStore          userports.SessionPurger
 	EmailChangeTokenStore userports.EmailChangeTokenStore

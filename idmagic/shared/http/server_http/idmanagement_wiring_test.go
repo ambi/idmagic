@@ -53,7 +53,7 @@ type idmWiringServer struct {
 // CSRF の組は Authentication のアカウントの経路から受け取る。
 func newIdmWiringServer(t *testing.T, deps httpadapter.Deps) *idmWiringServer {
 	t.Helper()
-	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).WithPasswordHistory(authentication.PasswordHistoryWriterInTx).UserRepo
 	now := time.Now().UTC()
 	for _, user := range []*userdomain.User{
 		{
@@ -195,7 +195,6 @@ func TestAdminUserAPIPurgeDestroysWebAuthnCredentialsAndRecoveryCodes(t *testing
 	server := newIdmWiringServer(t, httpadapter.Deps{
 		Authentication: authentication.Module{
 			PasswordHasher:         testing_passwords.NewHasher(),
-			PasswordHistoryRepo:    pgAuthn(t).PasswordHistoryRepo,
 			WebAuthnCredentialRepo: fixture.credentials,
 			RecoveryCodeRepo:       fixture.recovery,
 		},

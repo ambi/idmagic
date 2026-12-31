@@ -13,8 +13,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	grouppostgres "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_postgres"
-	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -62,8 +60,7 @@ func TestUserImportApplyRecordsUserCreatedAuditEvent(t *testing.T) {
 	}
 	result, err := userusecases.ApplyUserImport(tenantports.WithTenant(ctx, tenant, "", ""), userusecases.UserImportApplyDeps{
 		Plan: planDeps, Committer: NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx), PasswordHasher: testing_passwords.NewHasher(),
-		DynamicGroups: groupusecases.DynamicGroupDeps{GroupRepo: &grouppostgres.GroupRepository{Pool: db}, UserRepo: userRepo},
-		Emit:          func(spec.DomainEvent) error { return nil },
+		Emit: func(spec.DomainEvent) error { return nil },
 	}, strings.NewReader("preferred_username,email,name,roles\nalice,alice@example.com,Alice,admin\n"), idmdomain.DefaultCSVTransferPolicy(), "admin-actor", now, nil)
 	if err != nil {
 		t.Fatalf("run user import apply: %v", err)

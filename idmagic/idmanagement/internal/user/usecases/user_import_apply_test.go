@@ -12,7 +12,6 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -65,8 +64,8 @@ func TestApplyUserImportCommitsEachRowAtomicallyAndContinuesAfterFailure(t *test
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      committer,
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
-		Emit: discardImportEvents,
+		PasswordHasher: importTestHasher{},
+		Emit:           discardImportEvents,
 	}
 	csv := "id,email,roles,required_actions,attr:department\n" +
 		pgstore.ID("user-alice") + ",new-alice@example.com,admin|support,verify_email,Engineering\n" +
@@ -124,8 +123,8 @@ func TestApplyUserImportCreateIncludesCredentialHistoryRequiredActionAndQuotaInO
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      committer,
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
-		Emit: discardImportEvents,
+		PasswordHasher: importTestHasher{},
+		Emit:           discardImportEvents,
 	}
 
 	summary, rows, err := applyUserImportForTest(importPlannerContext(), deps, "preferred_username,email\nalice,alice@example.com\n")
@@ -159,24 +158,11 @@ func TestApplyUserImportEvaluatesDynamicGroups(t *testing.T) {
 	unchanged.Attributes["department"] = userdomain.AttributeValue{Type: idmdomain.AttributeTypeString, String: &engineering}
 	repo.Seed(unchanged)
 	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
-	groups := pgstore.NewGroupRepository(t)
-	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
-	if err := groups.Create(ctx, &groupdomain.Group{
-		ID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Name: "dyn-eng", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := testing_put.DynamicRule(ctx, groups, &groupdomain.DynamicGroupRule{
-		GroupID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Expression: `user.department == "Engineering"`,
-		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	groups := importEngineeringGroup(t)
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx),
 		PasswordHasher: importTestHasher{},
-		DynamicGroups:  groupusecases.DynamicGroupDeps{GroupRepo: groups, UserRepo: repo},
 		Emit:           discardImportEvents,
 	}
 	csv := "preferred_username,attr:department\n" +
@@ -212,18 +198,85 @@ func TestApplyUserImportEvaluatesDynamicGroups(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-IDMANAGEMENT-004, REQ-IDMANAGEMENT-122: CSV の適用が、所属を書けない行の User も変えず、再適用で両方を確定すること。
+func TestApplyUserImportCommitsEachRowWithItsMemberships(t *testing.T) {
+	ctx, db := importPlannerContext(), pgstore.DB(t)
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
+	groups := importEngineeringGroup(t)
+	deps := UserImportApplyDeps{
+		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
+		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx),
+		PasswordHasher: importTestHasher{},
+		Emit:           discardImportEvents,
+	}
+	const csv = "preferred_username,attr:department\ncarol,Engineering\nalice,Engineering\n"
+	exec := func(statement string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const drop = "DROP TRIGGER IF EXISTS refuse_import_members ON group_members"
+	exec("CREATE OR REPLACE FUNCTION refuse_import_members() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$")
+	exec("CREATE TRIGGER refuse_import_members BEFORE INSERT ON group_members FOR EACH ROW EXECUTE FUNCTION refuse_import_members()")
+	t.Cleanup(func() { _, _ = db.Exec(context.Background(), drop) })
+
+	summary, rows, err := applyUserImportForTest(ctx, deps, csv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.RejectedRows != 2 || rows[0].Error == nil || rows[0].Error.Code != "apply_failed" {
+		t.Fatalf("summary=%+v rows=%+v, want two apply_failed rows", summary, rows)
+	}
+	if carol, err := repo.FindByUsername(ctx, pgstore.ID("acme"), "carol"); err != nil || carol != nil {
+		t.Fatalf("失敗した行が User を作った: %+v err=%v", carol, err)
+	}
+	alice, err := repo.FindBySub(ctx, pgstore.ID("user-alice"))
+	if err != nil || *alice.Attributes["department"].String != "Old" {
+		t.Fatalf("失敗した行が User を変えた: %+v err=%v", alice, err)
+	}
+	usage, err := tenancy.NewQuotaRepository(db).GetUsage(ctx, pgstore.ID("acme"))
+	if err != nil || usage.Users != 0 {
+		t.Fatalf("失敗した行の後の使用量=%+v err=%v", usage, err)
+	}
+
+	exec(drop)
+	if summary, _, err = applyUserImportForTest(ctx, deps, csv); err != nil || summary.CreatedRows != 1 || summary.UpdatedRows != 1 {
+		t.Fatalf("再適用: summary=%+v err=%v", summary, err)
+	}
+	members, err := groups.ListMembersByGroup(ctx, pgstore.ID("acme"), pgstore.ID("dyn-eng"))
+	if err != nil || len(members) != 2 {
+		t.Fatalf("members=%+v err=%v, want 2", members, err)
+	}
+}
+
+// importEngineeringGroup は、department が Engineering の User を所属させる動的グループを置く。
+func importEngineeringGroup(t *testing.T) *pgstore.GroupRepository {
+	t.Helper()
+	ctx := importPlannerContext()
+	groups := pgstore.NewGroupRepository(t)
+	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
+	if err := groups.Create(ctx, &groupdomain.Group{
+		ID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Name: "dyn-eng", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := testing_put.DynamicRule(ctx, groups, &groupdomain.DynamicGroupRule{
+		GroupID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Expression: `user.department == "Engineering"`,
+		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return groups
+}
+
 func containsRequiredAction(actions []idmdomain.RequiredAction, want idmdomain.RequiredAction) bool {
 	return slices.Contains(actions, want)
 }
 
 // discardImportEvents は、発行するイベントを見ないテストの発行先である。
 func discardImportEvents(spec.DomainEvent) error { return nil }
-
-// importDynamicGroups は動的グループの規則を持たないテナントの評価の依存を返す。
-func importDynamicGroups(t *testing.T, repo *pgstore.UserRepository) groupusecases.DynamicGroupDeps {
-	t.Helper()
-	return groupusecases.DynamicGroupDeps{GroupRepo: pgstore.NewGroupRepository(t), UserRepo: repo}
-}
 
 // conflictingRowCommitter は、指定したユーザー名の行の確定を unique の属性の重なりで失敗させる。
 type conflictingRowCommitter struct{ username string }
@@ -243,8 +296,8 @@ func TestApplyUserImportRejectsARowWhoseUniqueValueIsTaken(t *testing.T) {
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      conflictingRowCommitter{username: "bob"},
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
-		Emit: discardImportEvents,
+		PasswordHasher: importTestHasher{},
+		Emit:           discardImportEvents,
 	}
 	csv := "id,attr:department\n" + pgstore.ID("user-alice") + ",Engineering\n" + pgstore.ID("user-bob") + ",Engineering\n"
 
@@ -273,7 +326,7 @@ func TestApplyUserImportEmitsQuotaExceededForEachRowRefusedByTheUsersQuota(t *te
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx),
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
+		PasswordHasher: importTestHasher{},
 		Emit: func(event spec.DomainEvent) error {
 			events = append(events, event)
 			return nil

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -161,7 +163,7 @@ type DynamicGroupReconcileParams struct {
 // evaluateDynamicGroupNow は、ジョブを使わずに規則の全件の再評価を終える。
 func evaluateDynamicGroupNow(ctx context.Context, deps DynamicGroupDeps, rule *groupdomain.DynamicGroupRule, now time.Time) error {
 	result, err := ReconcileDynamicGroup(ctx, deps, rule, now)
-	if err != nil {
+	if err != nil || result.RuleChanged {
 		return err
 	}
 	return idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicMembershipEvaluated{At: now, TenantID: rule.TenantID, GroupID: rule.GroupID, RuleVersion: rule.Version, AddedCount: result.Added, RemovedCount: result.Removed, UnchangedCount: result.Unchanged, ErrorCount: result.Errors})
@@ -185,6 +187,9 @@ func DynamicGroupReconcileHandler(deps DynamicGroupDeps) func(context.Context, *
 		result, err := ReconcileDynamicGroup(ctx, deps, rule, clock.Now())
 		if err != nil {
 			return nil, err
+		}
+		if result.RuleChanged {
+			return json.Marshal(result)
 		}
 		if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicMembershipEvaluated{At: clock.Now(), TenantID: rule.TenantID, GroupID: rule.GroupID, RuleVersion: rule.Version, AddedCount: result.Added, RemovedCount: result.Removed, UnchangedCount: result.Unchanged, ErrorCount: result.Errors}); err != nil {
 			return nil, err
@@ -248,58 +253,18 @@ func PreviewDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, groupID
 	return out, nil
 }
 
-type DynamicReconcileResult struct{ Added, Removed, Unchanged, Errors int }
-
-func SyncDynamicGroupsForUser(ctx context.Context, deps DynamicGroupDeps, user *userdomain.User, now time.Time) error {
-	rules, err := deps.GroupRepo.ListDynamicRules(ctx, user.TenantID)
-	if err != nil {
-		return err
-	}
-	defs, err := effectiveRuleDefs(ctx, deps, user.TenantID)
-	if err != nil {
-		return err
-	}
-	for _, rule := range rules {
-		members, err := deps.GroupRepo.ListMembersByGroup(ctx, user.TenantID, rule.GroupID)
-		if err != nil {
-			return err
-		}
-		var existing *groupdomain.GroupMember
-		for _, member := range members {
-			if member.UserID == user.ID {
-				existing = member
-				break
-			}
-		}
-		matched := false
-		if rule.Enabled {
-			compiled, compileErr := groupdomain.CompileDynamicGroupRule(rule.Expression, defs)
-			if compileErr == nil {
-				matched, _ = compiled.Evaluate(*user)
-			}
-		}
-		valid := existing != nil && existing.Source == groupdomain.MembershipSourceDynamicRule && existing.RuleVersion != nil && *existing.RuleVersion == rule.Version
-		if matched && valid {
-			continue
-		}
-		if existing != nil {
-			if _, err := deps.GroupRepo.RemoveMember(ctx, user.TenantID, rule.GroupID, user.ID); err != nil {
-				return err
-			}
-		}
-		if matched {
-			version := rule.Version
-			if _, err := deps.GroupRepo.AddMember(ctx, &groupdomain.GroupMember{GroupID: rule.GroupID, UserID: user.ID, Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: &version, CreatedAt: idmusecases.NormalizedNow(now)}); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+type DynamicReconcileResult struct {
+	Added, Removed, Unchanged, Errors int
+	// RuleChanged は、途中で規則が変わり、残りを評価しなかったことを表す。残りは新しいバージョンの再評価が行う。
+	RuleChanged bool `json:"-"`
 }
 
-// ReconcileDynamicGroup は、有効な規則の全件を再評価する。
+// ReconcileDynamicGroup は、有効な規則の全件を再評価する。途中で規則が変わったら、残りを評価せずに終える。
 func ReconcileDynamicGroup(ctx context.Context, deps DynamicGroupDeps, rule *groupdomain.DynamicGroupRule, now time.Time) (DynamicReconcileResult, error) {
 	var result DynamicReconcileResult
+	if err := deps.UserRepo.AwaitMembershipWrites(ctx, rule.TenantID); err != nil {
+		return result, err
+	}
 	members, err := deps.GroupRepo.ListMembersByGroup(ctx, rule.TenantID, rule.GroupID)
 	if err != nil {
 		return result, err
@@ -320,44 +285,36 @@ func ReconcileDynamicGroup(ctx context.Context, deps DynamicGroupDeps, rule *gro
 	if err != nil {
 		return result, err
 	}
-	seen := map[string]bool{}
+	// 読んだ User で、所属を変える必要がある User だけを選ぶ。変える直前に、最新の User で評価し直す。
+	var stale []string
 	for _, user := range users {
 		matched, evalErr := compiled.Evaluate(*user)
 		if evalErr != nil {
 			result.Errors++
 			matched = false
 		}
-		seen[user.ID] = true
 		existing := current[user.ID]
+		delete(current, user.ID)
 		valid := existing != nil && existing.Source == groupdomain.MembershipSourceDynamicRule && existing.RuleVersion != nil && *existing.RuleVersion == rule.Version
-		if matched && valid {
+		switch {
+		case matched && valid:
 			result.Unchanged++
-			continue
-		}
-		if existing != nil {
-			if _, err := deps.GroupRepo.RemoveMember(ctx, rule.TenantID, rule.GroupID, user.ID); err != nil {
-				return result, err
-			}
-			result.Removed++
-		}
-		if matched {
-			version := rule.Version
-			added, err := deps.GroupRepo.AddMember(ctx, &groupdomain.GroupMember{GroupID: rule.GroupID, UserID: user.ID, Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: &version, CreatedAt: now})
-			if err != nil {
-				return result, err
-			}
-			if added {
-				result.Added++
-			}
+		case matched || existing != nil:
+			stale = append(stale, user.ID)
 		}
 	}
-	for id := range current {
-		if !seen[id] {
-			if _, err := deps.GroupRepo.RemoveMember(ctx, rule.TenantID, rule.GroupID, id); err != nil {
-				return result, err
-			}
-			result.Removed++
+	stale = append(stale, slices.Sorted(maps.Keys(current))...)
+	for _, id := range stale {
+		change, err := deps.UserRepo.ReevaluateMemberships(ctx, rule.TenantID, id, &userports.RuleVersion{GroupID: rule.GroupID, Version: rule.Version}, now)
+		if err != nil {
+			return result, err
 		}
+		if change.RuleChanged {
+			result.RuleChanged = true
+			return result, nil
+		}
+		result.Added += change.Added
+		result.Removed += change.Removed
 	}
 	return result, nil
 }

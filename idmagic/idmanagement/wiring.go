@@ -64,6 +64,18 @@ func (m Module) WithStopRevocation(record func(ctx context.Context, tx pgx.Tx, e
 	return m
 }
 
+// WithPasswordHistory は、User の作成と同じ Tx で、historyInTx の書き込み先に初期パスワードの履歴を残させる。
+func (m Module) WithPasswordHistory(historyInTx func(pgx.Tx) userports.PasswordHistoryWriter) Module {
+	users, ok := m.UserRepo.(*userpostgres.UserRepository)
+	if !ok || historyInTx == nil {
+		panic("idmanagement: password history requires PostgreSQL users and a transactional writer")
+	}
+	recording := *users
+	recording.HistoryInTx = historyInTx
+	m.UserRepo = &recording
+	return m
+}
+
 // PostgresImportDeps は、CSV の行と同じ Tx に参加する所有者の操作である。
 type PostgresImportDeps struct {
 	QuotasInTx  func(pgx.Tx) tenantports.QuotaRepository
@@ -121,7 +133,7 @@ func (m Module) RegisterJobHandlers(registry jobsports.HandlerRegistrar, d JobHa
 	userImport := userusecases.UserImportJobDeps{
 		Artifacts: m.CSVArtifacts, Jobs: d.Jobs, Plan: userPlan,
 		Apply: userusecases.UserImportApplyDeps{
-			Plan: userPlan, Committer: m.UserImportCommitter, PasswordHasher: d.PasswordHasher, DynamicGroups: dynamicGroups,
+			Plan: userPlan, Committer: m.UserImportCommitter, PasswordHasher: d.PasswordHasher,
 			Emit: d.Emit,
 		},
 		Policy: policy,
@@ -195,7 +207,6 @@ type LifecycleDeps struct {
 	TrustedDevices          userports.UserDeviceRevoker
 	ValidateInitialPassword func(ctx context.Context, password string, identifiers ...string) error
 	PasswordHasher          userports.PasswordHasher
-	PasswordHistoryRepo     userports.PasswordHistoryWriter
 }
 
 // UserLifecycleCommands は、管理 API の外から User を止める操作である。組み立ての地点が名前で受け取れるよう公開する。
@@ -223,7 +234,7 @@ func requireRevocation(revocation userports.AccessRevocationReactor) userports.A
 
 func (m Module) adminUserDeps(d LifecycleDeps, emit func(spec.DomainEvent) error) userusecases.AdminUserDeps {
 	return userusecases.AdminUserDeps{
-		UserRepo: m.UserRepo, GroupRepo: m.GroupRepo, AgentRepo: m.AgentRepo,
+		UserRepo: m.UserRepo, AgentRepo: m.AgentRepo,
 		AttrSchemaRepo:       d.AttrSchemaRepo,
 		RoleDefinitions:      m.RoleDefinitions,
 		ProvisioningNotifier: m.ProvisioningNotifier,
@@ -232,9 +243,9 @@ func (m Module) adminUserDeps(d LifecycleDeps, emit func(spec.DomainEvent) error
 		SessionStore: d.SessionStore, UserCredentials: d.UserCredentials,
 		TrustedDevices:          d.TrustedDevices,
 		ValidateInitialPassword: d.ValidateInitialPassword,
-		PasswordHasher:          d.PasswordHasher, PasswordHistoryRepo: d.PasswordHistoryRepo,
-		QuotaRepo: d.QuotaRepo,
-		Emit:      emit,
+		PasswordHasher:          d.PasswordHasher,
+		QuotaRepo:               d.QuotaRepo,
+		Emit:                    emit,
 	}
 }
 
@@ -345,7 +356,6 @@ func (m Module) httpDeps(d RouteDeps) idmhttp.Deps {
 		ValidateInitialPassword:   d.ValidateInitialPassword,
 		AccountIdentity:           d.AccountIdentity,
 		PasswordHasher:            d.PasswordHasher,
-		PasswordHistoryRepo:       d.PasswordHistoryRepo,
 		SessionStore:              d.SessionStore,
 		EmailChangeTokenStore:     m.EmailChangeTokenStore,
 		CSVArtifacts:              m.CSVArtifacts,

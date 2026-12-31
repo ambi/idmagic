@@ -61,7 +61,6 @@ func newIdentityTestHandler(t *testing.T) identityTestHandler {
 	clientRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo
 	consentRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo
 
-	history := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	now := time.Now().UTC()
 	for _, user := range []*userdomain.User{
@@ -85,7 +84,7 @@ func newIdentityTestHandler(t *testing.T) identityTestHandler {
 		},
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{
-				ConsentRepo: consentRepo, PasswordHasher: hasher, PasswordHistoryRepo: history,
+				ConsentRepo: consentRepo, PasswordHasher: hasher,
 			},
 			ClientRepo:  clientRepo,
 			EmailSender: mockEmailSender{},

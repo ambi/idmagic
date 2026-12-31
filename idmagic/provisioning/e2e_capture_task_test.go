@@ -172,7 +172,7 @@ func newE2EHarness(t *testing.T) *e2eHarness {
 	t.Cleanup(server.Close)
 
 	db := rows.Isolated(t)
-	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	userRepo := idmanagement.NewPostgresModule(db).WithPasswordHistory(authentication.PasswordHistoryWriterInTx).UserRepo
 	groupRepo := idmanagement.NewPostgresModule(db).GroupRepo
 
 	stores := provisioning.NewPostgresModule(db)
@@ -185,7 +185,6 @@ func newE2EHarness(t *testing.T) *e2eHarness {
 	idm := idmanagement.Module{UserRepo: userRepo, ProvisioningNotifier: notifier}
 	lifecycle := idmanagement.LifecycleDeps{
 		ValidateInitialPassword: authentication.ValidateInitialPassword, UserCredentials: authentication.Module{}.UserCredentials(), PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx).PasswordHistoryRepo,
 	}
 
 	executeTaskDeps := provisioningusecases.ExecuteTaskDeps{
@@ -398,7 +397,7 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	db := rows.Isolated(t)
-	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	userRepo := idmanagement.NewPostgresModule(db).WithPasswordHistory(authentication.PasswordHistoryWriterInTx).UserRepo
 	groupRepo := idmanagement.NewPostgresModule(db).GroupRepo
 
 	stores := provisioning.NewPostgresModule(db)

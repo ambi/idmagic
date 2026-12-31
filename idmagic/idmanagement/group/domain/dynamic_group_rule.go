@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -133,6 +134,14 @@ func dynamicRuleDefinitions(defs []userdomain.UserAttributeDef) map[string]idmdo
 		out[def.Key] = def.Type
 	}
 	return out
+}
+
+// SameDynamicRuleInputs は、二つの User がどの規則でも同じ評価になるかを返す。
+func SameDynamicRuleInputs(a, b userdomain.User) bool {
+	if a.IsActive() != b.IsActive() {
+		return false
+	}
+	return !a.IsActive() || reflect.DeepEqual(dynamicRuleActivation(a), dynamicRuleActivation(b))
 }
 
 func dynamicRuleActivation(user userdomain.User) map[string]any {
