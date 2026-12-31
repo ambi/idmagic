@@ -1180,7 +1180,7 @@ func (q *Queries) MaterializeProvisioningScheduledDeprovision(ctx context.Contex
 }
 
 const retryDeadLetterProvisioningTask = `-- name: RetryDeadLetterProvisioningTask :execrows
-UPDATE provisioning_tasks SET status='pending', job_id=NULL, last_error=NULL, updated_at=now()
+UPDATE provisioning_tasks SET status='pending', last_error=NULL, updated_at=now()
 WHERE tenant_id=$1 AND id=$2 AND status='dead_letter'
 `
 

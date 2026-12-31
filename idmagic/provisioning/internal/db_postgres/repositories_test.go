@@ -343,7 +343,8 @@ func TestProvisioningTaskRepository_ListUnenqueuedAttachJobRetry(t *testing.T) {
 		t.Errorf("ListUnenqueued() = %+v, want to include %q", unenqueued, d.ID)
 	}
 
-	attached, err := repo.AttachJob(ctx, tenant.ID, d.ID, pgfixtures.NewUUID(t), nil)
+	jobID := pgfixtures.NewUUID(t)
+	attached, err := repo.AttachJob(ctx, tenant.ID, d.ID, jobID, nil)
 	if err != nil || !attached {
 		t.Fatalf("AttachJob() = (%v, %v), want (true, nil)", attached, err)
 	}
@@ -366,8 +367,8 @@ func TestProvisioningTaskRepository_ListUnenqueuedAttachJobRetry(t *testing.T) {
 		t.Fatalf("RetryDeadLetter() = (%v, %v), want (true, nil)", retried, err)
 	}
 	got, err = repo.Find(ctx, tenant.ID, d.ID)
-	if err != nil || got.Status != provisioningdomain.TaskPending || got.JobID != nil {
-		t.Errorf("Find() after RetryDeadLetter() = %+v, err=%v, want status=pending job_id=nil", got, err)
+	if err != nil || got.Status != provisioningdomain.TaskPending || got.JobID == nil || *got.JobID != jobID || got.LastError != nil {
+		t.Errorf("Find() after RetryDeadLetter() = %+v, err=%v, want status=pending job_id=%s last_error=nil", got, err, jobID)
 	}
 }
 

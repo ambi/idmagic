@@ -59,17 +59,24 @@ func newProvisioningTaskSubject(t *testing.T) *provisioningTaskSubject {
 	return s
 }
 
-func (s *provisioningTaskSubject) Seed(t *testing.T, state string) {
+// seedNew は、まだ投入していない pending のタスクを置く。
+func (s *provisioningTaskSubject) seedNew(t *testing.T) {
 	t.Helper()
-	ctx, now := t.Context(), clock.Now()
+	now := clock.Now()
 	s.task = &provisioningdomain.ProvisioningTask{
 		ID: rows.ID("task-1"), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser,
 		SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if _, err := s.tasks.Save(ctx, s.task); err != nil {
+	if _, err := s.tasks.Save(t.Context(), s.task); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (s *provisioningTaskSubject) Seed(t *testing.T, state string) {
+	t.Helper()
+	ctx := t.Context()
+	s.seedNew(t)
 	status := provisioningdomain.ProvisioningTaskStatus(state)
 	// 投入済みのジョブを持つ保留として置く。
 	if attached, err := s.tasks.AttachJob(ctx, testTenantID, s.task.ID, s.jobID, nil); err != nil || !attached {
