@@ -7,15 +7,12 @@ package db_postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -82,7 +79,7 @@ func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutat
 	// 経路にすると、行が確定したのに再評価だけが失われる窓ができる。
 	if mutation.ReconcileGroupID != "" {
 		enqueuer := c.enqueuersInTx(tx, c.quotasInTx(tx), held.Hold)
-		if err := enqueueGroupReconcileInTx(ctx, enqueuer, mutation); err != nil {
+		if err := enqueueReconcile(ctx, enqueuer, mutation.After.TenantID, mutation.ReconcileGroupID, mutation.ReconcileVersion, mutation.Now); err != nil {
 			return err
 		}
 	}
@@ -173,23 +170,6 @@ func writeGroupImportAudit(ctx context.Context, writer auditports.AuditEventWrit
 			"removedMemberships": len(mutation.RemovedMemberships),
 		},
 	}, mutation.ActorUserID)
-}
-
-// enqueueGroupReconcileInTx は再評価ジョブを行と同じトランザクションへ入れる。
-// レーン、既定値、重複排除と active_jobs の確認は Jobs の操作が担う。
-func enqueueGroupReconcileInTx(ctx context.Context, enqueuer jobsports.Enqueuer, mutation groupports.GroupImportRowMutation) error {
-	params, err := json.Marshal(map[string]any{
-		"group_id": mutation.ReconcileGroupID, "rule_version": mutation.ReconcileVersion,
-	})
-	if err != nil {
-		return err
-	}
-	dedupKey := fmt.Sprintf("dynamic-group:%s:v%d", mutation.ReconcileGroupID, mutation.ReconcileVersion)
-	_, err = enqueuer.Enqueue(ctx, jobsports.EnqueueInput{
-		TenantID: mutation.After.TenantID, Kind: jobsdomain.KindDynamicGroupReconcile,
-		Params: params, DedupKey: &dedupKey,
-	}, mutation.Now)
-	return err
 }
 
 var _ groupports.GroupImportRowCommitter = GroupImportRowCommitter{}

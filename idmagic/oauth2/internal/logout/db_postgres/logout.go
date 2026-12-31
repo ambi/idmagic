@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"time"
+	"uuid"
 
 	oauth2pg "github.com/ambi/idmagic/idmagic/oauth2/internal/db_postgres"
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -50,15 +52,34 @@ func (s *NotificationStore) Create(ctx context.Context, notification *logoutdoma
 		TargetUri: notification.TargetURI, State: string(notification.State), Attempts: notification.Attempts,
 		LastError: nullableText(notification.LastError), JobID: jobID, CreatedAt: notification.CreatedAt,
 		DeliveredAt: nullableTime(notification.DeliveredAt),
+		Subject:     textOrNull(notification.Subject), Issuer: textOrNull(notification.Issuer),
+		SigningAlgorithm: textOrNull(string(notification.SigningAlgorithm)),
 	})
 }
 
-func (s *NotificationStore) LinkJob(ctx context.Context, tenantID, id, jobID string) error {
+func (s *NotificationStore) ListUndispatched(ctx context.Context, after *logoutdomain.LogoutNotification, limit int) ([]*logoutdomain.LogoutNotification, error) {
+	params := oauth2pg.ListUndispatchedLogoutNotificationsParams{AfterID: uuid.Nil().String(), PageLimit: int32(limit)} //nolint:gosec // G115: 呼び出し側が固定する小さな件数である。
+	if after != nil {
+		params.AfterCreatedAt, params.AfterID = after.CreatedAt, after.ID
+	}
+	rows, err := oauth2pg.New(s.Pool).ListUndispatchedLogoutNotifications(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	notifications := make([]*logoutdomain.LogoutNotification, 0, len(rows))
+	for _, row := range rows {
+		notifications = append(notifications, notificationFromRow(row))
+	}
+	return notifications, nil
+}
+
+func (s *NotificationStore) LinkJob(ctx context.Context, tenantID, id, jobID string) (bool, error) {
 	job, err := nullableUUID(&jobID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return oauth2pg.New(s.Pool).LinkLogoutNotificationJob(ctx, oauth2pg.LinkLogoutNotificationJobParams{TenantID: tenantID, ID: id, JobID: job})
+	rows, err := oauth2pg.New(s.Pool).LinkLogoutNotificationJob(ctx, oauth2pg.LinkLogoutNotificationJobParams{TenantID: tenantID, ID: id, JobID: job})
+	return rows == 1, err
 }
 
 func (s *NotificationStore) RecordAttempt(ctx context.Context, notification *logoutdomain.LogoutNotification) (bool, error) {
@@ -78,14 +99,23 @@ func (s *NotificationStore) FindByID(ctx context.Context, tenantID, id string) (
 	if err != nil {
 		return nil, err
 	}
+	return notificationFromRow(row), nil
+}
+
+func notificationFromRow(row *oauth2pg.Oauth2LogoutNotification) *logoutdomain.LogoutNotification {
 	return &logoutdomain.LogoutNotification{
 		ID: row.ID, TenantID: row.TenantID, Sid: row.Sid, ClientID: row.ClientID,
 		LogoutTokenJTI: row.LogoutTokenJti, TargetURI: row.TargetUri,
 		State: logoutdomain.LogoutNotificationState(row.State), Attempts: row.Attempts,
 		LastError: textPointer(row.LastError), JobID: uuidPointer(row.JobID),
 		CreatedAt: row.CreatedAt, DeliveredAt: timePointer(row.DeliveredAt),
-	}, nil
+		Subject: row.Subject.String, Issuer: row.Issuer.String,
+		SigningAlgorithm: signingdomain.SignatureAlgorithm(row.SigningAlgorithm.String),
+	}
 }
+
+// textOrNull は、空の文字列を値なしとして保存する。
+func textOrNull(value string) pgtype.Text { return pgtype.Text{String: value, Valid: value != ""} }
 
 func nullableText(value *string) pgtype.Text {
 	if value == nil {

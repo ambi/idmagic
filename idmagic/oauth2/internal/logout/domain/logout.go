@@ -5,6 +5,7 @@ import (
 	"time"
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 )
 
 const KindBackChannelLogoutDelivery jobsdomain.JobKind = "backchannel_logout_delivery"
@@ -50,6 +51,12 @@ type LogoutNotification struct {
 	JobID          *string
 	CreatedAt      time.Time
 	DeliveredAt    *time.Time
+	// Subject、Issuer、SigningAlgorithm は、失効の後に配送のジョブを作るための、ログアウトの時点の値である。
+	// ログアウトの要求の中でジョブを投入する旧バージョンが作った通知では空になる。
+	// Subject は、ジョブを関連付けた後も空になる。
+	Subject          string
+	Issuer           string
+	SigningAlgorithm signingdomain.SignatureAlgorithm
 }
 
 type LogoutNotificationEvent string

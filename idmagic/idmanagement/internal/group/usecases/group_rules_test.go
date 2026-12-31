@@ -246,7 +246,7 @@ func reconcileJobs(t *testing.T, jobs jobsports.JobRepository) []groupusecases.D
 func TestDynamicRuleVersionsAndScheduling(t *testing.T) {
 	ctx, deps, _, _ := dynamicRuleFixture(t)
 	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
-	deps.Jobs = testJobEnqueuer(t, jobs)
+	deps.Rules = testRuleCommitter(t)
 	saved, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", dynamicFixtureGroupID, `user.department == "Engineering"`, groupRulesNow)
 	if err != nil || saved.Enabled || saved.Version != 1 {
 		t.Fatalf("saved=%+v err=%v, want disabled v1", saved, err)
@@ -323,7 +323,7 @@ func TestDisablingADynamicRuleRemovesEveryMembershipImmediately(t *testing.T) {
 		t.Fatalf("前提が壊れている: members=%v", got)
 	}
 	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
-	deps.Jobs = testJobEnqueuer(t, jobs)
+	deps.Rules = testRuleCommitter(t)
 	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", dynamicFixtureGroupID, false, groupRulesNow); err != nil {
 		t.Fatal(err)
 	}
@@ -439,4 +439,10 @@ func TestDynamicRulePreviewLimitsAndUnknownUsers(t *testing.T) {
 func testJobEnqueuer(t *testing.T, repo jobsports.JobRepository) jobsports.Enqueuer {
 	t.Helper()
 	return jobsmodule.NewEnqueuer(repo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {})
+}
+
+// testRuleCommitter は、規則の変更と再評価のジョブを一緒に確定し、イベントを捨てる操作を返す。
+func testRuleCommitter(t *testing.T) groupports.DynamicRuleCommitter {
+	t.Helper()
+	return pgstore.NewDynamicRuleCommitter(t, tenancy.QuotaRepositoryInTx, jobsmodule.NewEnqueuerInTx)
 }

@@ -48,7 +48,12 @@ type workerStack struct {
 
 func newWorkerStack(t *testing.T, newClient provisioning.TargetClientFactory) *workerStack {
 	t.Helper()
-	db := pgtest.Require(t)
+	return newWorkerStackOn(t, pgtest.Require(t), newClient)
+}
+
+// newWorkerStackOn は、db の上に組み立てる。テナントの上限を変えるテストは、ほかのテストと共有しない db を渡す。
+func newWorkerStackOn(t *testing.T, db *pgxpool.Pool, newClient provisioning.TargetClientFactory) *workerStack {
+	t.Helper()
 	ctx := context.Background()
 	values := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := bootstrap.NewConfigLoader(func(key string) string { return values[key] })
@@ -74,8 +79,12 @@ func newWorkerStack(t *testing.T, newClient provisioning.TargetClientFactory) *w
 		logger:    logging.New(os.Stderr, logging.ParseLevel("error"), "worker-stack-test", "test"),
 		e:         echo.New(),
 	}
+	emit := deps.NewEmitFunc(s.logger)
+	jobsModule := deps.Jobs
+	jobsModule.Enqueuer = jobs.NewEnqueuer(deps.Jobs.Repo, deps.Tenancy.QuotaRepo, emit)
+	jobsModule.Canceler = jobs.NewCanceler(deps.Jobs.Repo, deps.Tenancy.QuotaRepo, emit)
 	httpadapter.Register(s.e, httpadapter.Deps{
-		Issuer: config.Issuer, Contract: spec.CurrentRuntimeContract(), Emit: deps.NewEmitFunc(s.logger),
+		Issuer: config.Issuer, Contract: spec.CurrentRuntimeContract(), Emit: emit, Jobs: jobsModule,
 		TenantRepo: deps.Tenancy.TenantRepo, Tenancy: deps.Tenancy, IdManagement: deps.IdManagement,
 		Authentication: deps.Authentication, OAuth2: deps.OAuth2,
 		SigningKeys: deps.SigningKeys, DataKeys: deps.DataKeys, Application: deps.Application,
@@ -164,7 +173,7 @@ func (s *workerStack) startWorker(t *testing.T, newClient provisioning.TargetCli
 	ctx, cancel := context.WithCancel(context.Background())
 	const interval = 20 * time.Millisecond
 	handlers := startWorker(ctx, s.deps, s.logger, newClient, workerSchedule{
-		Now: clock.Now, ProvisioningDispatch: interval,
+		Now: clock.Now, ProvisioningDispatch: interval, LogoutDispatch: interval,
 		ProvisioningReconcile: interval, EphemeralSweep: interval, SharedSignalsDelivery: interval,
 	})
 	lanes := []jobsdomain.ExecutionLane{jobsdomain.LaneLatencySensitive, jobsdomain.LaneDefault, jobsdomain.LaneBulk}

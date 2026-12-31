@@ -102,16 +102,19 @@ type Oauth2ClientSession struct {
 }
 
 type Oauth2LogoutNotification struct {
-	ID             string
-	TenantID       string
-	Sid            string
-	ClientID       string
-	LogoutTokenJti string
-	TargetUri      string
-	State          string
-	Attempts       int64
-	LastError      pgtype.Text
-	JobID          pgtype.UUID
-	CreatedAt      time.Time
-	DeliveredAt    pgtype.Timestamptz
+	ID               string
+	TenantID         string
+	Sid              string
+	ClientID         string
+	LogoutTokenJti   string
+	TargetUri        string
+	State            string
+	Attempts         int64
+	LastError        pgtype.Text
+	JobID            pgtype.UUID
+	CreatedAt        time.Time
+	DeliveredAt      pgtype.Timestamptz
+	Subject          pgtype.Text
+	Issuer           pgtype.Text
+	SigningAlgorithm pgtype.Text
 }

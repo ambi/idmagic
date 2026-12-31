@@ -13,6 +13,7 @@ import (
 	logoutusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/usecases"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -28,8 +29,15 @@ type deliverFunc func() error
 
 func (f deliverFunc) Deliver(context.Context, string, string) error { return f() }
 
-// startNotification は、通知を一件作る。enqueued は、ジョブを投入した直後に呼ばれる。
-func startNotification(t *testing.T, store logoutports.LogoutNotificationStore, enqueued func(*jobsdomain.Job)) (string, *jobsdomain.Job) {
+// enqueueFunc は、投入の入力を受け取ってジョブを返す投入器である。
+type enqueueFunc func(jobsports.EnqueueInput) (*jobsdomain.Job, error)
+
+func (f enqueueFunc) Enqueue(_ context.Context, input jobsports.EnqueueInput, _ time.Time) (*jobsdomain.Job, error) {
+	return f(input)
+}
+
+// startNotification は、通知を一件作り、その配送のジョブを投入する。
+func startNotification(t *testing.T, store logoutports.LogoutNotificationStore) (string, *jobsdomain.Job) {
 	t.Helper()
 	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "https://idp.example", "/realms/default")
 	clients := pgstore.NewClientRepository(t)
@@ -39,21 +47,32 @@ func startNotification(t *testing.T, store logoutports.LogoutNotificationStore, 
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("alice"))
 	pgstore.SeedSessions(t, tenancydomain.DefaultTenantID, pgstore.ID("alice"), raceSid)
 	sessions := &clientSessionStore{sessions: []logoutdomain.ClientSession{{TenantID: tenancydomain.DefaultTenantID, Sid: raceSid, ClientID: raceClient}}}
+	recordNotifications(ctx, logoutusecases.RecordLogoutStores{ClientSessions: sessions, Clients: clients, Notifications: store}, raceSid)
 	var job *jobsdomain.Job
-	created, err := logoutusecases.StartBackChannelLogout(ctx, logoutusecases.StartBackChannelLogoutDeps{
-		ClientSessions: sessions, Clients: clients, Notifications: store,
-		Enqueue: func(_ context.Context, input jobsports.EnqueueInput, _ time.Time) (*jobsdomain.Job, error) {
-			job = &jobsdomain.Job{ID: raceJob, TenantID: input.TenantID, Params: input.Params, Attempts: 1, MaxAttempts: 3}
-			if enqueued != nil {
-				enqueued(job)
-			}
-			return job, nil
+	enqueuer := enqueueFunc(func(input jobsports.EnqueueInput) (*jobsdomain.Job, error) {
+		job = &jobsdomain.Job{ID: raceJob, TenantID: input.TenantID, Kind: input.Kind, Params: input.Params, Attempts: 1, MaxAttempts: 3}
+		return job, nil
+	})
+	dispatched, err := logoutusecases.DispatchLogoutNotifications(ctx, logoutusecases.DispatchLogoutDeps{
+		Notifications: store,
+		InTransaction: func(_ context.Context, run func(jobsports.Enqueuer, logoutusecases.JobLinker) error) error {
+			return run(enqueuer, store)
 		},
-	}, raceSid, "alice", "https://idp.example/realms/default", time.Unix(1_700_000_000, 0).UTC())
-	if err != nil || len(created) != 1 {
-		t.Fatalf("created=%+v err=%v", created, err)
+	}, 10, time.Unix(1_700_000_000, 0).UTC())
+	if err != nil || dispatched != 1 {
+		t.Fatalf("DispatchLogoutNotifications = (%d, %v), want 1", dispatched, err)
 	}
-	return created[0].ID, job
+	var params logoutports.BackChannelLogoutJobParams
+	if err := json.Unmarshal(job.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	want := logoutports.BackChannelLogoutJobParams{
+		NotificationID: params.NotificationID, Subject: "alice", Issuer: "https://idp.example/realms/default", SigningAlgorithm: signingdomain.SigAlgPS256,
+	}
+	if job.Kind != logoutdomain.KindBackChannelLogoutDelivery || params != want {
+		t.Fatalf("job = %s %+v, want %+v", job.Kind, params, want)
+	}
+	return params.NotificationID, job
 }
 
 func deliver(store logoutports.LogoutNotificationStore, job *jobsdomain.Job, client logoutports.BackChannelLogoutClient) (json.RawMessage, error) {
@@ -76,17 +95,49 @@ func requireDelivered(t *testing.T, store logoutports.LogoutNotificationStore, i
 	}
 }
 
-// ジョブは投入した時点で実行されうるので、通知へのジョブの記録より先に配送が終わることがある。
+// staleList は、ほかの worker が関連付ける前に読んだ一覧を返し続ける。
+type staleList struct {
+	logoutports.LogoutNotificationStore
+	page []*logoutdomain.LogoutNotification
+}
+
+func (s staleList) ListUndispatched(_ context.Context, after *logoutdomain.LogoutNotification, _ int) ([]*logoutdomain.LogoutNotification, error) {
+	if after != nil {
+		return nil, nil
+	}
+	return s.page, nil
+}
+
+// 先に投入されたジョブがもう終わっていると、重複排除のキーは次の投入を止めない。
 //
-//spec:covers REQ-OAUTH2-025: 投入したジョブが直ちに配送を終えても、通知は Delivered のまま残り、ジョブの識別子も記録されること。
-func TestLogoutNotificationKeepsADeliveryMadeBeforeItsJobIsRecorded(t *testing.T) {
+//spec:covers REQ-OAUTH2-025: 別の worker が先に関連付けた通知の投入は、自身のジョブごと巻き戻し、最初のジョブの記録を変えないこと。
+func TestDispatchLogoutNotificationsRollsBackAJobForALinkedNotification(t *testing.T) {
 	store := pgstore.NewLogoutNotificationStore(t)
-	id, _ := startNotification(t, store, func(job *jobsdomain.Job) {
-		if _, err := deliver(store, job, deliverFunc(func() error { return nil })); err != nil {
-			t.Fatalf("deliver: %v", err)
-		}
-	})
-	requireDelivered(t, store, id, 1)
+	id, _ := startNotification(t, store)
+	linked, err := store.FindByID(t.Context(), tenancydomain.DefaultTenantID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var transactions []error
+	dispatched, err := logoutusecases.DispatchLogoutNotifications(t.Context(), logoutusecases.DispatchLogoutDeps{
+		Notifications: staleList{LogoutNotificationStore: store, page: []*logoutdomain.LogoutNotification{linked}},
+		InTransaction: func(_ context.Context, run func(jobsports.Enqueuer, logoutusecases.JobLinker) error) error {
+			err := run(enqueueFunc(func(jobsports.EnqueueInput) (*jobsdomain.Job, error) {
+				return &jobsdomain.Job{ID: "40000000-0000-4000-8000-000000000002"}, nil
+			}), store)
+			transactions = append(transactions, err)
+			return err
+		},
+	}, 10, time.Unix(1_700_000_000, 0).UTC())
+	if err != nil || dispatched != 0 {
+		t.Fatalf("DispatchLogoutNotifications = (%d, %v), want (0, nil)", dispatched, err)
+	}
+	if len(transactions) != 1 || transactions[0] == nil {
+		t.Fatalf("トランザクションの結果 = %v, want 一度の巻き戻し", transactions)
+	}
+	if got, err := store.FindByID(t.Context(), tenancydomain.DefaultTenantID, id); err != nil || got.JobID == nil || *got.JobID != raceJob {
+		t.Fatalf("FindByID = (%+v, %v), want 最初のジョブ", got, err)
+	}
 }
 
 // リースが切れたジョブは別のワーカーでも実行されるので、同じ通知の配送が重なりうる。
@@ -103,7 +154,7 @@ func TestLogoutNotificationKeepsADeliveryMadeByAnotherWorker(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := pgstore.NewLogoutNotificationStore(t)
-			id, job := startNotification(t, store, nil)
+			id, job := startNotification(t, store)
 			late := *job
 			late.Attempts = tc.attempts
 			_, err := deliver(store, &late, deliverFunc(func() error {

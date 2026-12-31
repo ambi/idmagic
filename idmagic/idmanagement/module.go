@@ -25,6 +25,7 @@ type Module struct {
 	UserImportCommitter   userports.UserImportRowCommitter
 	// ハンドラーの構築時に必須の投入器とイベントの発行先を結ぶ。
 	newGroupImportCommitter func(func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, func(spec.DomainEvent)) groupports.GroupImportRowCommitter
+	newDynamicRuleCommitter func(func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, func(spec.DomainEvent)) groupports.DynamicRuleCommitter
 	// GroupMembershipImportCommitter は membership CSV の 1 行を確定する境界 port。
 	// Group 本体の import committer とは変更集合が別なので分けている。
 	GroupMembershipImportCommitter groupports.GroupMembershipImportRowCommitter

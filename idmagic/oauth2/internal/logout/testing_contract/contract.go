@@ -4,6 +4,7 @@ package testing_contract
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 )
 
 // Fixture の Sid と OtherSid は TenantID のログインセッション、ClientID と OtherClientID は TenantID のクライアントである。
@@ -47,6 +49,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		{"クライアントの削除", sessionDeleteForClient},
 		{"通知の往復", notificationRoundTrip},
 		{"通知のテナント", notificationTenant},
+		{"未投入の通知", notificationUndispatched},
 	} {
 		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
 	}
@@ -135,6 +138,7 @@ func notification(f Fixture) *logoutdomain.LogoutNotification {
 	return &logoutdomain.LogoutNotification{
 		ID: f.NewID(), TenantID: f.TenantID, Sid: f.Sid, ClientID: f.ClientID, LogoutTokenJTI: f.NewID(),
 		TargetURI: "https://client.example/logout", State: logoutdomain.LogoutNotificationPending, CreatedAt: f.Now,
+		Subject: f.NewID(), Issuer: "https://idp.example/realms/a", SigningAlgorithm: signingdomain.SigAlgPS256,
 	}
 }
 
@@ -164,9 +168,11 @@ func notificationRoundTrip(t *testing.T, f Fixture) {
 	lastError, jobID, deliveredAt := "timeout", f.NewID(), f.Now.Add(time.Minute)
 	n.State, n.Attempts, n.LastError, n.JobID, n.DeliveredAt = logoutdomain.LogoutNotificationDelivered, 2, &lastError, &jobID, &deliveredAt
 	testing_roundtrip.RequireFullyPopulated(t, *n)
-	if err := f.Notifications.LinkJob(ctx, f.TenantID, n.ID, jobID); err != nil {
-		t.Fatalf("LinkJob: %v", err)
+	if linked, err := f.Notifications.LinkJob(ctx, f.TenantID, n.ID, jobID); err != nil || !linked {
+		t.Fatalf("LinkJob = (%v, %v)、関連付けるはず", linked, err)
 	}
+	// 主体はジョブの引数に渡っているので、通知には残らない。
+	n.Subject = ""
 	if recorded, err := f.Notifications.RecordAttempt(ctx, n); err != nil || !recorded {
 		t.Fatalf("RecordAttempt = (%v, %v)、記録するはず", recorded, err)
 	}
@@ -198,5 +204,67 @@ func notificationTenant(t *testing.T, f Fixture) {
 	}
 	if got, err := f.Notifications.FindByID(context.Background(), f.OtherTenantID, n.ID); err != nil || got != nil {
 		t.Fatalf("別のテナントの FindByID = (%+v, %v)、nil のはず", got, err)
+	}
+	if linked, err := f.Notifications.LinkJob(context.Background(), f.OtherTenantID, n.ID, f.NewID()); err != nil || linked {
+		t.Fatalf("別のテナントの LinkJob = (%v, %v)、関連付けないはず", linked, err)
+	}
+}
+
+// undispatched は、f のテナントの未投入の通知を、一件ずつのページで最後まで読む。
+func undispatched(t *testing.T, f Fixture) []string {
+	t.Helper()
+	var ids []string
+	var after *logoutdomain.LogoutNotification
+	for {
+		page, err := f.Notifications.ListUndispatched(context.Background(), after, 1)
+		if err != nil {
+			t.Fatalf("ListUndispatched: %v", err)
+		}
+		if len(page) == 0 {
+			return ids
+		}
+		after = page[0]
+		if after.TenantID == f.TenantID {
+			ids = append(ids, after.ID)
+		}
+	}
+}
+
+// notificationUndispatched は、配送のジョブを持たない Pending の通知だけが投入の対象になり、関連付けが一度だけ成り立つことを確かめる。
+// 投入の処理は、関連付けに負けたら自身のジョブを巻き戻すので、二度目の関連付けが成功するとジョブが重複する。
+//
+//spec:covers REQ-OAUTH2-025: 投入の対象は、ジョブを持たず、配送を終えておらず、発行者を持つ通知を作成の順に並べたものであること。ジョブの関連付けは最初の一度だけ成り立ち、通知から主体を消すこと。
+func notificationUndispatched(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := context.Background()
+	first, second, third := notification(f), notification(f), notification(f)
+	second.CreatedAt = f.Now.Add(time.Second)
+	third.CreatedAt = f.Now.Add(2 * time.Second)
+	withoutIssuer, failed := notification(f), notification(f)
+	withoutIssuer.Issuer = ""
+	failed.State = logoutdomain.LogoutNotificationFailed
+	for _, n := range []*logoutdomain.LogoutNotification{third, failed, first, withoutIssuer, second} {
+		if err := f.Notifications.Create(ctx, n); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+	}
+	if got, want := undispatched(t, f), []string{first.ID, second.ID, third.ID}; !slices.Equal(got, want) {
+		t.Fatalf("未投入の通知 = %v, want %v", got, want)
+	}
+
+	jobID := f.NewID()
+	if linked, err := f.Notifications.LinkJob(ctx, f.TenantID, second.ID, jobID); err != nil || !linked {
+		t.Fatalf("LinkJob = (%v, %v)、関連付けるはず", linked, err)
+	}
+	for name, id := range map[string]string{"関連付けた通知": second.ID, "配送を終えた通知": failed.ID} {
+		if linked, err := f.Notifications.LinkJob(ctx, f.TenantID, id, f.NewID()); err != nil || linked {
+			t.Fatalf("%sの LinkJob = (%v, %v)、関連付けないはず", name, linked, err)
+		}
+	}
+	if got, err := f.Notifications.FindByID(ctx, f.TenantID, second.ID); err != nil || got == nil || got.JobID == nil || *got.JobID != jobID {
+		t.Fatalf("FindByID = (%+v, %v)、最初のジョブ %s のはず", got, err, jobID)
+	}
+	if got, want := undispatched(t, f), []string{first.ID, third.ID}; !slices.Equal(got, want) {
+		t.Fatalf("関連付けた後の未投入の通知 = %v, want %v", got, want)
 	}
 }

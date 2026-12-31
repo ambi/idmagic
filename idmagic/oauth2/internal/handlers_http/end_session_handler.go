@@ -14,7 +14,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
@@ -53,7 +52,7 @@ func (d Deps) handleEndSession(c *echo.Context) error {
 		return err
 	}
 	settled := d.endLocalSession(c, target.Sid, target.Subject)
-	targets := d.propagateLogout(c, settled)
+	targets := d.frontChannelTargets(c, settled)
 	if len(targets) > 0 {
 		return renderFrontChannelLogout(c, targets, redirectURI)
 	}
@@ -71,7 +70,8 @@ type LoginSessions interface {
 	// Owner は sid のセッションの主体を返す。有効なセッションがなければ ok=false。
 	Owner(ctx context.Context, sid string) (sub string, ok bool, err error)
 	// End は sid のセッションを終わらせ、その主体を返す。有効なセッションを読めなければ found=false。
-	End(ctx context.Context, sid string, now time.Time) (subject string, found bool, err error)
+	// 失効と一緒に、issuer が発行するバックチャネルログアウトの通知を連携先ごとに残す。
+	End(ctx context.Context, sid, issuer string, now time.Time) (subject string, found bool, err error)
 }
 
 // loginSessionOwner は LoginSessions を、id_token_hint の sub と対象セッションの主体を
@@ -101,7 +101,7 @@ func (d Deps) endLocalSession(c *echo.Context, sid, subject string) settledLogou
 		sid = d.LoginSessions.SessionIDFromCookie(ctx, c.Request().Header.Get("Cookie"))
 	}
 	if sid != "" {
-		owner, found, err := d.LoginSessions.End(ctx, sid, now)
+		owner, found, err := d.LoginSessions.End(ctx, sid, support.RequestIssuer(c, d.Issuer), now)
 		if !found {
 			d.clearSessionCookie(c)
 			return settledLogout{sid: sid}
@@ -126,22 +126,13 @@ func (d Deps) endLocalSession(c *echo.Context, sid, subject string) settledLogou
 	return settledLogout{}
 }
 
-func (d Deps) propagateLogout(c *echo.Context, logout settledLogout) []logoutdomain.FrontChannelLogoutTarget {
+// frontChannelTargets は、応答の画面が読み込むフロントチャネルのログアウトの宛先を返す。バックチャネルの通知は失効と一緒に残してある。
+func (d Deps) frontChannelTargets(c *echo.Context, logout settledLogout) []logoutdomain.FrontChannelLogoutTarget {
 	if !logout.settled || d.ClientSessionStore == nil {
 		return nil
 	}
 	ctx := c.Request().Context()
 	issuer := support.RequestIssuer(c, d.Issuer)
-	now := clock.Now()
-	if d.LogoutNotificationStore != nil && d.JobEnqueuer != nil {
-		_, err := logoutusecases.StartBackChannelLogout(ctx, logoutusecases.StartBackChannelLogoutDeps{
-			ClientSessions: d.ClientSessionStore, Clients: d.ClientRepo, Notifications: d.LogoutNotificationStore, NewID: spec.NewUUIDv4,
-			Enqueue: d.JobEnqueuer.Enqueue,
-		}, logout.sid, logout.subject, issuer, now)
-		if err != nil {
-			logging.Error(ctx, "oauth2: back-channel logout enqueue failed", "error", err, "sid", logout.sid)
-		}
-	}
 	targets, err := logoutusecases.FrontChannelLogoutTargets(ctx, logoutusecases.FrontChannelLogoutDeps{ClientSessions: d.ClientSessionStore, Clients: d.ClientRepo}, logout.sid, issuer)
 	if err != nil {
 		logging.Error(ctx, "oauth2: front-channel logout target resolution failed", "error", err, "sid", logout.sid)

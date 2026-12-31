@@ -14,7 +14,6 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
-	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -26,9 +25,17 @@ type DynamicGroupDeps struct {
 	GroupRepo  groupports.GroupRepository
 	UserRepo   userports.UserRepository
 	SchemaRepo userports.TenantUserAttributeSchemaRepository
-	// Jobs は再評価のジョブを投入する。nil のときは、ジョブを使わずにその場で再評価する。
-	Jobs jobsports.Enqueuer
-	Emit func(spec.DomainEvent) error
+	// Rules は、規則の変更と再評価のジョブを一緒に確定する。nil のときは、規則だけを GroupRepo に書き、その場で再評価する。
+	Rules groupports.DynamicRuleCommitter
+	Emit  func(spec.DomainEvent) error
+}
+
+// commitRule は、規則に change を当てる。Rules があれば、有効な規則の再評価のジョブも同時に確定する。
+func (d DynamicGroupDeps) commitRule(ctx context.Context, tenantID, groupID string, now time.Time, change groupports.DynamicRuleChange) (*groupdomain.DynamicGroupRule, error) {
+	if d.Rules != nil {
+		return d.Rules.CommitDynamicRule(ctx, tenantID, groupID, now, change)
+	}
+	return d.GroupRepo.UpdateDynamicRule(ctx, tenantID, groupID, change)
 }
 
 type DynamicGroupPreview struct {
@@ -74,7 +81,7 @@ func UpdateDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, actorUse
 		return nil, errors.Join(ErrInvalidDynamicGroupRule, err)
 	}
 	at := idmusecases.NormalizedNow(now)
-	rule, err := deps.GroupRepo.UpdateDynamicRule(ctx, tenantID, groupID, func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+	rule, err := deps.commitRule(ctx, tenantID, groupID, idmusecases.NormalizedNow(now), func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
 		// 読んだ後に確定した有効化や無効化を戻さないよう、固定した最新の規則からバージョンと有効かどうかを引き継ぐ。
 		if current == nil {
 			current = &groupdomain.DynamicGroupRule{GroupID: groupID, TenantID: tenantID, CreatedAt: at}
@@ -96,8 +103,8 @@ func UpdateDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, actorUse
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicGroupRuleUpdated{At: idmusecases.NormalizedNow(now), TenantID: tenantID, ActorUserID: actorUserID, GroupID: groupID, RuleVersion: rule.Version}); err != nil {
 		return nil, err
 	}
-	if rule.Enabled {
-		err = scheduleDynamicGroupReconcile(ctx, deps, rule, idmusecases.NormalizedNow(now))
+	if rule.Enabled && deps.Rules == nil {
+		err = evaluateDynamicGroupNow(ctx, deps, rule, idmusecases.NormalizedNow(now))
 	}
 	return rule, err
 }
@@ -105,7 +112,7 @@ func UpdateDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, actorUse
 func SetDynamicGroupRuleEnabled(ctx context.Context, deps DynamicGroupDeps, actorUserID, groupID string, enabled bool, now time.Time) (*groupdomain.DynamicGroupRule, error) {
 	tenantID := tenantports.TenantID(ctx)
 	var rule *groupdomain.DynamicGroupRule
-	changed, err := deps.GroupRepo.UpdateDynamicRule(ctx, tenantID, groupID, func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+	changed, err := deps.commitRule(ctx, tenantID, groupID, idmusecases.NormalizedNow(now), func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
 		if current == nil {
 			return nil, ErrInvalidDynamicGroupRule
 		}
@@ -134,10 +141,10 @@ func SetDynamicGroupRuleEnabled(ctx context.Context, deps DynamicGroupDeps, acto
 	if err := idmusecases.AdminEmit(deps.Emit, event); err != nil {
 		return nil, err
 	}
-	if enabled {
-		err = scheduleDynamicGroupReconcile(ctx, deps, rule, idmusecases.NormalizedNow(now))
-	} else {
+	if !enabled {
 		_, err = ReconcileDynamicGroup(ctx, deps, rule, idmusecases.NormalizedNow(now))
+	} else if deps.Rules == nil {
+		err = evaluateDynamicGroupNow(ctx, deps, rule, idmusecases.NormalizedNow(now))
 	}
 	return rule, err
 }
@@ -147,23 +154,13 @@ type DynamicGroupReconcileParams struct {
 	RuleVersion int64  `json:"rule_version"`
 }
 
-func scheduleDynamicGroupReconcile(ctx context.Context, deps DynamicGroupDeps, rule *groupdomain.DynamicGroupRule, now time.Time) error {
-	if deps.Jobs == nil {
-		result, err := ReconcileDynamicGroup(ctx, deps, rule, now)
-		if err != nil {
-			return err
-		}
-		return idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicMembershipEvaluated{At: now, TenantID: rule.TenantID, GroupID: rule.GroupID, RuleVersion: rule.Version, AddedCount: result.Added, RemovedCount: result.Removed, UnchangedCount: result.Unchanged, ErrorCount: result.Errors})
-	}
-	params, err := json.Marshal(DynamicGroupReconcileParams{GroupID: rule.GroupID, RuleVersion: rule.Version})
+// evaluateDynamicGroupNow は、ジョブを使わずに規則の全件の再評価を終える。
+func evaluateDynamicGroupNow(ctx context.Context, deps DynamicGroupDeps, rule *groupdomain.DynamicGroupRule, now time.Time) error {
+	result, err := ReconcileDynamicGroup(ctx, deps, rule, now)
 	if err != nil {
 		return err
 	}
-	dedupKey := fmt.Sprintf("dynamic-group:%s:v%d", rule.GroupID, rule.Version)
-	_, err = deps.Jobs.Enqueue(ctx, jobsports.EnqueueInput{
-		TenantID: rule.TenantID, Kind: jobsdomain.KindDynamicGroupReconcile, Params: params, DedupKey: &dedupKey,
-	}, now)
-	return err
+	return idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicMembershipEvaluated{At: now, TenantID: rule.TenantID, GroupID: rule.GroupID, RuleVersion: rule.Version, AddedCount: result.Added, RemovedCount: result.Removed, UnchangedCount: result.Unchanged, ErrorCount: result.Errors})
 }
 
 func DynamicGroupReconcileHandler(deps DynamicGroupDeps) func(context.Context, *jobsdomain.Job) (json.RawMessage, error) {

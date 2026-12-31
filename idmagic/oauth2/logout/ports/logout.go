@@ -17,8 +17,13 @@ type ClientSessionStore interface {
 type LogoutNotificationStore interface {
 	// Create は新しい通知を記録する。同じ ID の通知があれば失敗し、その通知を変えない。
 	Create(ctx context.Context, notification *logoutdomain.LogoutNotification) error
-	// LinkJob は配送のジョブの識別子だけを書く。投入したジョブが先に配送を終えていても、その結果を変えない。
-	LinkJob(ctx context.Context, tenantID, id, jobID string) error
+	// ListUndispatched は、配送のジョブをまだ持たない Pending の通知を、全テナントから作成の順に limit 件まで返す。
+	// after より後の通知だけを返す。先頭から読むときは nil を渡す。
+	ListUndispatched(ctx context.Context, after *logoutdomain.LogoutNotification, limit int) ([]*logoutdomain.LogoutNotification, error)
+	// LinkJob は、ジョブをまだ持たない Pending の通知にだけ、配送のジョブの識別子を書く。
+	// 主体はジョブの引数に渡っているので、同時に通知から消す。
+	// 別の worker が先に関連付けていれば false を返し、通知を変えない。
+	LinkJob(ctx context.Context, tenantID, id, jobID string) (bool, error)
 	// RecordAttempt は配送の一回の試行の結果（状態、試行の回数、最後のエラー、配送の時刻）を、通知が Pending の
 	// ときだけ書く。別の試行が先に Delivered か Failed に確定していれば false を返し、その結果を変えない。
 	RecordAttempt(ctx context.Context, notification *logoutdomain.LogoutNotification) (bool, error)

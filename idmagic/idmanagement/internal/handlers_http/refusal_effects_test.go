@@ -264,7 +264,10 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 			CSVArtifacts: fixture.artifacts, EmailChangeTokenStore: fixture.emailTokens,
 			AttrSchemaRepo: schemas, GroupAttrSchemaRepo: pgstore.NewTenantGroupAttributeSchemaRepository(t),
 			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
-		},
+		}.WithPostgresImports(pgstore.DB(t), idmanagement.PostgresImportDeps{
+			QuotasInTx: tenancy.QuotaRepositoryInTx, AuditInTx: pgstore.DiscardAuditInTx,
+			HistoryInTx: authentication.PasswordHistoryWriterInTx,
+		}),
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{
 				ConsentRepo:    fixture.consents,
@@ -273,11 +276,12 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 				// 経路なので未配線だったが、通常経路を通すと nil 参照で落ちる。
 				PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 			},
-			ClientRepo:  fixture.clients,
-			EmailSender: fixture.emails,
-			JobRepo:     fixture.jobClock,
-			JobEnqueuer: jobs.NewEnqueuer(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}),
-			JobCanceler: jobs.NewCanceler(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}),
+			ClientRepo:   fixture.clients,
+			EmailSender:  fixture.emails,
+			JobRepo:      fixture.jobClock,
+			JobEnqueuer:  jobs.NewEnqueuer(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}),
+			EnqueuerInTx: jobs.NewEnqueuerInTx,
+			JobCanceler:  jobs.NewCanceler(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}),
 		},
 		AuthnResolver:  sessionManager,
 		SessionManager: sessionManager,

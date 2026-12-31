@@ -21,7 +21,6 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	consentusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/usecases"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
@@ -75,8 +74,6 @@ type Deps struct {
 	JWKResolver                *tokens_jose.JWKResolver
 	ClientAssertionReplayStore oauthports.ClientAssertionReplayStore
 	ClientSessionStore         logoutports.ClientSessionStore
-	LogoutNotificationStore    logoutports.LogoutNotificationStore
-	JobEnqueuer                jobsports.Enqueuer
 	DeviceCodeStore            oauthports.DeviceCodeStore
 	ApprovalRequestStore       oauthports.ApprovalRequestStore
 	Notifier                   notificationports.Notifier

@@ -676,7 +676,7 @@ func adminGroupDeps(d Deps) groupusecases.AdminGroupDeps {
 
 func dynamicGroupDeps(d Deps) groupusecases.DynamicGroupDeps {
 	return groupusecases.DynamicGroupDeps{
-		GroupRepo: d.GroupRepo, UserRepo: d.UserRepo, SchemaRepo: d.AttrSchemaRepo, Jobs: d.JobEnqueuer, Emit: d.LegacyEmit(),
+		GroupRepo: d.GroupRepo, UserRepo: d.UserRepo, SchemaRepo: d.AttrSchemaRepo, Rules: d.DynamicRules, Emit: d.LegacyEmit(),
 	}
 }
 

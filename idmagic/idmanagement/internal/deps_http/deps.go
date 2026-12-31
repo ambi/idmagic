@@ -47,9 +47,11 @@ type Deps struct {
 	GroupProvisioningNotifier groupports.ProvisioningNotifier
 	// Reactor は User と Agent を止めたイベントでアクセスを失効させる（SharedSignals の失効エポック）。
 	// 止める操作は監査の Emit と別にこれを呼び、未配線なら失敗する。
-	Reactor              userports.AccessRevocationReactor
-	JobRepo              jobsports.JobRepository
-	JobEnqueuer          jobsports.Enqueuer
+	Reactor     userports.AccessRevocationReactor
+	JobRepo     jobsports.JobRepository
+	JobEnqueuer jobsports.Enqueuer
+	// DynamicRules は、動的グループの規則の変更と再評価のジョブを一緒に確定する。
+	DynamicRules         groupports.DynamicRuleCommitter
 	JobCanceler          jobsports.Canceler
 	ClientRepo           agentports.ClientLookup
 	AgentActivity        agentports.AgentActivityReader

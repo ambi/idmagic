@@ -65,6 +65,19 @@ func endSession(
 	if err != nil || !revoked {
 		return err
 	}
+	return settleEndedSession(ctx, deps, sess, actorUserID, reason, allSessions, now)
+}
+
+// settleEndedSession は、この呼び出しが失効させたセッションの終了の作用を起こす。
+func settleEndedSession(
+	ctx context.Context,
+	deps SessionDeps,
+	sess *sessiondomain.LoginSession,
+	actorUserID string,
+	reason spec.SessionEndReason,
+	allSessions bool,
+	now time.Time,
+) error {
 	if deps.QuotaRepo != nil && now.Before(sess.ExpiresAt) {
 		if err := deps.QuotaRepo.Decrement(ctx, sess.TenantID, tenancydomain.ResourceActiveSessions, 1); err != nil {
 			return err
@@ -306,6 +319,8 @@ func emitSessionEnded(
 type LogoutSessions struct {
 	Manager *SessionManager
 	Emit    func(spec.DomainEvent)
+	// Revoker は、失効と一緒にログアウトの通知を残す。nil なら、通知を残さずに失効だけを行う。
+	Revoker sessionports.LogoutRevoker
 }
 
 // SessionIDFromCookie は Cookie ヘッダーが指すセッションの ID を返す。
@@ -330,13 +345,21 @@ func (l LogoutSessions) Owner(ctx context.Context, sid string) (string, bool, er
 
 // End は sid のセッションを終わらせ、その主体を返す。有効なセッションを読めなければ、
 // 読めなかった理由を問わず found=false を返し、何もしない。ログアウトは Cookie を消して
-// 終えられるので、読み取りの失敗でログアウトを止めない。
-func (l LogoutSessions) End(ctx context.Context, sid string, now time.Time) (subject string, found bool, err error) {
+// 終えられるので、読み取りの失敗でログアウトを止めない。issuer は、連携先へ送る通知の発行者である。
+func (l LogoutSessions) End(ctx context.Context, sid, issuer string, now time.Time) (subject string, found bool, err error) {
 	session, findErr := l.Manager.Store.Find(ctx, sid, now)
 	if findErr != nil || session == nil {
 		return "", false, nil //nolint:nilerr // 読めないセッションは見つからないものとして扱う。
 	}
-	return session.UserID, true, EndSession(ctx, SessionDeps{
-		Store: l.Manager.Store, Emit: l.Emit, QuotaRepo: l.Manager.QuotaRepo,
-	}, sid, now)
+	deps := SessionDeps{Store: l.Manager.Store, Emit: l.Emit, QuotaRepo: l.Manager.QuotaRepo}
+	if l.Revoker == nil {
+		return session.UserID, true, EndSession(ctx, deps, sid, now)
+	}
+	revoked, err := l.Revoker.RevokeForLogout(ctx, sessionports.Logout{
+		TenantID: session.TenantID, SessionID: session.ID, Subject: session.UserID, Issuer: issuer, At: now,
+	})
+	if err != nil || !revoked {
+		return session.UserID, true, err
+	}
+	return session.UserID, true, settleEndedSession(ctx, deps, session, session.UserID, spec.SessionEndLogout, false, now)
 }

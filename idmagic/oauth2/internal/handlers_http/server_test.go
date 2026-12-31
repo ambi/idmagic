@@ -94,7 +94,7 @@ type signInSteps interface {
 type loginSessions interface {
 	SessionIDFromCookie(ctx context.Context, cookieHeader string) string
 	Owner(ctx context.Context, sid string) (sub string, ok bool, err error)
-	End(ctx context.Context, sid string, now time.Time) (subject string, found bool, err error)
+	End(ctx context.Context, sid, issuer string, now time.Time) (subject string, found bool, err error)
 }
 
 // registerOAuth2Server は、組み立て地点と同じ Echo の設定とテナントの解決の上に、OAuth2 の経路だけを載せる。

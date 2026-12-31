@@ -41,6 +41,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
 
@@ -93,7 +94,11 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	signer := oauth2.NewJWTSigner(logoutE2EIssuer, keyStore)
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager, AuthnResolver: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, func(spec.DomainEvent) {})}})
+	authnModule := authentication.Module{SessionManager: sessionManager, AuthnResolver: sessionManager}.
+		WithLogoutRecord(rows.Isolated(t), func(ctx context.Context, tx pgx.Tx, logout sessionports.Logout) {
+			oauth2.RecordLogoutInTx(ctx, tx, oauth2.EndedSession{TenantID: logout.TenantID, Sid: logout.SessionID, Subject: logout.Subject, Issuer: logout.Issuer, At: logout.At})
+		})
+	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authnModule, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, func(spec.DomainEvent) {})}})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return logoutE2EFixture{server: server, sessionID: authn.SessionID, clientID: client.ClientID, notifications: notifications, jobs: jobRepo, signer: signer, sessions: sessionStore, refresh: refreshStore}
@@ -155,7 +160,7 @@ func TestEndSessionFrontChannelLogout_OIDC_FRONTCHANNEL_IFRAME(t *testing.T) {
 	}
 }
 
-// runDeliveryWorker は back-channel 配信ジョブを本番と同じ handler と runner で回す。
+// runDeliveryWorker は、残された通知のジョブを投入し、本番と同じ handler と runner で配信する。
 func (f logoutE2EFixture) runDeliveryWorker(t *testing.T, deliver logoutports.BackChannelLogoutClient) {
 	t.Helper()
 	registry := jobs.NewHandlerRegistry()
@@ -164,7 +169,19 @@ func (f logoutE2EFixture) runDeliveryWorker(t *testing.T, deliver logoutports.Ba
 	workerCtx, cancelWorker := context.WithCancel(testing_tenant.Default(context.Background()))
 	runnerDone := make(chan error, 1)
 	go func() { runnerDone <- runner.Run(workerCtx) }()
-	t.Cleanup(func() { cancelWorker(); <-runnerDone })
+	dispatch := oauth2.NewPostgresModule(rows.Isolated(t)).LogoutDispatcher(
+		oauth2.DispatchJobs{EnqueuerInTx: jobs.NewEnqueuerInTx, QuotasInTx: tenancy.QuotaRepositoryInTx}, func(spec.DomainEvent) {})
+	dispatcherDone := make(chan struct{})
+	go func() {
+		defer close(dispatcherDone)
+		for ; workerCtx.Err() == nil; time.Sleep(time.Millisecond) {
+			if _, err := dispatch(workerCtx, 10, time.Now().UTC()); err != nil && workerCtx.Err() == nil {
+				t.Errorf("dispatch logout notifications: %v", err)
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() { cancelWorker(); <-runnerDone; <-dispatcherDone })
 }
 
 // awaitNotification は配信ジョブが指す LogoutNotification が条件を満たすまで待つ。

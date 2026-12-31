@@ -56,6 +56,18 @@ func PasswordHistoryWriterInTx(tx pgx.Tx) userports.PasswordHistoryWriter {
 	return passwordpostgres.PasswordHistoryWriterInTx(tx)
 }
 
+// RecordLogoutInTx はログアウトの失効と同時に確定する作用である。失敗しても失効を妨げない。
+type RecordLogoutInTx = sessionpostgres.RecordLogoutInTx
+
+// WithLogoutRecord は、ログアウトの失効と record の書き込みを同じ Tx で確定する。
+func (m Module) WithLogoutRecord(pool postgres.DB, record RecordLogoutInTx) Module {
+	if pool == nil || record == nil {
+		panic("authentication: the logout record requires a database and a transactional writer")
+	}
+	m.logoutRevoker = sessionpostgres.LogoutRevoker{Pool: pool, Record: record}
+	return m
+}
+
 // AuthEventBucketStore は認証イベントの集計の保存先である。
 type AuthEventBucketStore = authnports.AuthEventBucketStore
 
