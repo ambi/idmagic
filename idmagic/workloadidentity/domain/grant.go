@@ -11,6 +11,11 @@ type WorkloadIdentityGrant struct {
 	ClientID      string
 	TrustBundleID string
 	BindingID     string
+	// Subject は検証したトークンの `sub`、Issuer は一致を確かめた発行者である (VerifiedWorkloadSubject)。
+	Subject string
+	Issuer  string
+	// IncludeSubjectInTokens は、発行するトークンに Subject と Issuer を載せてよいかである (REQ-OAUTH2-148)。
+	IncludeSubjectInTokens bool
 }
 
 // WorkloadClientAuthentication は、クライアントアサーションとして提示されたワークロードの
@@ -24,6 +29,10 @@ type WorkloadClientAuthentication struct {
 	BindingID     string
 	// Subject は検証したトークンの `sub` である。`spiffe_jwt` では SPIFFE ID である。
 	Subject string
+	// Issuer は一致を確かめた発行者である (VerifiedWorkloadSubject)。
+	Issuer string
+	// IncludeSubjectInTokens は、発行するトークンに Subject と Issuer を載せてよいかである (REQ-OAUTH2-148)。
+	IncludeSubjectInTokens bool
 	// JTI はトークンの `jti` で、なければ空である。
 	JTI       string
 	ExpiresAt time.Time

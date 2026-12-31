@@ -50,8 +50,10 @@ func VerifyWorkloadAttestation(
 	in VerifyWorkloadAttestationInput,
 	now time.Time,
 ) (*workloaddomain.WorkloadIdentityGrant, error) {
+	// verified は署名を検証するまで空なので、それより前の拒否は主体を記録しない。
+	var verified workloaddomain.VerifiedWorkloadSubject
 	reject := func(reason, trustBundleID string) (*workloaddomain.WorkloadIdentityGrant, error) {
-		emitRejected(deps, tenantID, reason, trustBundleID, workloaddomain.AttestationUsageTokenExchange, now)
+		emitRejected(deps, tenantID, reason, trustBundleID, workloaddomain.AttestationUsageTokenExchange, verified, now)
 		return nil, errWorkloadAttestationRejected(reason)
 	}
 
@@ -67,6 +69,7 @@ func VerifyWorkloadAttestation(
 	}
 
 	claims, err := deps.SVIDVerifier.Verify(ctx, bundle, in.SubjectToken, fetchAndStoreJWKS(deps, bundle, now), now)
+	verified = bundle.VerifiedSubject(claims)
 	if err != nil {
 		return reject(workloadSVIDRejectReason(err), bundle.ID)
 	}
@@ -106,10 +109,13 @@ func VerifyWorkloadAttestation(
 	}
 
 	return &workloaddomain.WorkloadIdentityGrant{
-		AgentID:       agentID,
-		ClientID:      in.ClientID,
-		TrustBundleID: bundle.ID,
-		BindingID:     bindingID,
+		AgentID:                agentID,
+		ClientID:               in.ClientID,
+		TrustBundleID:          bundle.ID,
+		BindingID:              bindingID,
+		Subject:                verified.Subject,
+		Issuer:                 verified.Issuer,
+		IncludeSubjectInTokens: bundle.IncludeSubjectInTokens,
 	}, nil
 }
 

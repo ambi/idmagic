@@ -88,6 +88,7 @@ type trustBundleResponse struct {
 	HasInlineJWKS             bool       `json:"has_inline_jwks"`
 	AcceptedAudiences         []string   `json:"accepted_audiences"`
 	MaxSubjectTokenTTLSeconds int        `json:"max_subject_token_ttl_seconds"`
+	IncludeSubjectInTokens    bool       `json:"include_subject_in_tokens"`
 	Status                    string     `json:"status"`
 	CreatedAt                 time.Time  `json:"created_at"`
 	UpdatedAt                 *time.Time `json:"updated_at,omitempty"`
@@ -102,7 +103,8 @@ func toTrustBundleResponse(b *workloaddomain.WorkloadTrustBundle) trustBundleRes
 	return trustBundleResponse{
 		ID: b.ID, TenantID: b.TenantID, Name: b.Name, Profile: string(b.Profile), TrustDomain: b.TrustDomain,
 		Issuer: b.Issuer, JWKSURI: b.JWKSURI, HasInlineJWKS: b.JWKS != nil, AcceptedAudiences: audiences,
-		MaxSubjectTokenTTLSeconds: b.MaxSubjectTokenTTLSeconds, Status: string(b.Status),
+		MaxSubjectTokenTTLSeconds: b.MaxSubjectTokenTTLSeconds, IncludeSubjectInTokens: b.IncludeSubjectInTokens,
+		Status:    string(b.Status),
 		CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, JWKSCachedAt: b.JWKSCachedAt,
 	}
 }
@@ -116,6 +118,7 @@ type registerTrustBundleRequest struct {
 	JWKS                      map[string]any `json:"jwks"`
 	AcceptedAudiences         []string       `json:"accepted_audiences"`
 	MaxSubjectTokenTTLSeconds *int           `json:"max_subject_token_ttl_seconds"`
+	IncludeSubjectInTokens    bool           `json:"include_subject_in_tokens"`
 }
 
 type updateTrustBundleRequest struct {
@@ -124,6 +127,7 @@ type updateTrustBundleRequest struct {
 	JWKS                      map[string]any `json:"jwks"`
 	AcceptedAudiences         []string       `json:"accepted_audiences"`
 	MaxSubjectTokenTTLSeconds *int           `json:"max_subject_token_ttl_seconds"`
+	IncludeSubjectInTokens    *bool          `json:"include_subject_in_tokens"`
 }
 
 func (d Deps) handleListTrustBundles(c *echo.Context) error {
@@ -173,6 +177,7 @@ func (d Deps) handleRegisterTrustBundle(c *echo.Context) error {
 		Name: req.Name, Profile: workloaddomain.WorkloadTrustBundleProfile(req.Profile), TrustDomain: req.TrustDomain,
 		Issuer: req.Issuer, JWKSURI: req.JWKSURI,
 		JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences, MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds,
+		IncludeSubjectInTokens: req.IncludeSubjectInTokens,
 	}, clock.Now())
 	if body, ok := workloadRequestInvalid(err); ok {
 		return r.Status400(c, body)
@@ -203,7 +208,7 @@ func (d Deps) handleUpdateTrustBundle(c *echo.Context) error {
 	}
 	bundle, err := workloadusecases.UpdateWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"), workloadusecases.UpdateWorkloadTrustBundleInput{
 		Name: req.Name, JWKSURI: req.JWKSURI, JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences,
-		MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds,
+		MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds, IncludeSubjectInTokens: req.IncludeSubjectInTokens,
 	}, clock.Now())
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)

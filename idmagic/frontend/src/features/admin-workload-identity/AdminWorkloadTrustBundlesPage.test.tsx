@@ -25,6 +25,7 @@ const bundle: WorkloadTrustBundleResponse = {
   has_inline_jwks: false,
   accepted_audiences: ['idmagic'],
   max_subject_token_ttl_seconds: 3600,
+  include_subject_in_tokens: false,
   status: 'enabled',
   created_at: '2026-08-16T00:00:00Z',
   jwks_cached_at: '2026-08-16T02:00:00Z',

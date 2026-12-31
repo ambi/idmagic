@@ -36,6 +36,8 @@ type IntrospectionResponse struct {
 	JTI           string            `json:"jti,omitempty"`
 	CNF           map[string]string `json:"cnf,omitempty"`
 	Act           map[string]any    `json:"act,omitempty"`
+	// Workload は、検証した信頼設定が示すことを許したワークロードである (REQ-OAUTH2-148)。
+	Workload *oauthdomain.WorkloadSubject `json:"workload,omitempty"`
 	// AuthorizationDetails は RFC 9396 — RS が信頼する検証点。
 	AuthorizationDetails []spec.AuthorizationDetail `json:"authorization_details,omitempty"`
 	// DelegationMode は自律実行と利用者の代理の区別。リソースサーバーが act と
@@ -391,6 +393,7 @@ func introspectAccessToken(ctx context.Context, deps IntrospectDeps, token strin
 		// (RFC 7662 §2.2)。制約なしの提示形式は Bearer なので、無条件に代入すると
 		// 失効したトークンの応答まで値を運んでしまう。
 		resp.TokenType = oauthdomain.PresentationTokenType(r.SenderConstraint)
+		resp.Workload = r.Workload
 		if r.WAG != nil {
 			resp.PrincipalType, resp.AgentID, resp.FromWAG = r.PrincipalType, r.AgentID, true
 		}

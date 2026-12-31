@@ -686,6 +686,17 @@ model AccessTokenClaims {
   authorization_details?: AuthorizationDetail[];
   @doc("トークンを発行した対象の Agent の id。発行するクライアントが Agent に結び付いているときだけ含む。トークンが人でない主体のものであることを示し、イントロスペクションはこれを読んで委任のモードを導く（REQ-OAUTH2-049）。Agent の種類については何も示さない。`supervised` の Agent のトークンも同じクレームを含み、それを許した承認は代わりに監査証跡で追跡できる（REQ-OAUTH2-050）。")
   agent_id?: string;
+  @doc("トークンの主体を得たワークロード。検証した信頼設定が載せることを許すときだけ含む（REQ-OAUTH2-148）。")
+  workload?: WorkloadSubject;
+}
+
+
+@doc("外部の発行者が識別し、IdMagic が検証したワークロード。")
+model WorkloadSubject {
+  @doc("`sub` を定めた発行者。IdMagic が一致を確かめた場合だけ含む。`sub` が SPIFFE ID なら、含まないことがある。")
+  iss?: string;
+  @doc("ワークロードのトークンの `sub`。SPIFFE ID か、発行者の中で一意な主体の名前である。")
+  sub: string;
 }
 
 
@@ -1137,6 +1148,8 @@ model IntrospectionResponse {
   principal_type?: "agent";
   @doc("WAG から発行した有効なトークンの、対応先の Agent の ID。")
   agent_id?: string;
+  @doc("有効なアクセストークンの `workload` のクレーム（REQ-OAUTH2-148）。クレームがなければ含まない。")
+  workload?: WorkloadSubject;
   aud?: Audience;
   exp?: int64;
   iat?: int64;

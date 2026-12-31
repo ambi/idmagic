@@ -400,7 +400,7 @@ model UpdateWorkloadTrustBundleError422 {
   @body body: UpdateWorkloadTrustBundleError422Body;
 }
 
-@doc("管理者が、WorkloadTrustBundle の `name`、`jwks_uri`、`jwks`、`accepted_audiences`、`max_subject_token_ttl_seconds` を更新する。")
+@doc("管理者が、WorkloadTrustBundle の `name`、`jwks_uri`、`jwks`、`accepted_audiences`、`max_subject_token_ttl_seconds`、`include_subject_in_tokens` を更新する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
 @TypeSpec.OpenAPI.operationId("UpdateWorkloadTrustBundle")
 @route("/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}")

@@ -91,6 +91,12 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'Token Exchange でトークンを提示するときに受け付ける aud です。OIDC のワークロード ID によるクライアント認証では使いません（aud はテナントの発行者識別子だけを受け付けます）。空白またはカンマで区切って入力します。1 つ以上必要です。',
     maxTtlLabel: 'アテステーションの最大有効期間（秒）',
     maxTtlHelp: 'トークン自身の exp - iat がこの値を超えると拒否します。',
+    includeSubjectLabel: '検証した主体をトークンに載せる',
+    includeSubjectHelp:
+      'ワークロードの主体（sub）と確認できた発行者（iss）を、発行するアクセストークンとイントロスペクションの workload に載せます。名前空間やリポジトリ名などの内部の構成が、トークンを受け取るリソースサーバーに見えます。監査ログには、この設定によらず記録します。',
+    includeSubjectDetailLabel: 'トークンへの主体の記載',
+    includeSubjectOn: '載せる',
+    includeSubjectOff: '載せない',
 
     jwksSourceLabel: 'JWKS',
     jwksSourceInline: 'インライン JWKS',
@@ -262,6 +268,12 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'The aud accepted when a token is presented through Token Exchange. Client authentication with an OIDC workload identity does not use it (only the tenant issuer identifier is accepted as aud). Separate values with spaces or commas. At least one is required.',
     maxTtlLabel: 'Maximum attestation lifetime (seconds)',
     maxTtlHelp: 'Tokens whose own exp - iat exceeds this value are rejected.',
+    includeSubjectLabel: 'Include the verified subject in tokens',
+    includeSubjectHelp:
+      'Adds the workload subject (sub) and the confirmed issuer (iss) to workload in issued access tokens and introspection responses. Resource servers that receive the token can see internal details such as namespaces and repository names. The audit log records them regardless of this setting.',
+    includeSubjectDetailLabel: 'Subject in tokens',
+    includeSubjectOn: 'Included',
+    includeSubjectOff: 'Not included',
 
     jwksSourceLabel: 'JWKS',
     jwksSourceInline: 'Inline JWKS',

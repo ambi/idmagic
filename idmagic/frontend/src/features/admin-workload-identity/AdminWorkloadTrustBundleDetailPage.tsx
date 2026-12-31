@@ -236,6 +236,10 @@ export function AdminWorkloadTrustBundleDetailPage({
           <dd className="text-slate-800">
             {bundle.max_subject_token_ttl_seconds} {t.seconds}
           </dd>
+          <dt className="text-slate-500">{t.includeSubjectDetailLabel}</dt>
+          <dd className="text-slate-800">
+            {bundle.include_subject_in_tokens ? t.includeSubjectOn : t.includeSubjectOff}
+          </dd>
           <dt className="text-slate-500">{t.createdAtLabel}</dt>
           <dd className="text-slate-800">{formatDateTime(bundle.created_at, locale)}</dd>
           <dt className="text-slate-500">{t.updatedAtLabel}</dt>

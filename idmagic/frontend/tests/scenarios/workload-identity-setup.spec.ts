@@ -39,10 +39,14 @@ test('workload identity setup previews and edits bindings', async () => {
     await setInputValue(view, '#trust_domain', 'example.org')
     await setInputValue(view, '#jwks_uri', 'https://keys.example/jwks')
     await setInputValue(view, '#accepted_audiences', 'idmagic')
+    await view.evaluate(
+      `document.querySelector('input[aria-describedby="include_subject_help"]').click()`,
+    )
     await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForText(view, `Workload ${suffix}`)
     await clickLinkByText(view, adminWorkloadIdentityDictionary.en.detail)
     await waitForPage(view, 'admin-workload-trust-bundle-detail')
+    await waitForText(view, adminWorkloadIdentityDictionary.en.includeSubjectOn)
     const bundleURL = String(await view.evaluate('window.location.pathname'))
     const bundleID = bundleURL.split('/').at(-1)!
     await view.navigate(`${uiOrigin}${credentialsURL}`)

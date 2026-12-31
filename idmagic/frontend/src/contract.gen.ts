@@ -3002,6 +3002,7 @@ export type WorkloadTrustBundleRegisterRequest = {
   jwks?: JWKS
   accepted_audiences: Array<string>
   max_subject_token_ttl_seconds?: number
+  include_subject_in_tokens?: boolean
 }
 
 export type WorkloadTrustBundleResponse = {
@@ -3015,6 +3016,7 @@ export type WorkloadTrustBundleResponse = {
   has_inline_jwks: boolean
   accepted_audiences: Array<string>
   max_subject_token_ttl_seconds: number
+  include_subject_in_tokens: boolean
   status: WorkloadTrustBundleStatus
   created_at: string
   updated_at?: string
@@ -3029,6 +3031,7 @@ export type WorkloadTrustBundleUpdateRequest = {
   jwks?: JWKS
   accepted_audiences?: Array<string>
   max_subject_token_ttl_seconds?: number
+  include_subject_in_tokens?: boolean
 }
 
 export type WsFedRelyingParty = {

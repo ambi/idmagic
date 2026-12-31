@@ -52,6 +52,7 @@ func trustBundleFromRow(row *WorkloadTrustBundle) (*workloaddomain.WorkloadTrust
 		Profile:     workloaddomain.WorkloadTrustBundleProfile(row.Profile),
 		TrustDomain: row.TrustDomain, Issuer: row.Issuer.String, JWKSURI: textPtrOrNil(row.JwksUri),
 		MaxSubjectTokenTTLSeconds: int(row.MaxSubjectTokenTtlSeconds),
+		IncludeSubjectInTokens:    row.IncludeSubjectInTokens,
 		Status:                    workloaddomain.WorkloadTrustBundleStatus(row.Status),
 		CreatedAt:                 row.CreatedAt, UpdatedAt: &row.UpdatedAt,
 		JWKSCachedAt: timestamptzPtrOrNil(row.JwksCachedAt),
@@ -170,6 +171,7 @@ func (r *WorkloadTrustBundleRepository) Create(ctx context.Context, b *workloadd
 		Issuer:  pgtype.Text{String: b.Issuer, Valid: b.Issuer != ""},
 		JwksUri: textOrNilPtr(b.JWKSURI), Jwks: columns.jwks, AcceptedAudiences: columns.audiences,
 		MaxSubjectTokenTtlSeconds: int32(b.MaxSubjectTokenTTLSeconds), //nolint:gosec // G115: TTL seconds is admin-configured and validated positive, well under int32 max
+		IncludeSubjectInTokens:    b.IncludeSubjectInTokens,
 		Status:                    string(b.Status),
 		CreatedAt:                 b.CreatedAt, UpdatedAt: updatedAtOr(b.UpdatedAt, b.CreatedAt),
 		JwksCachedAt: timestamptzOrNilPtr(b.JWKSCachedAt), JwksCached: columns.cached,
@@ -214,6 +216,7 @@ func (r *WorkloadTrustBundleRepository) Update(ctx context.Context, tenantID, id
 			TenantID: tenantID, ID: id, Name: b.Name,
 			JwksUri: textOrNilPtr(b.JWKSURI), Jwks: columns.jwks, AcceptedAudiences: columns.audiences,
 			MaxSubjectTokenTtlSeconds: int32(b.MaxSubjectTokenTTLSeconds), //nolint:gosec // G115: TTL seconds is admin-configured and validated positive, well under int32 max
+			IncludeSubjectInTokens:    b.IncludeSubjectInTokens,
 			Status:                    string(b.Status),
 			UpdatedAt:                 updatedAtOr(b.UpdatedAt, b.CreatedAt),
 			JwksCachedAt:              timestamptzOrNilPtr(b.JWKSCachedAt), JwksCached: columns.cached,

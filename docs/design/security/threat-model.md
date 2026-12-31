@@ -268,6 +268,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-101 | Elevation of privilege | 発行者情報の入力支援へ内部アドレスや異なる issuer の文書を与え、サーバーから内部資源へ到達するか、別の発行者の鍵を信頼させる | WorkloadIdentity | REQ-WORKLOADIDENTITY-015 | `covered` |
 | THREAT-099 | Spoofing | 登録した鍵で署名できる SPIFFE の発行者が、別のトラストドメインの SPIFFE ID を主体として名乗り、そのトラストドメインの主体として対応付けられる | WorkloadIdentity | REQ-WORKLOADIDENTITY-011 | `covered` |
 | THREAT-123 | Spoofing | 漏えいした OIDC のワークロードのトークン（Kubernetes の ServiceAccount トークンなど）を、有効期限内に `federated_jwt` のクライアントアサーションとして繰り返し提示し、Agent のクライアントとして認証される | OAuth2, WorkloadIdentity | REQ-OAUTH2-108、REQ-WORKLOADIDENTITY-019 | `accepted` |
+| THREAT-164 | Information disclosure | ワークロードの主体に含まれる名前空間やサービスの名前が、発行したトークンを通じて、内部の構成を知らせるべきでないリソースサーバーに渡る | OAuth2, WorkloadIdentity | REQ-OAUTH2-148、REQ-WORKLOADIDENTITY-008 | `covered` |
 | THREAT-124 | Spoofing | 他テナントの発行元の署名鍵か他テナント宛ての WAG で、入口のテナントが保護する MCP リソースへの資格情報が発行される | OAuth2, WorkloadIdentity | REQ-WORKLOADIDENTITY-021、REQ-OAUTH2-110 | `covered` |
 | THREAT-125 | Spoofing | 同じ WAG が複数回受理されるか、無効になった発行元の判断が発行に使われる | OAuth2, WorkloadIdentity | REQ-OAUTH2-111 | `covered` |
 | THREAT-126 | Elevation of privilege | WAG の署名検証用の外向き接続で内部サービスに到達するか、同じ issuer に属する別の顧客の WAG を受理する | WorkloadIdentity | REQ-WORKLOADIDENTITY-022、REQ-WORKLOADIDENTITY-023 | `covered` |

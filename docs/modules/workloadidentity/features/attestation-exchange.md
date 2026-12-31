@@ -38,6 +38,16 @@
 
 - **判断**：複数の一致を拒否する理由は、[複数の関連付けに一致した主体は優先順位で選ばず拒否する](../decisions.md#複数の関連付けに一致した主体は優先順位で選ばず拒否する)。
 
+### 検証した主体
+
+検証した主体は、署名を検証できたワークロードのトークンの `sub` と、その `sub` を定めた発行者の組である。
+監査イベントでは `subject` と `issuer`、アクセストークンの `workload` のクレームでは `sub` と `iss` で表す。
+
+発行者は、トークンの `iss` が信頼設定に登録した発行者と一致した場合だけ持つ。
+発行者を登録していない `spiffe` の信頼設定では、`iss` を検証しないので、トークンに `iss` があっても発行者を持たない。
+
+- **判断**：監査には常に載せ、トークンには信頼設定が許すときだけ載せる理由は、[検証したワークロードの主体は、監査に常に残し、トークンには信頼設定が許すときだけ載せる](../decisions.md#adr-workloadidentity-006)。
+
 ## 操作
 
 ### ワークロードによるトークンの交換
@@ -45,9 +55,11 @@
 #### REQ-WORKLOADIDENTITY-001 登録済みの信頼設定を使ってワークロードトークンを Agent 資格情報に交換できる
 
 - ワークロードが JWT のアテステーションを `subject_token` として Token Exchange を要求したとき、WorkloadIdentity は、`iss` の発行者か `sub` の SPIFFE ID のトラストドメインでテナントの信頼設定を探し（順序は[アーキテクチャ](#アーキテクチャ)）、登録した JWKS で署名を、受理する audience で `aud` を、`exp` と最大 TTL で有効期間を検証する。
-- 検証を通った主体がちょうど一つの `enabled` の関連付けのパターンに一致し、対応先の Agent が `Active` で、トークンエンドポイントで認証した要求のクライアントがその Agent に束縛されている間、交換を要求されたとき、WorkloadIdentity は、要求のクライアントの資格情報として短い有効期間のアクセストークンを発行させ、信頼設定、関連付け、Agent、audience を載せた `WorkloadTokenExchanged` を発行する。
+- 検証を通った主体がちょうど一つの `enabled` の関連付けのパターンに一致し、対応先の Agent が `Active` で、トークンエンドポイントで認証した要求のクライアントがその Agent に束縛されている間、交換を要求されたとき、WorkloadIdentity は、要求のクライアントの資格情報として短い有効期間のアクセストークンを発行させ、信頼設定、関連付け、Agent、audience、[検証した主体](#検証した主体)を載せた `WorkloadTokenExchanged` を発行する。
 - 関連付けのパターンを照合するとき、WorkloadIdentity は、パスのワイルドカード（`*` と `?`）を一つの階層の中だけで一致させる。
 - 交換のどの段で拒否する場合、WorkloadIdentity は、OAuth2 の 400 と `invalid_grant` で拒否し、拒否の理由と信頼設定を載せた `WorkloadAttestationRejected` を発行し、トークンを発行しない。
+- 登録した JWKS で署名を検証できたトークンを拒否する場合、WorkloadIdentity は、用途によらず、[検証した主体](#検証した主体)を `WorkloadAttestationRejected` に載せる。
+- 署名を検証できないトークンを拒否する場合、WorkloadIdentity は、用途によらず、主体と発行者を載せずに `WorkloadAttestationRejected` を発行する。
 - JWKS を取得できず、使える鍵もない場合、WorkloadIdentity は、理由 `jwks_unavailable` で拒否する。
 - `aud` が受理する audience に含まれない場合、WorkloadIdentity は、理由 `audience_mismatch` で拒否する。
 - `exp` と `iat` の差が信頼設定の最大 TTL を超える場合、WorkloadIdentity は、理由 `ttl_exceeded` で拒否する。

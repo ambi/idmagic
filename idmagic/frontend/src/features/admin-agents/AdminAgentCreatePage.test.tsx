@@ -595,6 +595,7 @@ function githubBundle(patch: Partial<WorkloadTrustBundleResponse>): WorkloadTrus
     has_inline_jwks: false,
     accepted_audiences: ['idmagic'],
     max_subject_token_ttl_seconds: 600,
+    include_subject_in_tokens: false,
     status: 'enabled',
     created_at: '',
     ...patch,

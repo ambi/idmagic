@@ -173,6 +173,9 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	if len(in.AgentChain) > 0 {
 		claims["agent_chain"] = in.AgentChain
 	}
+	if in.Workload != nil {
+		claims[oauthdomain.WorkloadSubjectClaim] = in.Workload
+	}
 	if in.ApprovalRequestID != "" {
 		claims["approval_request_id"] = in.ApprovalRequestID
 	}
@@ -333,7 +336,7 @@ func (s *JWTSigner) IntrospectAccessToken(ctx context.Context, token string) (*o
 			return &oauthports.IntrospectionResult{Active: false}, nil
 		}
 	}
-	res := &oauthports.IntrospectionResult{Active: true, WAG: issuance}
+	res := &oauthports.IntrospectionResult{Active: true, WAG: issuance, Workload: oauthdomain.ParseWorkloadSubject(payload)}
 	if v, ok := payload["token_use"].(string); ok && v == "managed_api_token" {
 		res.Managed = true
 	}

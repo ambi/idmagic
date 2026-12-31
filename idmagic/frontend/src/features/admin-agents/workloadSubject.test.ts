@@ -20,6 +20,7 @@ const bundle = (patch: Partial<WorkloadTrustBundleResponse>): WorkloadTrustBundl
   has_inline_jwks: false,
   accepted_audiences: ['https://idp.example/realms/acme'],
   max_subject_token_ttl_seconds: 900,
+  include_subject_in_tokens: false,
   status: 'enabled',
   created_at: '',
   ...patch,

@@ -77,6 +77,9 @@ type WorkloadSVIDClaims struct {
 // なら確かめない)、aud は受理 audience のいずれかと一致、exp は clock skew を許容して
 // 未来、(exp - iat) は MaxTTL 以下でなければならない。SPIFFE では JOSE ヘッダーの kid
 // を必須とし、typ は省略か JWT か JOSE に限る。
+//
+// 署名を検証できた後の拒否では、読めたクレームをエラーとともに返す。拒否した主体を監査に残す
+// ためだけの値で、認証や認可には使わない。署名を検証できなければ nil を返す。
 func VerifyWorkloadSVID(
 	token string,
 	jwks []map[string]any,
@@ -124,42 +127,37 @@ func VerifyWorkloadSVID(
 	}
 
 	iss, _ := payload["iss"].(string)
+	sub, _ := payload["sub"].(string)
+	jti, _ := payload["jti"].(string)
+	claims := &WorkloadSVIDClaims{
+		Issuer: iss, Subject: sub, Audience: audienceStrings(payload["aud"]), JTI: jti,
+	}
 	if (want.Issuer != "" || !spiffe) && (iss == "" || iss != want.Issuer) {
-		return nil, ErrWorkloadSVIDIssuerMismatch
+		return claims, ErrWorkloadSVIDIssuerMismatch
 	}
 	if !verifyAudience(payload["aud"], want.AcceptedAudiences) {
-		return nil, ErrWorkloadSVIDAudienceMismatch
+		return claims, ErrWorkloadSVIDAudienceMismatch
 	}
-	sub, _ := payload["sub"].(string)
 	if sub == "" {
-		return nil, fmt.Errorf("%w: sub", ErrWorkloadSVIDMissingClaim)
+		return claims, fmt.Errorf("%w: sub", ErrWorkloadSVIDMissingClaim)
 	}
 	expF, ok := payload["exp"].(float64)
 	if !ok {
-		return nil, fmt.Errorf("%w: exp", ErrWorkloadSVIDMissingClaim)
+		return claims, fmt.Errorf("%w: exp", ErrWorkloadSVIDMissingClaim)
 	}
 	iatF, ok := payload["iat"].(float64)
 	if !ok {
-		return nil, fmt.Errorf("%w: iat", ErrWorkloadSVIDMissingClaim)
+		return claims, fmt.Errorf("%w: iat", ErrWorkloadSVIDMissingClaim)
 	}
-	exp := time.Unix(int64(expF), 0).UTC()
-	iat := time.Unix(int64(iatF), 0).UTC()
-	if exp.Add(workloadSVIDClockSkewSeconds * time.Second).Before(now) {
-		return nil, ErrWorkloadSVIDExpired
+	claims.ExpiresAt = time.Unix(int64(expF), 0).UTC()
+	claims.IssuedAt = time.Unix(int64(iatF), 0).UTC()
+	if claims.ExpiresAt.Add(workloadSVIDClockSkewSeconds * time.Second).Before(now) {
+		return claims, ErrWorkloadSVIDExpired
 	}
-	if exp.Sub(iat) > want.MaxTTL {
-		return nil, ErrWorkloadSVIDTTLExceeded
+	if claims.ExpiresAt.Sub(claims.IssuedAt) > want.MaxTTL {
+		return claims, ErrWorkloadSVIDTTLExceeded
 	}
-
-	jti, _ := payload["jti"].(string)
-	return &WorkloadSVIDClaims{
-		Issuer:    iss,
-		Subject:   sub,
-		Audience:  audienceStrings(payload["aud"]),
-		JTI:       jti,
-		IssuedAt:  iat,
-		ExpiresAt: exp,
-	}, nil
+	return claims, nil
 }
 
 func decodeJWTSegment(segment string, out any) error {
