@@ -41,6 +41,7 @@ import {
   updateNotificationPreferences,
 } from '../../api'
 import { AccountShell } from '../../components/AccountShell'
+import { RejectedFieldError, rejectedFieldProps } from '../../components/RejectedFieldError'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'
 import { Toast } from '../../components/ui/toast'
@@ -49,6 +50,7 @@ import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
+import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import type { Locale } from '../../lib/i18n/locale'
 import { accountSecurityDictionary } from './AccountSecurityPage.i18n'
@@ -83,6 +85,7 @@ export function AccountSecurityPage({
   notificationPreferences?: AccountNotificationPreferences
 }) {
   const t = useDictionary(accountSecurityDictionary)
+  const tCommon = useDictionary(commonDictionary)
   const { locale } = useLocale()
   const [enrolled, setEnrolled] = useState(security.totp_enrolled)
   const [enrollment, setEnrollment] = useState<TOTPEnrollmentStart | null>(null)
@@ -272,7 +275,7 @@ export function AccountSecurityPage({
       setEnrollCode('')
       setNotice(t.totpEnrolled)
     } catch (cause) {
-      if (isInvalidTotpCode(cause)) setEnrollCodeError(t.totpCodeInvalid)
+      if (isInvalidTotpCode(cause)) setEnrollCodeError(tCommon.totpCodeInvalid)
       else setError(errorMessage(cause, t.totpEnrollFailed, locale))
     } finally {
       setBusy(false)
@@ -291,7 +294,7 @@ export function AccountSecurityPage({
       setNotice(t.totpRemoved)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      if (isInvalidTotpCode(cause)) setRemoveCodeError(t.totpCodeInvalid)
+      if (isInvalidTotpCode(cause)) setRemoveCodeError(tCommon.totpCodeInvalid)
       else setError(errorMessage(cause, t.totpRemoveFailed, locale))
     } finally {
       setBusy(false)
@@ -439,16 +442,6 @@ function PasswordCard({ passwordChangedAt }: { passwordChangedAt?: string }) {
   )
 }
 
-// 送信の結果として一度だけ現れるので、入力中の検証の FieldError と違い role="alert" で通知する。
-function TotpCodeError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null
-  return (
-    <p id={id} role="alert" className="text-xs leading-5 text-destructive">
-      {message}
-    </p>
-  )
-}
-
 export function TotpEnrollmentForm({
   enrollment,
   enrollCode,
@@ -507,12 +500,11 @@ export function TotpEnrollmentForm({
           required
           placeholder="123456"
           value={enrollCode}
-          aria-invalid={codeError ? true : undefined}
-          aria-describedby={codeError ? 'totp-code-error' : undefined}
+          {...rejectedFieldProps('totp-code-error', codeError)}
           className="font-mono tracking-[0.3em]"
           onChange={(event) => onEnrollCodeChange(event.target.value.replace(/\D/g, ''))}
         />
-        <TotpCodeError id="totp-code-error" message={codeError} />
+        <RejectedFieldError id="totp-code-error" message={codeError} />
       </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy || enrollCode.trim().length !== 6}>
@@ -553,12 +545,11 @@ export function TotpRemovalForm({
           required
           placeholder="123456"
           value={removeCode}
-          aria-invalid={codeError ? true : undefined}
-          aria-describedby={codeError ? 'remove-code-error' : undefined}
+          {...rejectedFieldProps('remove-code-error', codeError)}
           className="font-mono tracking-[0.3em]"
           onChange={(event) => onRemoveCodeChange(event.target.value.replace(/\D/g, ''))}
         />
-        <TotpCodeError id="remove-code-error" message={codeError} />
+        <RejectedFieldError id="remove-code-error" message={codeError} />
         <p className="text-xs text-slate-500">{t.removalHelp}</p>
       </div>
       <div>

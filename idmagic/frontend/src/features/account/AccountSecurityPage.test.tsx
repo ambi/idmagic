@@ -407,9 +407,9 @@ describe('AccountSecurityPage', () => {
     it(`ties a rejected code to the ${form.name} code field`, async () => {
       const input = await submitCode(invalidTotp)
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(t.totpCodeInvalid)
+      expect(await screen.findByRole('alert')).toHaveTextContent(commonT.totpCodeInvalid)
       expect(input).toBeInvalid()
-      expect(input).toHaveAccessibleDescription(t.totpCodeInvalid)
+      expect(input).toHaveAccessibleDescription(commonT.totpCodeInvalid)
       expect(input).toHaveValue('000000')
       expect(screen.getByRole('button', { name: form.submit })).toBeEnabled()
     })
