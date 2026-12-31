@@ -15,6 +15,7 @@ import {
   submitTOTP,
 } from '../../api'
 import { AuthShell } from '../../components/AuthShell'
+import { RejectedFieldError, rejectedFieldProps } from '../../components/RejectedFieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -58,6 +59,8 @@ export function TotpPage({
   const [method, setMethod] = useState<SecondFactorMethod>(methods[0])
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
+  // API が拒否したコードのエラー。コード以外の失敗は error に入れ、欄を不正と示さない。
+  const [codeError, setCodeError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   // 記憶の同意は本人が明示的に付ける。既定は off で、リカバリコードでは提示しない
   // (要素喪失時の経路の端末を長期の信頼に足るものとして扱わないため)。
@@ -73,14 +76,24 @@ export function TotpPage({
     setSubmitting(false)
   }
 
+  function failCode(cause: unknown, rejectedCode: string, message: string) {
+    if (cause instanceof AuthenticationAPIError && cause.code === rejectedCode) {
+      setCodeError(message)
+      setSubmitting(false)
+      return
+    }
+    fail(cause, tCommon.networkError)
+  }
+
   async function handleTotp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSubmitting(true)
     setError('')
+    setCodeError('')
     try {
       continueBrowserFlow(await submitTOTP(csrfToken, code.trim(), returnTo, rememberDevice))
     } catch (cause) {
-      fail(cause, tCommon.networkError)
+      failCode(cause, 'invalid_totp', tCommon.totpCodeInvalid)
     }
   }
 
@@ -88,10 +101,11 @@ export function TotpPage({
     event.preventDefault()
     setSubmitting(true)
     setError('')
+    setCodeError('')
     try {
       continueBrowserFlow(await submitRecoveryCode(csrfToken, code.trim(), returnTo))
     } catch (cause) {
-      fail(cause, tCommon.networkError)
+      failCode(cause, 'invalid_recovery_code', tCommon.recoveryCodeInvalid)
     }
   }
 
@@ -109,9 +123,14 @@ export function TotpPage({
     }
   }
 
+  function changeCode(next: string) {
+    setCode(next)
+    setCodeError('')
+  }
+
   function selectMethod(next: SecondFactorMethod) {
     setMethod(next)
-    setCode('')
+    changeCode('')
     setError('')
   }
 
@@ -180,9 +199,11 @@ export function TotpPage({
                     autoFocus
                     disabled={submitting}
                     value={code}
-                    onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+                    {...rejectedFieldProps('code-error', codeError)}
+                    onChange={(event) => changeCode(event.target.value.replace(/\D/g, ''))}
                   />
                 </div>
+                <RejectedFieldError id="code-error" message={codeError} />
               </div>
               <Button type="submit" size="lg" className="mt-1 w-full" disabled={submitting}>
                 {submitting ? t.verifying : t.verifyCode}
@@ -229,9 +250,11 @@ export function TotpPage({
                     autoFocus
                     disabled={submitting}
                     value={code}
-                    onChange={(event) => setCode(event.target.value)}
+                    {...rejectedFieldProps('recovery-error', codeError)}
+                    onChange={(event) => changeCode(event.target.value)}
                   />
                 </div>
+                <RejectedFieldError id="recovery-error" message={codeError} />
                 <p className="text-xs text-slate-500">{t.recoveryHint}</p>
               </div>
               <Button type="submit" size="lg" className="mt-1 w-full" disabled={submitting}>

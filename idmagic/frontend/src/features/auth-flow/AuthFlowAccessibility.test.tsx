@@ -12,7 +12,9 @@ import { RequiredPasswordChangePage } from './RequiredPasswordChangePage'
 import { ResetPasswordPage } from './ResetPasswordPage'
 import { TotpPage } from './TotpPage'
 import { loginPageDictionary } from './LoginPage.i18n'
+import { mfaEnrollmentPageDictionary } from './MfaEnrollmentPage.i18n'
 import { passwordRecoveryDictionary } from './PasswordRecoveryPages.i18n'
+import { totpPageDictionary } from './TotpPage.i18n'
 
 // docs/requirements/standards.md の WCAG22-LABELS-ERRORS と WCAG22-STATUS を、認証画面を入口として
 // 観測する。行は「すべての認証操作」を対象にしているので、入口は個々の部品ではなく画面で
@@ -24,6 +26,8 @@ import { passwordRecoveryDictionary } from './PasswordRecoveryPages.i18n'
 
 const loginT = loginPageDictionary.en
 const recoveryT = passwordRecoveryDictionary.en
+const totpT = totpPageDictionary.en
+const enrollmentT = mfaEnrollmentPageDictionary.en
 const commonT = commonDictionary.en
 
 const response = (status: number, body: unknown = {}) => ({
@@ -225,6 +229,106 @@ describe('authentication screen accessibility', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: recoveryT.updatePassword }))
     expect(await screen.findByRole('alert')).toHaveTextContent(recoveryT.passwordPolicy)
+  })
+
+  const codeForms = [
+    {
+      name: 'authenticator app',
+      endpoint: '/api/auth/totp',
+      render: () => render(<TotpPage csrfToken="csrf" />),
+      label: totpT.codeLabel,
+      submit: totpT.verifyCode,
+      status: 401,
+      code: 'invalid_totp',
+      message: commonT.totpCodeInvalid,
+    },
+    {
+      name: 'recovery',
+      endpoint: '/api/auth/recovery-code',
+      render: () => render(<TotpPage csrfToken="csrf" secondFactorMethods={['recovery_code']} />),
+      label: totpT.recoveryLabel,
+      submit: totpT.verifyRecoveryCode,
+      status: 401,
+      code: 'invalid_recovery_code',
+      message: commonT.recoveryCodeInvalid,
+    },
+    {
+      name: 'enrollment',
+      endpoint: '/api/auth/mfa/enrollment/totp/confirm',
+      render: () => render(<MfaEnrollmentPage csrfToken="csrf" />),
+      label: enrollmentT.verificationCode,
+      submit: enrollmentT.submit,
+      status: 400,
+      code: 'invalid_totp',
+      message: commonT.totpCodeInvalid,
+    },
+  ]
+  for (const form of codeForms) {
+    const submitCode = async (status: number, code: string) => {
+      stubGlobal(
+        'fetch',
+        mock((url: string) =>
+          Promise.resolve(
+            url.endsWith(form.endpoint)
+              ? response(status, { type: `urn:idmagic:error:${code}`, detail: 'Server detail.' })
+              : response(200, readyBody),
+          ),
+        ),
+      )
+      form.render()
+      const input = await screen.findByLabelText(form.label)
+      fireEvent.change(input, { target: { value: '000000' } })
+      fireEvent.click(screen.getByRole('button', { name: form.submit }))
+      return input
+    }
+
+    //spec:covers WCAG22-LABELS-ERRORS, WCAG22-STATUS: 拒否されたコードの欄を不正と示し、直し方を欄の説明と一つの alert で伝え、入力を残し、直し始めたら消すこと
+    it(`ties a rejected ${form.name} code to its field until it is edited`, async () => {
+      const input = await submitCode(form.status, form.code)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(form.message)
+      expect(input).toBeInvalid()
+      expect(input).toHaveAccessibleDescription(form.message)
+      expect(input).toHaveValue('000000')
+      expect(screen.getByRole('button', { name: form.submit })).toBeEnabled()
+
+      fireEvent.change(input, { target: { value: '00000' } })
+      expect(input).not.toHaveAttribute('aria-invalid')
+      expect(input).not.toHaveAttribute('aria-describedby')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    //spec:covers WCAG22-LABELS-ERRORS, WCAG22-STATUS: コード以外の失敗は alert で伝え、コードの欄を不正と示さないこと
+    it(`does not blame the ${form.name} code field for other failures`, async () => {
+      const input = await submitCode(503, 'mfa_unavailable')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Server detail.')
+      expect(input).not.toHaveAttribute('aria-invalid')
+      expect(input).not.toHaveAttribute('aria-describedby')
+    })
+  }
+
+  // 方法を切り替えると、別の欄に前のコードのエラーを引き継がない。
+  it('drops the rejected code error when another verification method is selected', async () => {
+    stubGlobal(
+      'fetch',
+      mock((url: string) =>
+        Promise.resolve(
+          url.endsWith('/api/auth/totp')
+            ? response(401, { type: 'urn:idmagic:error:invalid_totp' })
+            : response(200, readyBody),
+        ),
+      ),
+    )
+    render(<TotpPage csrfToken="csrf" secondFactorMethods={['totp', 'recovery_code']} />)
+    fireEvent.change(screen.getByLabelText(totpT.codeLabel), { target: { value: '000000' } })
+    fireEvent.click(screen.getByRole('button', { name: totpT.verifyCode }))
+    await screen.findByRole('alert')
+
+    fireEvent.click(screen.getByRole('button', { name: totpT.methodRecoveryCode }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(totpT.recoveryLabel)).not.toHaveAttribute('aria-invalid')
   })
 
   //spec:covers WCAG22-STATUS: 結果と送信エラーの入れ物はライブリージョンであり、状態が変わっても

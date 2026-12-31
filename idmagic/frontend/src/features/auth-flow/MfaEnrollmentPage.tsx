@@ -8,11 +8,13 @@ import {
   startMfaEnrollment,
 } from '../../api'
 import { AuthShell } from '../../components/AuthShell'
+import { RejectedFieldError, rejectedFieldProps } from '../../components/RejectedFieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
+import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { mfaEnrollmentPageDictionary } from './MfaEnrollmentPage.i18n'
 
 /**
@@ -40,9 +42,12 @@ export function MfaEnrollmentPage({
   returnTo?: string
 }) {
   const t = useDictionary(mfaEnrollmentPageDictionary)
+  const tCommon = useDictionary(commonDictionary)
   const [enrollment, setEnrollment] = useState<TOTPEnrollmentStart>()
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
+  // API が拒否したコードのエラー。コード以外の失敗は error に入れ、欄を不正と示さない。
+  const [codeError, setCodeError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -56,12 +61,17 @@ export function MfaEnrollmentPage({
     if (!enrollment) return
     setSubmitting(true)
     setError('')
+    setCodeError('')
     try {
       continueBrowserFlow(
         await confirmMfaEnrollment(csrfToken, enrollment.secret, code.trim(), returnTo),
       )
     } catch (cause) {
-      setError(enrollmentErrorMessage(cause, t.completeFailed, t))
+      if (cause instanceof AuthenticationAPIError && cause.code === 'invalid_totp') {
+        setCodeError(tCommon.totpCodeInvalid)
+      } else {
+        setError(enrollmentErrorMessage(cause, t.completeFailed, t))
+      }
       setSubmitting(false)
     }
   }
@@ -101,8 +111,13 @@ export function MfaEnrollmentPage({
                 maxLength={6}
                 required
                 value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+                {...rejectedFieldProps('enrollment-code-error', codeError)}
+                onChange={(event) => {
+                  setCode(event.target.value.replace(/\D/g, ''))
+                  setCodeError('')
+                }}
               />
+              <RejectedFieldError id="enrollment-code-error" message={codeError} />
             </div>
             <Button type="submit" size="lg" disabled={submitting}>
               {submitting ? t.enrolling : t.submit}

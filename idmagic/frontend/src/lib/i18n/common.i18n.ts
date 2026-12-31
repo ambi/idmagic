@@ -36,6 +36,8 @@ export const commonDictionary = defineDictionary(
     authenticatorApp: '認証アプリ',
     passkey: 'パスキー',
     recoveryCode: 'リカバリコード',
+    recoveryCodeInvalid:
+      'リカバリコードが正しくないか、使用済みです。入力内容を確かめるか、保存済みの別のコードを入力してください。',
     stepUpFailure: '再認証できませんでした。',
     totpCode: '認証アプリの 6 桁コード',
     totpCodeInvalid:
@@ -120,6 +122,8 @@ export const commonDictionary = defineDictionary(
     authenticatorApp: 'Authenticator app',
     passkey: 'Passkey',
     recoveryCode: 'Recovery code',
+    recoveryCodeInvalid:
+      'The recovery code is incorrect or already used. Check it, or enter another saved code.',
     stepUpFailure: 'Reauthentication failed.',
     totpCode: 'Six-digit authenticator app code',
     totpCodeInvalid:
