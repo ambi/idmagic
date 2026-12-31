@@ -42,6 +42,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -131,6 +132,58 @@ func TestHandleAccountContextReturnsProfileAndCSRFCookie(t *testing.T) {
 	body := resp.Body.String()
 	if !strings.Contains(body, `"preferred_username":"alice"`) || !strings.Contains(body, `"admin"`) {
 		t.Fatalf("unexpected body=%s", body)
+	}
+}
+
+// 同じ表示名の二つのテナントを、パス方式とサブドメイン方式で開く。
+//
+//verify:operation GetAccountContext: 要求を解決したテナントの表示名と realm を、パス方式とサブドメイン方式の両方で返す。
+func TestHandleAccountContextReturnsTheResolvedTenant(t *testing.T) {
+	db := pgstore.DB(t)
+	tenants := tenancy.NewPostgresModule(db).TenantRepo
+	users := idmanagement.NewPostgresModule(db).UserRepo
+	now := time.Now().UTC()
+	e := newModuleServer(&testing_server.Server{
+		TenantBaseDomain: "idp.test",
+		TenantRepo:       tenants,
+		Module:           authentication.Module{AuthnResolver: authusecases.DemoHeaderResolver{}},
+		Routes:           authentication.RouteDeps{UserRepo: users},
+	})
+	for _, tc := range []struct {
+		realm, url string
+		style      tenancydomain.TenantEndpointStyle
+	}{
+		{"header-path", "http://idp.test/realms/header-path/api/auth/account", tenancydomain.TenantEndpointStylePath},
+		{"header-host", "http://header-host.idp.test/api/auth/account", tenancydomain.TenantEndpointStyleSubdomain},
+	} {
+		tenant := &tenancydomain.Tenant{
+			ID: pgstore.ID(tc.realm), Realm: tc.realm, DisplayName: "Shared name",
+			Status: tenancydomain.TenantStatusActive, EndpointStyle: tc.style, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := testing_tenant.Put(t.Context(), tenants, tenant); err != nil {
+			t.Fatal(err)
+		}
+		sub := pgstore.ID("admin-of-" + tc.realm)
+		if err := testing_put.User(t.Context(), users, &userdomain.User{
+			ID: sub, TenantID: tenant.ID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"},
+			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodGet, tc.url, http.NoBody)
+		request.Header.Set("X-Demo-Sub", sub)
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, request)
+		var body struct {
+			Realm             string `json:"realm"`
+			TenantDisplayName string `json:"tenant_display_name"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("%s: status=%d body=%s err=%v", tc.realm, response.Code, response.Body.String(), err)
+		}
+		if body.Realm != tc.realm || body.TenantDisplayName != "Shared name" {
+			t.Errorf("%s: realm=%q tenant_display_name=%q", tc.realm, body.Realm, body.TenantDisplayName)
+		}
 	}
 }
 

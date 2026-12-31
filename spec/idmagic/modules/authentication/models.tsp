@@ -253,13 +253,16 @@ model MfaAlreadyEnrolledError is ProblemDetails;
 model AuthenticatorResetNotAllowedError is ProblemDetails;
 
 
-@doc("認証済みのブラウザーのセッションの、管理シェルの起動情報。CSRF トークン、サブジェクト、現在のレルム、有効ロールを返す。")
+@doc("認証済みのブラウザーのセッションの、管理シェルの起動情報。CSRF トークン、サブジェクト、現在のテナント、有効ロールを返す。")
 model AccountContextResponse {
   csrf_token: string;
   id: string;
   preferred_username?: string;
   tenant_id?: string;
+  @doc("要求を解決したテナントの realm。")
   realm?: string;
+  @doc("要求を解決したテナントの表示名。ブランドのプロダクト名とは別の値で、ほかのテナントと重複し得る。")
+  tenant_display_name?: string;
   roles?: string[];
 }
 

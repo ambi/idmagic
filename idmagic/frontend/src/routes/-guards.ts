@@ -7,6 +7,7 @@ import {
   reauthorize,
   recoverPortalSession,
 } from '../api/oidc'
+import { dropOtherConsoleTenant, setConsoleTenant } from '../lib/consoleTenant'
 
 export type AccountContextResponse = {
   csrf_token: string
@@ -14,6 +15,7 @@ export type AccountContextResponse = {
   preferred_username?: string
   tenant_id?: string
   realm?: string
+  tenant_display_name?: string
   roles?: string[]
 }
 
@@ -30,14 +32,25 @@ export async function requirePortalAccount(
   pathname: string,
   search: string,
 ): Promise<AccountContextResponse> {
-  const returnTo = `${tenantBasePath()}${pathname}${search}`
+  const base = tenantBasePath()
+  const returnTo = `${base}${pathname}${search}`
+  if (audience === 'admin') dropOtherConsoleTenant(base)
   await ensureLoggedIn(audience, returnTo)
   try {
     const account = await request<AccountContextResponse>('/api/auth/account')
     // 有効なセッションを確認できたので復旧ループ抑止マーカーを解除する。
     markPortalAuthenticated(audience)
+    if (audience === 'admin') {
+      setConsoleTenant(
+        base,
+        account.realm
+          ? { realm: account.realm, displayName: account.tenant_display_name }
+          : undefined,
+      )
+    }
     return account
   } catch (error) {
+    if (audience === 'admin') setConsoleTenant(base, undefined)
     // stale なトークンを提示していた (dev サーバ再起動などでサーバ側セッション/署名鍵が
     // 失われた) 場合、行き止まりにせず保持状態を破棄して 1 回だけ再認可し、元の画面へ戻す。
     if (error instanceof UnauthenticatedError) {

@@ -18,6 +18,7 @@ type accountContextResponse struct {
 	PreferredUsername string   `json:"preferred_username,omitempty"`
 	TenantID          string   `json:"tenant_id,omitempty"`
 	Realm             string   `json:"realm,omitempty"`
+	TenantDisplayName string   `json:"tenant_display_name,omitempty"`
 	Roles             []string `json:"roles,omitempty"`
 }
 
@@ -38,9 +39,10 @@ func handleAccountContext(d Deps, c *echo.Context) error {
 	}
 	resp := accountContextResponse{CSRFToken: csrf, ID: authn.UserID}
 	// realm はリクエストが解決した現在テナントの公開 slug。UI の system console
-	// gating (realm == "default") に使う。
+	// gating (realm == "default") と、管理コンソールのヘッダーの表示に使う。
 	if t := tenantports.Tenant(c.Request().Context()); t != nil {
 		resp.Realm = t.Realm
+		resp.TenantDisplayName = t.DisplayName
 	}
 	if d.UserRepo != nil {
 		if user, _ := d.UserRepo.FindBySub(c.Request().Context(), authn.UserID); user != nil {
