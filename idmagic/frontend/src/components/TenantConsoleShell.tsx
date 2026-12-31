@@ -2,6 +2,7 @@ import { IconChevronDown, IconLogout, IconUserCircle } from '@tabler/icons-react
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { logout } from '../api'
+import { useConsoleTenant } from '../lib/consoleTenant'
 import { useDictionary } from '../lib/i18n'
 import { Brand } from './Brand'
 import { useAdminBranding } from './AdminTheme'
@@ -59,8 +60,8 @@ export function TenantConsoleShell({
   return (
     <div className="app-surface">
       <header className="app-header">
-        <div className="flex h-16 items-center justify-between px-5 lg:px-7">
-          <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-5 px-5 lg:h-16 lg:flex-nowrap lg:px-7">
+          <div className="flex h-16 min-w-0 flex-1 items-center gap-5 lg:flex-none">
             {mobileNavigation}
             <Link
               to={home}
@@ -75,7 +76,8 @@ export function TenantConsoleShell({
               {consoleName}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <CurrentTenant />
+          <div className="flex h-16 items-center gap-2">
             <LanguageSwitcher />
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -174,5 +176,29 @@ export function TenantConsoleShell({
         </main>
       </div>
     </div>
+  )
+}
+
+// CurrentTenant は、操作中のテナントを示す。狭い画面ではヘッダーの二段目に置く。
+// 表示名は重複し得るので、テナントを区別できる realm は省略せずに折り返す。
+function CurrentTenant() {
+  const tenant = useConsoleTenant()
+  const t = useDictionary(shellDictionary)
+  if (!tenant) return null
+  return (
+    <section
+      aria-label={t.currentTenant}
+      className="order-last flex w-full min-w-0 flex-wrap items-baseline gap-x-2 border-t border-slate-200 py-1.5 lg:order-none lg:block lg:w-auto lg:min-w-64 lg:flex-1 lg:border-0 lg:py-0"
+    >
+      {tenant.displayName ? (
+        <p
+          className="max-w-full truncate text-sm font-semibold text-slate-800"
+          title={tenant.displayName}
+        >
+          {tenant.displayName}
+        </p>
+      ) : null}
+      <p className="text-xs leading-tight break-all text-slate-600">realm: {tenant.realm}</p>
+    </section>
   )
 }

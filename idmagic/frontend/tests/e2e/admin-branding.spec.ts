@@ -116,7 +116,7 @@ test('Tenant branding controls the sign-in aside', async () => {
   }
 }, 120_000)
 
-//spec:covers REQ-FRONTEND-005, REQ-TENANCY-004: 管理 API の保存からブラウザーの配色、ロゴ、ポータル、focus とシステム画面の隔離までを観測する。
+//spec:covers REQ-FRONTEND-005, REQ-FRONTEND-012, REQ-TENANCY-004: 狭い画面での操作中のテナントの表示と、管理 API の保存からブラウザーの配色、ロゴ、ポータル、focus とシステム画面の隔離までを観測する。
 test('saved branding themes admin pages and leaves the system console unchanged', async () => {
   let view = await openWebView({ width: 1280, height: 960 })
   let restore: { branding: TenantBrandingResponse; token: string; csrf: string } | undefined
@@ -214,6 +214,20 @@ test('saved branding themes admin pages and leaves the system console unchanged'
     expect(focus.width).toBe('2px')
 
     await view.resize(390, 844)
+    // 狭い画面でも、操作中のテナントをほかの部品と重ねずに見せる。
+    const tenant = `document.querySelector('header section[aria-label="${shellDictionary.en.currentTenant}"]')`
+    expect(
+      await view.evaluate(`(() => {
+        const box = ${tenant}.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.left + 8, box.top + box.height / 2)
+        return box.width > 0 && box.right <= innerWidth && ${tenant}.contains(hit)
+      })()`),
+    ).toBe(true)
+    // 高さ 64px の一段目と、テナントを示す二段目だけに収まる。
+    expect(
+      await view.evaluate(`document.querySelector('header').getBoundingClientRect().height`),
+    ).toBeLessThan(110)
+    await Bun.write('../../.verification/admin-branding-mobile-header.png', await view.screenshot())
     await clickElementByAriaLabel(view, shellDictionary.en.adminNavigation)
     expect(
       await view.evaluate(

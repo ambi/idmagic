@@ -165,6 +165,7 @@ export type AccountContextResponse = {
   preferred_username?: string
   tenant_id?: string
   realm?: string
+  tenant_display_name?: string
   roles?: Array<string>
 }
 

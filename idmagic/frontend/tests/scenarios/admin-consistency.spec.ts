@@ -1,5 +1,6 @@
 import { apiTokensDictionary } from '../../src/components/ApiTokensTab.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { shellDictionary } from '../../src/lib/i18n/shell.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
@@ -34,6 +35,29 @@ test('resource lists share counts and refresh', async () => {
       ).toBe(true)
       await clickButtonByText(view, commonDictionary.en.refresh)
       await waitForText(view, commonDictionary.en.refresh)
+    }
+  } finally {
+    view.close()
+  }
+}, 60_000)
+
+//spec:covers REQ-FRONTEND-012: サーバーが返す操作中のテナントを、一覧、作成、設定の画面の共通ヘッダーに示す。
+test('admin pages show the resolved tenant in the shared header', async () => {
+  const view = await openPage()
+  try {
+    await navigateAndLogin(view, '/admin/users', 'admin-users')
+    for (const [path, marker] of [
+      ['users', 'admin-users'],
+      ['groups/new', 'admin-group-create'],
+      ['settings', 'admin-settings'],
+    ]) {
+      await view.navigate(`${uiOrigin}/admin/${path}`)
+      await waitForPage(view, marker)
+      const tenant = await view.evaluate<string[]>(
+        `[...document.querySelectorAll('header section[aria-label="${shellDictionary.en.currentTenant}"] p')].map((node) => node.textContent)`,
+      )
+      expect(tenant).toHaveLength(2)
+      expect(tenant[1]).toBe('realm: default')
     }
   } finally {
     view.close()
