@@ -24,7 +24,6 @@ import (
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
 	"github.com/jackc/pgx/v5"
@@ -113,17 +112,12 @@ func (m Module) DispatcherDeps(jobs DispatchJobs, emit func(spec.DomainEvent)) p
 
 func (m Module) dispatchTransaction(jobs DispatchJobs, emit func(spec.DomainEvent)) provisioningusecases.DispatchTransaction {
 	return func(ctx context.Context, run func(provisioningusecases.Enqueuer, provisioningusecases.JobAttacher) error) error {
-		var events []spec.DomainEvent
+		var held jobsports.HeldEvents
 		_, err := postgres.InTransaction(ctx, m.pool, func(tx pgx.Tx) (struct{}, error) {
-			enqueuer := jobs.EnqueuerInTx(tx, jobs.QuotasInTx(tx), func(event spec.DomainEvent) { events = append(events, event) })
+			enqueuer := jobs.EnqueuerInTx(tx, jobs.QuotasInTx(tx), held.Hold)
 			return struct{}{}, run(jobEnqueuer{Jobs: enqueuer}, &db_postgres.ProvisioningTaskRepository{Pool: postgres.BindTransaction(tx)})
 		})
-		for _, event := range events {
-			// 巻き戻した投入のイベントは捨てる。クォータの拒否は、巻き戻しても起きた事実なので知らせる。
-			if _, refused := event.(*tenancydomain.QuotaExceeded); err == nil || refused {
-				emit(event)
-			}
-		}
+		held.Release(err, emit)
 		return err
 	}
 }

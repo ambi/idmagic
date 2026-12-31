@@ -47,20 +47,16 @@ func NewGroupImportCommitter(
 	return GroupImportRowCommitter{pool: pool, quotasInTx: quotasInTx, enqueuersInTx: enqueuersInTx, emit: emit, auditInTx: auditInTx}
 }
 
-func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutation groupports.GroupImportRowMutation) error {
+func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutation groupports.GroupImportRowMutation) (err error) {
 	tx, err := c.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	var events []spec.DomainEvent
+	var held jobsports.HeldEvents
 	defer func() {
 		_ = tx.Rollback(ctx)
-		// 拒否の通知も Tx の外で監査へ書けるよう、ロールバック後に発行する。
-		for _, event := range events {
-			if _, refused := event.(*tenancydomain.QuotaExceeded); refused {
-				c.emit(event)
-			}
-		}
+		// 拒否の通知も Tx の外で監査へ書けるよう、Tx が終わった後に発行する。
+		held.Release(err, c.emit)
 	}()
 	if mutation.Delete {
 		if err := commitGroupImportDeletion(ctx, tx, c.quotasInTx(tx), c.auditInTx(tx), mutation); err != nil {
@@ -85,18 +81,12 @@ func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutat
 	// 規則のバージョンが上がった行は、新バージョンの評価を同じトランザクションへ投入する。別の
 	// 経路にすると、行が確定したのに再評価だけが失われる窓ができる。
 	if mutation.ReconcileGroupID != "" {
-		enqueuer := c.enqueuersInTx(tx, c.quotasInTx(tx), func(event spec.DomainEvent) { events = append(events, event) })
+		enqueuer := c.enqueuersInTx(tx, c.quotasInTx(tx), held.Hold)
 		if err := enqueueGroupReconcileInTx(ctx, enqueuer, mutation); err != nil {
 			return err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	for _, event := range events {
-		c.emit(event)
-	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func commitGroupImportDeletion(ctx context.Context, tx pgx.Tx, quotas tenantports.QuotaRepository, audit auditports.AuditEventWriter, mutation groupports.GroupImportRowMutation) error {
