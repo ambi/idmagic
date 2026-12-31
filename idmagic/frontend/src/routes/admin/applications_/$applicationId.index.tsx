@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import {
-  getAdminApplication,
   getAdminIntegrationEndpoints,
   listApplicationAssignments,
   listEntraFederationDomains,
@@ -9,6 +8,7 @@ import {
 } from '../../../api/admin'
 import { AdminApplicationDetailPage } from '../../../features/admin-applications/AdminApplicationDetailPage'
 import { ENTRA_REALM } from '../../../lib/entraNavigation'
+import { getAdminApplication } from '../../../features/admin-applications/applicationApi'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 

@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test'
-import { renderModels, renderTypes, type TypedOpenAPIDocument } from './typescript.ts'
+import {
+  renderModels,
+  renderOperations,
+  renderTypes,
+  type TypedOpenAPIDocument,
+} from './typescript.ts'
 
 const reference = { $ref: '#/components/schemas/Contract.Item' }
 const document: TypedOpenAPIDocument = {
@@ -130,4 +135,55 @@ test('固定の項目と任意の項目を併せ持つ形と、対象の経路�
     'unsupported schema',
   )
   expect(() => renderModels(document, () => false)).toThrow('no operation')
+})
+
+test('選んだ操作の、経路と検索の値、本文、条件付き更新とページ分割の有無を型にする', () => {
+  const string = { type: 'string' }
+  const paged: TypedOpenAPIDocument = {
+    paths: {
+      '/api/items': {
+        get: {
+          parameters: [
+            { name: 'cursor', in: 'query', schema: string },
+            { name: 'kind', in: 'query', required: true, schema: string },
+          ],
+          responses: {
+            200: {
+              headers: { 'Pagination-Total-Items': {} },
+              content: { 'application/json': { schema: reference } },
+            },
+          },
+        },
+        post: { responses: { 204: {} } },
+      },
+      '/api/items/{id}': {
+        patch: {
+          parameters: [
+            { $ref: '#/components/parameters/Contract.IfMatchHeaders' },
+            { name: 'id', in: 'path', required: true, schema: string },
+          ],
+          requestBody: { content: { 'application/json': { schema: reference } } },
+          responses: { 200: { content: { 'application/json': { schema: reference } } } },
+        },
+      },
+    },
+    components: {
+      ...document.components,
+      parameters: { 'Contract.IfMatchHeaders': { name: 'If-Match', in: 'header', schema: string } },
+    },
+  }
+  const source = renderOperations(paged, ['GET /api/items', 'PATCH /api/items/{id}'])
+  expect(source).toContain(
+    "  'GET /api/items': {\n    query: { cursor?: string; kind: string }\n    response: Item\n    paged: true\n  }\n",
+  )
+  expect(source).toContain(
+    "  'PATCH /api/items/{id}': {\n    params: { id: string }\n    body: Item\n    response: Item\n    conditional: true\n  }\n",
+  )
+  expect(source).not.toContain('POST')
+  expect(() => renderOperations(paged, ['DELETE /api/items'])).toThrow(
+    'DELETE /api/items is not declared',
+  )
+  expect(() =>
+    renderOperations({ ...paged, components: document.components }, ['PATCH /api/items/{id}']),
+  ).toThrow('Contract.IfMatchHeaders is not declared')
 })

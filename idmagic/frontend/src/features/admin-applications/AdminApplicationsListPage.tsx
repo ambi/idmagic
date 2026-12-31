@@ -1,11 +1,7 @@
 import type { AdminApplicationResponse } from '../../types'
 import { IconApps, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
-import {
-  AuthenticationAPIError,
-  deleteAdminApplication,
-  listAdminApplicationsPage,
-} from '../../api'
+import { AuthenticationAPIError, deleteAdminApplication } from '../../api'
 import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
@@ -17,6 +13,7 @@ import { applicationCreateURL } from '../../lib/applicationNavigation'
 import { useDictionary, useFormatters } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { listAdminApplicationsPage } from './applicationApi'
 import {
   AppIcon,
   detailURL,

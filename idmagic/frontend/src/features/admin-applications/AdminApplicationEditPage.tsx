@@ -19,7 +19,6 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AuthenticationAPIError,
   deleteApplicationIcon,
-  updateAdminApplication,
   updateApplicationSamlConfig,
   updateApplicationWsFedConfig,
   updateAppSignInPolicy,
@@ -67,6 +66,7 @@ import { AssignmentManager } from './AdminApplicationAssignments'
 import { CategoryManager } from './AdminApplicationCategories'
 import { AdminApplicationSamlFormSection } from './AdminApplicationSamlFormSection'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { updateAdminApplication } from './applicationApi'
 import { microsoft365FederationDictionary } from './Microsoft365Federation.i18n'
 import { ENTRA_REALM } from '../../lib/entraNavigation'
 import { ProvisioningNavButton } from './AdminApplicationProvisioningShared'

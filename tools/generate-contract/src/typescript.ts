@@ -18,15 +18,17 @@ type Schema = {
 
 type Content = { content?: Record<string, { schema?: Schema }> }
 
+type Parameter = { name: string; in: string; required?: boolean; schema?: Schema }
+
 type Operation = {
-  parameters?: Array<{ name: string; in: string; schema?: Schema }>
+  parameters?: Array<Parameter | { $ref: string }>
   requestBody?: Content
-  responses?: Record<string, Content>
+  responses?: Record<string, Content & { headers?: Record<string, unknown> }>
 }
 
 export type TypedOpenAPIDocument = {
   paths?: Record<string, Record<string, Operation>>
-  components?: { schemas?: Record<string, Schema> }
+  components?: { schemas?: Record<string, Schema>; parameters?: Record<string, Parameter> }
 }
 
 const header = (source: string): string =>
@@ -38,11 +40,33 @@ export function renderTypes(document: TypedOpenAPIDocument, pathPrefix: string):
   const operations = Object.entries(document.paths ?? {}).flatMap(([path, methods]) => {
     if (!path.startsWith(pathPrefix)) throw new Error(`${path} is outside ${pathPrefix}`)
     return Object.entries(methods).map(([method, operation]) =>
-      renderOperation(`${method.toUpperCase()} ${path.slice(pathPrefix.length)}`, operation),
+      renderOperation(
+        `${method.toUpperCase()} ${path.slice(pathPrefix.length)}`,
+        operation,
+        document,
+      ),
     )
   })
-  return `${header('spec/mcpgateway/main.tsp')}\n${models}\n/** 操作ごとの、経路の値、要求の本文、成功の応答の本文。 */\nexport type Operations = {\n${operations.join('')}}\n`
+  return `${header('spec/mcpgateway/main.tsp')}\n${models}\n${renderOperationMap(operations)}`
 }
+
+/**
+ * `PATCH /api/items/{id}` の形で選んだ操作の型を作る。
+ * `renderModels` の出力に続けて置き、そのモデルの名前を参照する。
+ */
+export function renderOperations(document: TypedOpenAPIDocument, keys: string[]): string {
+  return renderOperationMap(
+    keys.map((key) => {
+      const [method = '', path = ''] = key.split(' ')
+      const operation = document.paths?.[path]?.[method.toLowerCase()]
+      if (!operation) throw new Error(`${key} is not declared`)
+      return renderOperation(key, operation, document)
+    }),
+  )
+}
+
+const renderOperationMap = (operations: string[]): string =>
+  `/** 操作ごとの、経路と検索の値、要求の本文、成功の応答の本文。paged は総件数つきのページ分割、conditional は If-Match を受けることを表す。 */\nexport type Operations = {\n${operations.join('')}}\n`
 
 /** 対象の経路の操作が、要求の本文と成功の応答でたどるモデルだけの型を作る。 */
 export function renderModels(
@@ -112,14 +136,38 @@ function renderSchemas(schemas: Array<[string, Schema]>): string {
     .join('\n')
 }
 
-function renderOperation(key: string, operation: Operation): string {
-  const parameters = (operation.parameters ?? []).filter(
-    (parameter) => parameter.in === 'path' && key.includes(`{${parameter.name}}`),
-  )
+function resolveParameter(
+  parameter: Parameter | { $ref: string },
+  document: TypedOpenAPIDocument,
+): Parameter {
+  if (!('$ref' in parameter)) return parameter
+  const name = parameter.$ref.split('/').at(-1) ?? ''
+  const resolved = document.components?.parameters?.[name]
+  if (!resolved) throw new Error(`${parameter.$ref} is not declared`)
+  return resolved
+}
+
+function renderOperation(
+  key: string,
+  operation: Operation,
+  document: TypedOpenAPIDocument,
+): string {
+  const parameters = (operation.parameters ?? []).map((item) => resolveParameter(item, document))
+  const inPath = parameters.filter(({ name, in: place }) => {
+    return place === 'path' && key.includes(`{${name}}`)
+  })
+  const inQuery = parameters.filter((parameter) => parameter.in === 'query')
   const lines: string[] = []
-  if (parameters.length > 0) {
-    const fields = parameters.map(({ name, schema }) => `${name}: ${renderSchema(schema, '')}`)
+  if (inPath.length > 0) {
+    const fields = inPath.map(({ name, schema }) => `${name}: ${renderSchema(schema, '')}`)
     lines.push(`params: { ${fields.join('; ')} }`)
+  }
+  if (inQuery.length > 0) {
+    const fields = inQuery.map(
+      ({ name, required, schema }) => `${name}${required ? '' : '?'}: ${renderSchema(schema, '')}`,
+    )
+    const omittable = inQuery.every(({ required }) => !required)
+    lines.push(`query${omittable ? '?' : ''}: { ${fields.join('; ')} }`)
   }
   if (operation.requestBody) lines.push(`body: ${renderBody(operation.requestBody, key)}`)
   const successes = Object.entries(operation.responses ?? {}).filter(([status]) =>
@@ -128,6 +176,10 @@ function renderOperation(key: string, operation: Operation): string {
   const [success] = successes
   if (!success || successes.length > 1) throw new Error(`${key} must declare one success status`)
   lines.push(`response: ${success[1].content ? renderBody(success[1], key) : 'undefined'}`)
+  if (success[1].headers?.['Pagination-Total-Items']) lines.push('paged: true')
+  if (parameters.some((parameter) => parameter.in === 'header' && parameter.name === 'If-Match')) {
+    lines.push('conditional: true')
+  }
   return `  ${quote(key)}: {\n${lines.map((line) => `    ${line}\n`).join('')}  }\n`
 }
 

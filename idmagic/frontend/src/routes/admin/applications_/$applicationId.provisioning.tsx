@@ -2,11 +2,11 @@ import type { ProvisioningConnection } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   AuthenticationAPIError,
-  getAdminApplication,
   getAdminApplicationProvisioning,
   listAdminGroups,
 } from '../../../api'
 import { AdminApplicationProvisioningPage } from '../../../features/admin-applications/AdminApplicationProvisioningPage'
+import { getAdminApplication } from '../../../features/admin-applications/applicationApi'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
