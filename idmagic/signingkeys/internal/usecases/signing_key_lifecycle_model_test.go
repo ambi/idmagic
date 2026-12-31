@@ -31,8 +31,6 @@ func TestSigningKeyLifecycleFollowsTheStateMatrix(t *testing.T) {
 			}
 			return ""
 		},
-		// 準備済みの鍵がある集合の即時の交代は、準備済みの鍵を変えないだけでなく、要求そのものを断る。
-		Known: map[string]string{"Prepared × ローテーション（）": "400 invalid_request"},
 		New: func(t *testing.T) testing_statematrix.Subject {
 			t.Helper()
 			store, err := newKeyStore(t)
@@ -119,13 +117,23 @@ func (s *signingKeySubject) Apply(t *testing.T, cell testing_statematrix.Cell) t
 	switch cell.Operation {
 	case "ローテーション":
 		switch cell.Outcome.Condition {
-		case "", "共有 XML 以外":
+		case "", "共有 XML 以外で、準備済みの鍵がない":
 			err = s.rotate(s.ctx)
 		case "共有 XML":
 			if _, provisionErr := s.store.Provision(s.shared, s.now); provisionErr != nil {
 				t.Fatal(provisionErr)
 			}
 			err = s.rotate(s.shared)
+		case "準備済みの鍵がある":
+			prepared, prepareErr := s.store.Prepare(s.ctx, s.now)
+			if prepareErr != nil {
+				t.Fatal(prepareErr)
+			}
+			err = s.rotate(s.ctx)
+			// 続く操作の列が準備済みの鍵のない集合から始まるよう、準備を取り消す。
+			if _, _, disableErr := s.store.Disable(s.ctx, prepared.Next.Kid); disableErr != nil {
+				t.Fatal(disableErr)
+			}
 		default:
 			t.Fatalf("表の条件 %q を作る方法をテストが知らない", cell.Outcome.Condition)
 		}

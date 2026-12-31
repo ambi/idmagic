@@ -147,6 +147,23 @@ func TestPredictRefusesToGuessAmongTransitionsBetweenTheSameStates(t *testing.T)
 	}
 }
 
+// 「Effects」が遷移の表の別のイベントを名指す遷移は、そのイベントを先に発行すると予測する。
+// 行のイベント自身と、表のイベントではない文面は、予測に加えない。
+func TestPredictPlacesAnotherTableEventNamedByTheEffectsFirst(t *testing.T) {
+	machine := testing_statematrix.Machine{Transitions: []testing_statematrix.TransitionRow{
+		{From: "Ready", Event: "Failed", To: "Waiting", Effects: "Failed"},
+		{From: "Ready", Event: "GaveUp", To: "Dead", Effects: "Failed"},
+		{From: "Ready", Event: "Finished", To: "Done", Effects: "結果を保存する"},
+	}}
+	for to, want := range map[string][]string{"Waiting": {"Failed"}, "Dead": {"Failed", "GaveUp"}, "Done": {"Finished"}} {
+		cell := testing_statematrix.Cell{State: "Ready", Operation: "実行", Outcome: testing_statematrix.Outcome{Kind: testing_statematrix.Transition, To: to}}
+		got, err := machine.Predict(cell, "")
+		if err != nil || !reflect.DeepEqual(got.Events, want) {
+			t.Errorf("Predict(%s)=%+v, %v, want events %v", cell, got, err, want)
+		}
+	}
+}
+
 func TestCompareNamesEachDifferenceAndIgnoresEventsOutsideTheTable(t *testing.T) {
 	machine, err := testing_statematrix.Load(fixture)
 	if err != nil {

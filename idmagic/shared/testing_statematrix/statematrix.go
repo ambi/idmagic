@@ -41,6 +41,8 @@ type Outcome struct {
 // TransitionRow は遷移の表の一行のうち、予測に使う列である。
 type TransitionRow struct {
 	From, Event, To string
+	// Effects は「Effects」の列の文面である。
+	Effects string
 }
 
 // Machine は一つの状態機械の三つの表である。
@@ -119,18 +121,23 @@ type Observation struct {
 // 遷移では、遷移の表のうち cell.State から遷移先への行のイベントを一つ発行すると予測する。
 // 同じ二つの状態の間に複数の行がある状態機械では、呼び出し側が操作に対応するイベントを event に渡す。
 // event が空なら行が一つだけであることを求め、渡した event の行が表になければエラーにする。
+// その行の「Effects」が、遷移の表に現れる別のイベントの名前なら、同じ遷移でそのイベントを先に発行すると予測する。
 func (m Machine) Predict(cell Cell, event string) (Observation, error) {
 	switch cell.Outcome.Kind {
 	case Transition:
-		var events []string
+		var rows []TransitionRow
 		for _, row := range m.Transitions {
 			if row.From == cell.State && row.To == cell.Outcome.To && (event == "" || row.Event == event) {
-				events = append(events, row.Event)
+				rows = append(rows, row)
 			}
 		}
-		if len(events) != 1 {
+		if len(rows) != 1 {
 			return Observation{}, fmt.Errorf("%s: 遷移の表に %s から %s への行（イベント %q）が %d 行ある。一つでなければ予測できない",
-				cell, cell.State, cell.Outcome.To, event, len(events))
+				cell, cell.State, cell.Outcome.To, event, len(rows))
+		}
+		events := []string{rows[0].Event}
+		if effect := rows[0].Effects; effect != rows[0].Event && slices.Contains(m.Events(), effect) {
+			events = []string{effect, rows[0].Event}
 		}
 		return Observation{State: cell.Outcome.To, Events: events}, nil
 	case NoOp:
@@ -165,7 +172,7 @@ func (m Machine) Compare(want, got Observation) string {
 	return strings.Join(problems, "。")
 }
 
-// source は一次情報の JSON の形である。表だけに要る列（Meaning、Guard、Effects）も、知らない欄を
+// source は一次情報の JSON の形である。表だけに要る列（Meaning、Guard）も、知らない欄を
 // 拒否するために受け取る。
 type source struct {
 	Name   string `json:"name"`
@@ -212,7 +219,7 @@ func Load(path string) (Machine, error) {
 		}
 	}
 	for _, row := range src.Transitions {
-		machine.Transitions = append(machine.Transitions, TransitionRow{From: row.From, Event: row.Event, To: row.To})
+		machine.Transitions = append(machine.Transitions, TransitionRow{From: row.From, Event: row.Event, To: row.To, Effects: row.Effects})
 	}
 	for _, state := range machine.States {
 		for _, operation := range machine.Operations {
