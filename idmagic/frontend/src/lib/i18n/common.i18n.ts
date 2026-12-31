@@ -38,6 +38,8 @@ export const commonDictionary = defineDictionary(
     recoveryCode: 'リカバリコード',
     stepUpFailure: '再認証できませんでした。',
     totpCode: '認証アプリの 6 桁コード',
+    totpCodeInvalid:
+      'コードが正しくないか、使用済みです。認証アプリに表示されている新しいコードを入力してください。',
     currentPassword: '現在のパスワード',
     currentPasswordPlaceholder: '現在のパスワードを入力',
     cancel: 'キャンセル',
@@ -120,6 +122,8 @@ export const commonDictionary = defineDictionary(
     recoveryCode: 'Recovery code',
     stepUpFailure: 'Reauthentication failed.',
     totpCode: 'Six-digit authenticator app code',
+    totpCodeInvalid:
+      'The code is incorrect or already used. Enter a new code from your authenticator app.',
     currentPassword: 'Current password',
     currentPasswordPlaceholder: 'Enter your current password',
     cancel: 'Cancel',
