@@ -291,19 +291,7 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
 	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
 	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
 	t.Setenv("SEED_TOTP_SECRET", "JBSWY3DPEHPK3PXP")
-	path, err := seeding.LocateDefaultPath(seedingdomain.ProfileDevelopment)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest := writeSeedManifest(t, t.TempDir(), "totp.yaml", string(body)+`      totp_secret:
-        provider: env
-        locator: SEED_TOTP_SECRET
-        version: v1
-`)
+	manifest := writeDevelopmentManifestWithTOTP(t)
 	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
@@ -338,6 +326,24 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
 	if plan.Count(seedingdomain.OperationConflict) != 1 {
 		t.Fatalf("TOTP drift plan = %+v", plan)
 	}
+}
+
+// writeDevelopmentManifestWithTOTP は、デフォルトの development に、SEED_TOTP_SECRET を読む TOTP の参照を足す。
+func writeDevelopmentManifestWithTOTP(t *testing.T) string {
+	t.Helper()
+	path, err := seeding.LocateDefaultPath(seedingdomain.ProfileDevelopment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeSeedManifest(t, t.TempDir(), "totp.yaml", string(body)+`      totp_secret:
+        provider: env
+        locator: SEED_TOTP_SECRET
+        version: v1
+`)
 }
 
 //spec:covers REQ-SEEDING-006: 本番の PostgreSQL 構成でも所有者の保存、使用量、監査と再適用が収束する。
