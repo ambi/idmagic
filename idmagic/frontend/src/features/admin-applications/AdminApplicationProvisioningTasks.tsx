@@ -1,11 +1,12 @@
 import type { ProvisioningTask, ProvisioningTaskStatus } from '../../types'
 import { IconRefresh } from '@tabler/icons-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import {
   getAdminApplicationProvisioningTask,
   listAdminApplicationProvisioningTasks,
   retryAdminApplicationProvisioningTask,
 } from '../../api'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -95,7 +96,9 @@ export function TasksPanel({
   async function selectTask(d: ProvisioningTask) {
     setSelected(d)
     try {
-      setSelected(await getAdminApplicationProvisioningTask(applicationID, d.id))
+      const detail = await getAdminApplicationProvisioningTask(applicationID, d.id)
+      // 応答を待つ間に別の行が選ばれていたら、その選択を保つ。
+      setSelected((current) => (current?.id === d.id ? detail : current))
     } catch {
       // 一覧の値のまま表示を継続する
     }
@@ -111,7 +114,7 @@ export function TasksPanel({
         applicationID,
         selected.id,
       )
-      setSelected(updated)
+      setSelected((current) => (current?.id === updated.id ? updated : current))
       await reload()
     } catch (cause) {
       setError(messageOf(cause, t.retryFailedError))
@@ -178,6 +181,7 @@ function TasksTable({
   locale: string
   t: ProvisioningDictionary
 }) {
+  const rowID = useId()
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200">
       <table className="w-full text-sm">
@@ -197,7 +201,7 @@ function TasksTable({
               </td>
             </tr>
           ) : null}
-          {tasks.map((d) => (
+          {tasks.map((d, index) => (
             <tr
               key={d.id}
               onClick={() => onSelect(d)}
@@ -206,12 +210,22 @@ function TasksTable({
               }`}
             >
               <td className="px-3 py-2 font-mono text-xs">
-                {formatDate(d.updated_at, locale, t.unknownDate)}
+                {/* 同じ時刻のタスクが並ぶので、名前に対象と操作も含める。 */}
+                <RowSelectButton
+                  id={`${rowID}-updated-${index}`}
+                  aria-labelledby={`${rowID}-updated-${index} ${rowID}-source-${index} ${rowID}-operation-${index}`}
+                  selected={selected?.id === d.id}
+                  onSelect={() => onSelect(d)}
+                >
+                  {formatDate(d.updated_at, locale, t.unknownDate)}
+                </RowSelectButton>
               </td>
-              <td className="px-3 py-2 font-mono text-xs">
+              <td className="px-3 py-2 font-mono text-xs" id={`${rowID}-source-${index}`}>
                 {d.source_type === 'user' ? t.sourceTypeUser : t.sourceTypeGroup}:{d.source_id}
               </td>
-              <td className="px-3 py-2 text-xs">{operationLabel(d.operation, t)}</td>
+              <td className="px-3 py-2 text-xs" id={`${rowID}-operation-${index}`}>
+                {operationLabel(d.operation, t)}
+              </td>
               <td className="px-3 py-2">
                 <span
                   className={`rounded px-2 py-0.5 text-xs font-medium ${taskStatusBadge(d.status)}`}

@@ -30,6 +30,13 @@ type FocusReport = {
   indicator: string[]
 }
 
+/** 一覧の表を除いた、本文の文字列。行を選ぶと替わる詳細の表示を読むために使う。 */
+const DETAIL_TEXT = `(() => {
+  const main = document.querySelector('main').cloneNode(true)
+  main.querySelectorAll('table').forEach((table) => table.remove())
+  return main.textContent
+})()`
+
 /** いま焦点のある要素を、失敗したときに読める文字列にする。 */
 const ACTIVE_LABEL = `(() => {
   const el = document.activeElement
@@ -303,6 +310,49 @@ test('admin user table and confirmation dialog can be operated with the keyboard
     },
   )
 }, 90_000)
+
+//spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: 詳細を並べて示す一覧で、未選択の行の選択ボタンに Tab で到達し、Space でも Enter でも選択でき、詳細が選んだ行に替わること。選択ボタンに視認可能なフォーカス表示があること。
+test.each([
+  ['/admin/groups', 'admin-groups', 'Space', ACTIVATE],
+  ['/admin/roles', 'admin-roles', 'Space', ACTIVATE],
+  ['/admin/audit_events', 'admin-audit-events', 'Enter', '\r'],
+])(
+  'admin list row selection with the keyboard: %s (%s, %s)',
+  async (path, marker, _keyName, key) => {
+    await withSignedInView({ width: 1600, height: 2000, path, page: marker }, async (view) => {
+      // 詳細は表の外に出る。選択の前後で、選んだ行に固有の文字列が表の外にあるかを読む。
+      await tabUntil(view, `el.matches('table button[aria-pressed="false"]')`, 80)
+      const detailBefore = String(await view.evaluate(DETAIL_TEXT))
+      const rowLabel = String(
+        await view.evaluate(`document.activeElement.querySelector('span')?.textContent
+          ?? document.activeElement.textContent`),
+      ).trim()
+      expect(rowLabel).not.toBe('')
+      await view.press(key)
+      await waitForCondition(
+        view,
+        `document.activeElement?.matches('table button[aria-pressed="true"]')`,
+        '焦点のある行の選択',
+      )
+      expect(
+        await view.evaluate(
+          `document.querySelectorAll('table button[aria-pressed="true"]').length`,
+        ),
+      ).toBe(1)
+      await waitForCondition(
+        view,
+        `${DETAIL_TEXT} !== ${JSON.stringify(detailBefore)} && ${DETAIL_TEXT}.includes(${JSON.stringify(rowLabel)})`,
+        '選んだ行の詳細の表示',
+      )
+      const report = await measureFocus(view, 'table button[aria-pressed="true"]')
+      expect(report).toHaveLength(1)
+      expect(report[0]?.focusable).toBe(true)
+      expect(report[0]?.obscured).toBe(false)
+      expect(report[0]?.indicator).not.toEqual([])
+    })
+  },
+  90_000,
+)
 
 //spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: 管理者の共通フォームの入力欄に実キーで到達し、フォーカスした欄へ入力できること。
 test('admin creation form is reachable and usable with the keyboard', async () => {

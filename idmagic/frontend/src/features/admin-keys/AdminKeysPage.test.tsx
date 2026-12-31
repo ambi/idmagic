@@ -60,6 +60,71 @@ describe('AdminKeysPage', () => {
     expect(screen.getByRole('button', { name: adminKeysDictionary.ja.rotate })).toBeInTheDocument()
   })
 
+  //spec:covers WCAG22-KEYBOARD: 表の鍵を kid を名前に持つボタンから選択でき、選択状態と詳細が選んだ行に一致する。行の無効化の操作を始めても選択は変わらない。
+  it('selects a key through a named button and leaves the selection when a row action starts', async () => {
+    const previous = {
+      ...key,
+      kid: 'kid-previous',
+      active: false,
+      public_jwk: { kty: 'RSA', kid: 'kid-previous' },
+    }
+    await renderWithRouter(
+      <AdminKeysPage
+        csrfToken="csrf"
+        actorUsername="admin"
+        actorRoles={['admin']}
+        actorRealm="tenant-1"
+        keys={[key, previous]}
+      />,
+    )
+    const table = within(screen.getByRole('table'))
+    const first = table.getByRole('button', { name: key.kid })
+    const second = table.getByRole('button', { name: previous.kid })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(
+      table.getByRole('button', { name: t.disableKeyAria.replace('{kid}', previous.kid) }),
+    )
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByRole('button', { name: t.cancel }))
+
+    fireEvent.click(second)
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/"kid": "kid-previous"/)).toBeInTheDocument()
+  })
+
+  it('keeps the selected key when another key is disabled', async () => {
+    const viewed = { ...key, kid: 'kid-viewed', active: false }
+    const disabled = { ...key, kid: 'kid-disabled', active: false }
+    stubGlobal(
+      'fetch',
+      mock(() => Promise.resolve(Response.json({}))),
+    )
+    await renderWithRouter(
+      <AdminKeysPage
+        csrfToken="csrf"
+        actorUsername="admin"
+        actorRoles={['admin']}
+        actorRealm="tenant-1"
+        keys={[key, viewed, disabled]}
+      />,
+    )
+    const table = within(screen.getByRole('table'))
+    fireEvent.click(table.getByText(viewed.kid))
+
+    fireEvent.click(
+      table.getByRole('button', { name: t.disableKeyAria.replace('{kid}', disabled.kid) }),
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: t.executeDisable }))
+    })
+
+    expect(table.queryByText(disabled.kid)).not.toBeInTheDocument()
+    expect(table.getByRole('button', { name: viewed.kid })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('keeps a successfully disabled key removed even when the subsequent list request is unavailable', async () => {
     const inactiveKey = { ...key, kid: 'kid-previous', active: false }
     const deletion = Promise.withResolvers<Response>()

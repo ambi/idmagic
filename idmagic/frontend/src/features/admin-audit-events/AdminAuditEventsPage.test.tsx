@@ -3,7 +3,7 @@ import { chooseSelectValue } from '../../test/select'
 import { useState } from 'react'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminAuditEventsPage } from './AdminAuditEventsPage'
 import { adminAuditEventsDictionary } from './AdminAuditEventsPage.i18n'
@@ -115,6 +115,27 @@ it.each([
     />,
   )
   expect(screen.getByRole('link', { name: 'DB-IP' })).toHaveAttribute('href', 'https://db-ip.com')
+})
+
+//spec:covers WCAG22-KEYBOARD: テナントでもシステムでも、監査イベントを日時と種類を名前に持つボタンから選択でき、選択状態と詳細が選んだ行に一致する。
+it.each([
+  ['tenant', AdminAuditEventsPage],
+  ['system', SystemAuditEventsPage],
+] as const)('selects an event through a named button on the %s page', async (_scope, Page) => {
+  await renderWithRouter(<Page events={[event, previousEvent]} nextCursor={null} />)
+  const table = within(screen.getByRole('table'))
+  const nameOf = (type: string) => new RegExp(`2026.*${friendlyEventName(type, 'en')}`)
+  const first = table.getByRole('button', { name: nameOf(event.type) })
+  const second = table.getByRole('button', { name: nameOf(previousEvent.type) })
+  expect(first).toHaveAttribute('aria-pressed', 'true')
+  expect(second).toHaveAttribute('aria-pressed', 'false')
+
+  fireEvent.click(second)
+
+  expect(first).toHaveAttribute('aria-pressed', 'false')
+  expect(second).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(previousEvent.id)).toBeInTheDocument()
+  expect(screen.queryByText(event.id)).not.toBeInTheDocument()
 })
 
 describe('locale', () => {
