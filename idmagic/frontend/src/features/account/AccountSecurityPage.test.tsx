@@ -350,31 +350,132 @@ describe('AccountSecurityPage', () => {
     expect(screen.getByText(t.configured)).toBeInTheDocument()
   })
 
-  //spec:covers WCAG22-LABELS-ERRORS, WCAG22-STATUS: 名前のある認証コード入力と、コードの誤りを伝える alert を観測する。
-  it('shows an error when confirming the TOTP code fails', async () => {
+  // 登録と解除の確認コードの欄は、同じ規則でエラーを示す。
+  const codeForms = [
+    {
+      name: 'enrollment',
+      enrolled: false,
+      endpoint: '/mfa/totp/enroll/confirm',
+      label: t.totpCode,
+      submit: t.completeEnrollment,
+      failed: t.totpEnrollFailed,
+    },
+    {
+      name: 'removal',
+      enrolled: true,
+      endpoint: '/mfa/totp/remove',
+      label: t.removalCode,
+      submit: t.removeTotp,
+      failed: t.totpRemoveFailed,
+    },
+  ]
+
+  for (const form of codeForms) {
+    const submitCode = async (answer: () => Promise<unknown>) => {
+      stubGlobal(
+        'fetch',
+        mock((url: string) => {
+          if (url.includes('/mfa/totp/enroll/start'))
+            return Promise.resolve(response(200, enrollment))
+          if (url.includes(form.endpoint)) return answer()
+          throw new Error(`unexpected fetch ${url}`)
+        }),
+      )
+      await renderWithRouter(
+        <AccountSecurityPage
+          csrfToken="csrf"
+          username="taro"
+          isAdmin={false}
+          security={{ ...security, totp_enrolled: form.enrolled }}
+        />,
+      )
+      if (!form.enrolled) fireEvent.click(screen.getByRole('button', { name: t.setUpTotp }))
+      const input = await screen.findByLabelText(form.label)
+      fireEvent.change(input, { target: { value: '000000' } })
+      fireEvent.click(screen.getByRole('button', { name: form.submit }))
+      return input
+    }
+    const invalidTotp = () =>
+      Promise.resolve(
+        response(400, {
+          type: 'urn:idmagic:error:invalid_totp',
+          detail: 'Check the authentication code.',
+        }),
+      )
+
+    //spec:covers WCAG22-LABELS-ERRORS, WCAG22-STATUS: 拒否された確認コードの欄を不正と示し、直し方を欄の説明と一つの alert で伝え、入力を残すこと
+    it(`ties a rejected code to the ${form.name} code field`, async () => {
+      const input = await submitCode(invalidTotp)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(t.totpCodeInvalid)
+      expect(input).toBeInvalid()
+      expect(input).toHaveAccessibleDescription(t.totpCodeInvalid)
+      expect(input).toHaveValue('000000')
+      expect(screen.getByRole('button', { name: form.submit })).toBeEnabled()
+    })
+
+    //spec:covers WCAG22-LABELS-ERRORS: 確認コードを直し始めたら、前のコードのエラーを欄から外すこと
+    it(`clears the rejected code error when the ${form.name} code is edited`, async () => {
+      const input = await submitCode(invalidTotp)
+      await screen.findByRole('alert')
+
+      fireEvent.change(input, { target: { value: '00000' } })
+
+      expect(input).not.toHaveAttribute('aria-invalid')
+      expect(input).not.toHaveAttribute('aria-describedby')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    const otherFailures = [
+      {
+        cause: 'a lost connection',
+        answer: () => Promise.reject(new TypeError('Failed to fetch')),
+        message: form.failed,
+      },
+      {
+        cause: 'a rate limit',
+        answer: () => Promise.resolve(response(429, { type: 'urn:idmagic:error:rate_limited' })),
+        message: commonT.rateLimited,
+      },
+    ]
+    for (const { cause, answer, message } of otherFailures) {
+      //spec:covers WCAG22-LABELS-ERRORS, WCAG22-STATUS: コード以外の失敗は alert で伝え、確認コードの欄を不正と示さないこと
+      it(`does not blame the ${form.name} code field for ${cause}`, async () => {
+        const input = await submitCode(answer)
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(message)
+        expect(input).not.toHaveAttribute('aria-invalid')
+        expect(input).not.toHaveAttribute('aria-describedby')
+      })
+    }
+  }
+
+  it('leaves the removal code field valid when step-up re-authentication is cancelled', async () => {
     stubGlobal(
       'fetch',
       mock((url: string) => {
-        if (url.includes('/mfa/totp/enroll/start'))
-          return Promise.resolve(response(200, enrollment))
-        if (url.includes('/mfa/totp/enroll/confirm')) {
-          return Promise.resolve(response(400, { message: 'The code is invalid' }))
-        }
+        if (url.includes('/mfa/totp/remove'))
+          return Promise.resolve(response(403, { type: 'urn:idmagic:error:step_up_required' }))
         throw new Error(`unexpected fetch ${url}`)
       }),
     )
     await renderWithRouter(
-      <AccountSecurityPage csrfToken="csrf" username="taro" isAdmin={false} security={security} />,
+      <AccountSecurityPage
+        csrfToken="csrf"
+        username="taro"
+        isAdmin={false}
+        security={{ ...security, totp_enrolled: true }}
+      />,
     )
-    fireEvent.click(screen.getByRole('button', { name: t.setUpTotp }))
-    fireEvent.change(await screen.findByLabelText(t.totpCode), {
-      target: { value: '000000' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: t.completeEnrollment }))
+    fireEvent.change(screen.getByLabelText(t.removalCode), { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: t.removeTotp }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: commonT.cancel }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The code is invalid')
-    expect(screen.getByLabelText(t.totpCode)).toHaveValue('000000')
-    expect(screen.getByRole('button', { name: t.completeEnrollment })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(t.removalCode)).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText(t.removalCode)).toHaveValue('123456')
   })
 
   it('keeps existing recovery codes when step-up re-authentication is cancelled', async () => {
