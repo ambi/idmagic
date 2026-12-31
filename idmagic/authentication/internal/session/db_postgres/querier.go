@@ -30,9 +30,10 @@ type Querier interface {
 	// TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
 	// サインインのリスクへ返す。
 	GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (*GetThrottleLockRow, error)
-	// keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
-	// 初期実装は先頭ページのみを返す。
+	// 一覧は全件を返す。index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
 	ListActiveAuthenticationSessionsByUser(ctx context.Context, arg ListActiveAuthenticationSessionsByUserParams) ([]*ListActiveAuthenticationSessionsByUserRow, error)
+	// 一括の失効が次に終わらせる分。残すセッションを件数で切る前に除くので、0 件は終わりを表す。
+	ListAuthenticationSessionsToRevoke(ctx context.Context, arg ListAuthenticationSessionsToRevokeParams) ([]*ListAuthenticationSessionsToRevokeRow, error)
 	// RecordFailure の read-modify-write を直列化する行ロック取得。
 	LockThrottleCounter(ctx context.Context, arg LockThrottleCounterParams) (*LockThrottleCounterRow, error)
 	// revoked_at / revoke_reason は初回だけ確定する idempotent tombstone。更新した行数で、

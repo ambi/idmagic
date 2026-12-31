@@ -302,14 +302,12 @@ FROM authentication_sessions
 WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL
   AND expires_at > $3 AND authentication_pending = FALSE
 ORDER BY auth_time DESC, id DESC
-LIMIT $4
 `
 
 type ListActiveAuthenticationSessionsByUserParams struct {
 	TenantID  string
 	UserID    string
 	ExpiresAt time.Time
-	Limit     int32
 }
 
 type ListActiveAuthenticationSessionsByUserRow struct {
@@ -332,15 +330,9 @@ type ListActiveAuthenticationSessionsByUserRow struct {
 	RevokeReason          pgtype.Text
 }
 
-// keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
-// 初期実装は先頭ページのみを返す。
+// 一覧は全件を返す。index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
 func (q *Queries) ListActiveAuthenticationSessionsByUser(ctx context.Context, arg ListActiveAuthenticationSessionsByUserParams) ([]*ListActiveAuthenticationSessionsByUserRow, error) {
-	rows, err := q.db.Query(ctx, listActiveAuthenticationSessionsByUser,
-		arg.TenantID,
-		arg.UserID,
-		arg.ExpiresAt,
-		arg.Limit,
-	)
+	rows, err := q.db.Query(ctx, listActiveAuthenticationSessionsByUser, arg.TenantID, arg.UserID, arg.ExpiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +340,91 @@ func (q *Queries) ListActiveAuthenticationSessionsByUser(ctx context.Context, ar
 	var items []*ListActiveAuthenticationSessionsByUserRow
 	for rows.Next() {
 		var i ListActiveAuthenticationSessionsByUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.UserID,
+			&i.AuthTime,
+			&i.Amr,
+			&i.Acr,
+			&i.AuthenticationPending,
+			&i.PendingPurpose,
+			&i.EnrollmentDeadline,
+			&i.EnrollmentBypassID,
+			&i.StepUpAt,
+			&i.SignInRiskLevel,
+			&i.SignInRiskSignals,
+			&i.ExpiresAt,
+			&i.LastSeenAt,
+			&i.RevokedAt,
+			&i.RevokeReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuthenticationSessionsToRevoke = `-- name: ListAuthenticationSessionsToRevoke :many
+SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
+       pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
+FROM authentication_sessions
+WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL
+  AND expires_at > $3 AND authentication_pending = FALSE
+  AND ($4::uuid IS NULL OR id <> $4::uuid)
+ORDER BY auth_time DESC, id DESC
+LIMIT $5
+`
+
+type ListAuthenticationSessionsToRevokeParams struct {
+	TenantID  string
+	UserID    string
+	ExpiresAt time.Time
+	KeepID    pgtype.UUID
+	BatchSize int32
+}
+
+type ListAuthenticationSessionsToRevokeRow struct {
+	ID                    string
+	TenantID              string
+	UserID                string
+	AuthTime              int64
+	Amr                   []string
+	Acr                   string
+	AuthenticationPending bool
+	PendingPurpose        string
+	EnrollmentDeadline    pgtype.Timestamptz
+	EnrollmentBypassID    pgtype.UUID
+	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
+	ExpiresAt             time.Time
+	LastSeenAt            time.Time
+	RevokedAt             pgtype.Timestamptz
+	RevokeReason          pgtype.Text
+}
+
+// 一括の失効が次に終わらせる分。残すセッションを件数で切る前に除くので、0 件は終わりを表す。
+func (q *Queries) ListAuthenticationSessionsToRevoke(ctx context.Context, arg ListAuthenticationSessionsToRevokeParams) ([]*ListAuthenticationSessionsToRevokeRow, error) {
+	rows, err := q.db.Query(ctx, listAuthenticationSessionsToRevoke,
+		arg.TenantID,
+		arg.UserID,
+		arg.ExpiresAt,
+		arg.KeepID,
+		arg.BatchSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListAuthenticationSessionsToRevokeRow
+	for rows.Next() {
+		var i ListAuthenticationSessionsToRevokeRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.TenantID,

@@ -49,9 +49,14 @@ type SessionStore interface {
 	// decision, at domain.LoginSessionTouchInterval granularity.
 	Touch(ctx context.Context, sessionID string, now time.Time) error
 
-	// ListBySub は対象 sub の、now で有効な (未失効・未期限切れ) LoginSession を新しい順で返す。
+	// ListBySub は対象 sub の、now で有効な (未失効・未期限切れ) LoginSession を新しい順ですべて返す。
 	// self / admin のセッション一覧に使う。
 	ListBySub(ctx context.Context, sub string, now time.Time) ([]*sessiondomain.LoginSession, error)
+
+	// NextToRevoke は、一括の失効が次に終わらせる sub の有効なセッションを、保存先が決める件数まで返す。
+	// keepSessionID のセッションは含めない。空なら何も除かない。返したものを失効させて呼び直し、
+	// 空が返れば、終わらせるセッションは残っていない。
+	NextToRevoke(ctx context.Context, sub, keepSessionID string, now time.Time) ([]*sessiondomain.LoginSession, error)
 
 	// DeleteAllForSub は anonymize cascade から呼ばれる。
 	// 対象 sub の LoginSession をすべて物理削除する (tombstone ではなく erasure)。

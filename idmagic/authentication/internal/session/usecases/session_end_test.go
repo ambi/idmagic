@@ -106,13 +106,13 @@ func TestEndingTheSessionOfAnInactivePrincipalReleasesTheQuota(t *testing.T) {
 	}
 }
 
-// revokedWhileListing は、一覧した直後に別の経路が同じセッションを失効させた保存先である。
+// revokedWhileListing は、失効の対象を取り出した直後に別の経路が同じセッションを失効させた保存先である。
 type revokedWhileListing struct {
 	*pgstore.SessionRepository
 }
 
-func (s revokedWhileListing) ListBySub(ctx context.Context, sub string, now time.Time) ([]*sessiondomain.LoginSession, error) {
-	sessions, err := s.SessionRepository.ListBySub(ctx, sub, now)
+func (s revokedWhileListing) NextToRevoke(ctx context.Context, sub, keep string, now time.Time) ([]*sessiondomain.LoginSession, error) {
+	sessions, err := s.SessionRepository.NextToRevoke(ctx, sub, keep, now)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func (s revokedWhileListing) ListBySub(ctx context.Context, sub string, now time
 	return listed, nil
 }
 
-//spec:covers REQ-AUTHENTICATION-045: 一覧の後に別の経路が失効させたセッションは、全失効が使用量を減らさず `SessionEnded` も発行しない。
+//spec:covers REQ-AUTHENTICATION-045: 失効の対象として取り出した後に別の経路が失効させたセッションは、全失効が使用量を減らさず `SessionEnded` も発行しない。
 func TestRevokingAllSessionsSkipsTheOnesAnotherPathEnded(t *testing.T) {
 	f := newSessionEndFixture(t)
 	f.login(t, pgstore.ID("user-1"))

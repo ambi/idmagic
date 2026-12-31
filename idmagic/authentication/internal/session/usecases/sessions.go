@@ -97,6 +97,29 @@ func settleEndedSession(
 	return nil
 }
 
+// endEverySession は、keepSessionID を除く userID の有効なセッションを、残らなくなるまで終わらせる。
+// セッションごとに確定するので、途中で失敗しても、やり直しが残りを終わらせる。
+func endEverySession(
+	ctx context.Context,
+	deps SessionDeps,
+	userID, keepSessionID, actorUserID string,
+	reason spec.SessionEndReason,
+	allSessions bool,
+	now time.Time,
+) error {
+	for {
+		sessions, err := deps.Store.NextToRevoke(ctx, userID, keepSessionID, now)
+		if err != nil || len(sessions) == 0 {
+			return err
+		}
+		for _, sess := range sessions {
+			if err := endSession(ctx, deps, sess, actorUserID, reason, allSessions, now); err != nil {
+				return err
+			}
+		}
+	}
+}
+
 // SessionView は一覧表示用のセッション射影。secret は持たず、識別子と認証情報のみ。
 type SessionView struct {
 	ID        string
@@ -157,9 +180,7 @@ func RevokeOwnSession(
 }
 
 // RevokeOtherSessions は keepSessionID を除く本人の全セッションを失効する
-// ("他のセッションを全て終了")。対象は ListBySub が返す有効なセッションに限るため、
-// 既に失効済みの行は自然に対象外になる。セッションごとにトークンの失効と一緒に確定するので、
-// 途中で失敗しても、やり直しが残りのセッションを失効させる。
+// ("他のセッションを全て終了")。keepSessionID が空なら、すべてのセッションを失効する。
 func RevokeOtherSessions(
 	ctx context.Context,
 	deps SessionDeps,
@@ -169,17 +190,8 @@ func RevokeOtherSessions(
 	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
 		return err
 	}
-	sessions, err := deps.Store.ListBySub(ctx, sub, now)
-	if err != nil {
+	if err := endEverySession(ctx, deps, sub, keepSessionID, sub, spec.SessionEndSelfRevoke, false, now); err != nil {
 		return err
-	}
-	for _, sess := range sessions {
-		if sess.ID == keepSessionID {
-			continue
-		}
-		if err := endSession(ctx, deps, sess, sub, spec.SessionEndSelfRevoke, false, now); err != nil {
-			return err
-		}
 	}
 	return revokeDevicesOnSessionRevoke(ctx, deps, sub, now)
 }
@@ -255,14 +267,8 @@ func AdminRevokeUserSessions(
 	if err := revokeUserAccess(ctx, deps, actorUserID, targetUserID, now); err != nil {
 		return err
 	}
-	sessions, err := deps.Store.ListBySub(ctx, targetUserID, now)
-	if err != nil {
+	if err := endEverySession(ctx, deps, targetUserID, "", actorUserID, spec.SessionEndAdminRevoke, true, now); err != nil {
 		return err
-	}
-	for _, sess := range sessions {
-		if err := endSession(ctx, deps, sess, actorUserID, spec.SessionEndAdminRevoke, true, now); err != nil {
-			return err
-		}
 	}
 	return revokeDevicesOnSessionRevoke(ctx, deps, targetUserID, now)
 }

@@ -88,8 +88,14 @@ func TestSessionQueryPlansUseIndexes(t *testing.T) {
 				"pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at, "+
 				"expires_at, last_seen_at, revoked_at, revoke_reason FROM authentication_sessions "+
 				"WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3 "+
-				"AND authentication_pending = FALSE ORDER BY auth_time DESC, id DESC LIMIT $4",
-			tenant.ID, user.ID, now, int32(defaultSessionListLimit))
+				"AND authentication_pending = FALSE ORDER BY auth_time DESC, id DESC",
+			tenant.ID, user.ID, now)
+		assertNoSeqScan(t, plan)
+	})
+
+	t.Run("revocation batch uses the active-user index", func(t *testing.T) {
+		plan := explainText(ctx, t, db, listAuthenticationSessionsToRevoke,
+			tenant.ID, user.ID, now, uuidOrNil(targetIDs[0]), int32(revocationBatchSize))
 		assertNoSeqScan(t, plan)
 	})
 }
