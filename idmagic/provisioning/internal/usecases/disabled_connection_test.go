@@ -97,7 +97,7 @@ func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testin
 		}
 	}
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-healthy")}
-	count, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, Enqueuer: enqueuer}, 1, now)
+	count, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, InTransaction: committedSeparately(tasks, enqueuer)}, 1, now)
 	if err != nil || count != 1 || len(enqueuer.calls) != 1 || enqueuer.calls[0].taskID != rows.ID("healthy") {
 		t.Fatalf("count=%d calls=%v error=%v", count, enqueuer.calls, err)
 	}

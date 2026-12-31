@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -15,18 +16,30 @@ type Enqueuer interface {
 	EnqueueProvisioningTask(ctx context.Context, tenantID, dedupKey, taskID string) (jobID string, err error)
 }
 
+// JobAttacher は、投入したジョブをタスクへ関連付ける。
+type JobAttacher interface {
+	AttachJob(ctx context.Context, tenantID, taskID, jobID string, previousJobID *string) (attached bool, err error)
+}
+
+// DispatchTransaction は、run が受け取る投入と関連付けを一つのトランザクションで確定する。
+// run がエラーを返すと、ジョブと active_jobs の加算を残さずに同じエラーを返す。投入のイベントは確定の後に発行する。
+type DispatchTransaction func(ctx context.Context, run func(Enqueuer, JobAttacher) error) error
+
+// errAttachedElsewhere は、別の worker が先にタスクを変えたので、自身の投入を巻き戻すことを表す。
+var errAttachedElsewhere = errors.New("provisioning: the task was attached by another worker")
+
 // DispatcherDeps are DispatchPendingTasks's dependencies.
 type DispatcherDeps struct {
 	TaskRepo       provisioningports.ProvisioningTaskRepository
 	ConnectionRepo provisioningports.ProvisioningConnectionRepository
-	Enqueuer       Enqueuer
+	InTransaction  DispatchTransaction
 	// Emit は関連付けに成功したプロビジョニングタスクの ProvisioningTaskStarted を発行する。
 	Emit func(spec.DomainEvent)
 }
 
 // DispatchPendingTasks は有効かつ隔離されていない接続の pending を上限までジョブへ関連付ける。
-// 関連付けは pending と走査時の job_id の一致を条件にし、成功した側だけが
-// ProvisioningTaskStarted を発行する。投入したジョブが先に始まり、自身を関連付けていることもある。
+// 関連付けは pending と走査時の job_id の一致を条件にし、成功した側だけがジョブを残して
+// ProvisioningTaskStarted を発行する。
 // 隔離中または無効の接続のタスクはページを進めて読み飛ばす。
 //
 // 関連付けの前に、now の時点で期限に達した ScheduledDeprovision を pending の delete
@@ -54,15 +67,11 @@ func DispatchPendingTasks(ctx context.Context, deps DispatcherDeps, limit int, n
 			if conn == nil || !conn.CanProvision() {
 				continue
 			}
-			jobID, err := deps.Enqueuer.EnqueueProvisioningTask(ctx, d.TenantID, d.DispatchKey(), d.ID)
+			started, err := dispatchTask(ctx, deps, d, now)
 			if err != nil {
 				return dispatched, err
 			}
-			attached, err := attachJob(ctx, deps.TaskRepo, deps.Emit, d, jobID, now)
-			if err != nil {
-				return dispatched, err
-			}
-			if attached {
+			if started {
 				dispatched++
 			}
 		}
@@ -70,17 +79,42 @@ func DispatchPendingTasks(ctx context.Context, deps DispatcherDeps, limit int, n
 	return dispatched, nil
 }
 
-// attachJob は、task を読んだ時点から変わっていなければ jobID を関連付け、ProvisioningTaskStarted を発行する。
-// ディスパッチャーと、関連付けより先に始まったジョブの両方が使い、先に関連付けた側だけが発行する。
-func attachJob(ctx context.Context, repo provisioningports.ProvisioningTaskRepository, emitFn func(spec.DomainEvent), task *provisioningdomain.ProvisioningTask, jobID string, now time.Time) (bool, error) {
-	attached, err := repo.AttachJob(ctx, task.TenantID, task.ID, jobID, task.JobID)
-	if err != nil || !attached {
+// dispatchTask は、task のジョブを投入して関連付け、確定した後に ProvisioningTaskStarted を発行する。
+func dispatchTask(ctx context.Context, deps DispatcherDeps, task *provisioningdomain.ProvisioningTask, now time.Time) (bool, error) {
+	var started *provisioningdomain.ProvisioningTaskStarted
+	err := deps.InTransaction(ctx, func(jobs Enqueuer, tasks JobAttacher) error {
+		jobID, err := jobs.EnqueueProvisioningTask(ctx, task.TenantID, task.DispatchKey(), task.ID)
+		if err != nil {
+			return err
+		}
+		if started, err = attachJob(ctx, tasks, task, jobID, now); err != nil {
+			return err
+		}
+		if started == nil {
+			return errAttachedElsewhere
+		}
+		return nil
+	})
+	if errors.Is(err, errAttachedElsewhere) {
+		return false, nil
+	}
+	if err != nil {
 		return false, err
 	}
-	emit(emitFn, &provisioningdomain.ProvisioningTaskStarted{
-		At: now.UTC(), TenantID: task.TenantID, ConnectionID: task.ConnectionID, TaskID: task.ID, JobID: jobID,
-	})
+	emit(deps.Emit, started)
 	return true, nil
+}
+
+// attachJob は、task を読んだ時点から変わっていなければ jobID を関連付け、発行すべき ProvisioningTaskStarted を返す。
+// ディスパッチャーと、関連付けられずに残っていたジョブの両方が使う。先に関連付けられていれば nil を返す。
+func attachJob(ctx context.Context, tasks JobAttacher, task *provisioningdomain.ProvisioningTask, jobID string, now time.Time) (*provisioningdomain.ProvisioningTaskStarted, error) {
+	attached, err := tasks.AttachJob(ctx, task.TenantID, task.ID, jobID, task.JobID)
+	if err != nil || !attached {
+		return nil, err
+	}
+	return &provisioningdomain.ProvisioningTaskStarted{
+		At: now.UTC(), TenantID: task.TenantID, ConnectionID: task.ConnectionID, TaskID: task.ID, JobID: jobID,
+	}, nil
 }
 
 // materializeDueDeprovisions は期限に達した予約をプロビジョニングタスクへ変える。取消と競合した予約は

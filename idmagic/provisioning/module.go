@@ -14,6 +14,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	provisioningscim "github.com/ambi/idmagic/idmagic/provisioning/internal/client_scim"
+	"github.com/ambi/idmagic/idmagic/provisioning/internal/db_postgres"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioninghttp "github.com/ambi/idmagic/idmagic/provisioning/internal/handlers_http"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
@@ -22,7 +23,11 @@ import (
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
 
@@ -43,6 +48,7 @@ type Module struct {
 	ConnectionRepo provisioningports.ProvisioningConnectionRepository
 	RemoteLinkRepo provisioningports.RemoteResourceLinkRepository
 	TaskRepo       provisioningports.ProvisioningTaskRepository
+	pool           postgres.DB
 }
 
 func (m Module) captureDeps(assignmentRepo appports.AssignmentRepository) provisioningusecases.CaptureDeps {
@@ -89,11 +95,37 @@ func (e jobEnqueuer) EnqueueProvisioningTask(ctx context.Context, tenantID, dedu
 	return job.ID, nil
 }
 
-// DispatcherDeps builds DispatchPendingTasks's dependencies. emit receives
-// ProvisioningTaskStarted; it is a parameter rather than an optional field so
-// that the worker cannot build the dispatcher without deciding where it goes.
-func (m Module) DispatcherDeps(jobs jobsports.Enqueuer, emit func(spec.DomainEvent)) provisioningusecases.DispatcherDeps {
-	return provisioningusecases.DispatcherDeps{TaskRepo: m.TaskRepo, ConnectionRepo: m.ConnectionRepo, Enqueuer: jobEnqueuer{Jobs: jobs}, Emit: emit}
+// DispatchJobs は、ディスパッチャーがタスクの関連付けと同じトランザクションでジョブを投入するために、
+// Jobs と Tenancy から受け取る依存である。
+type DispatchJobs struct {
+	EnqueuerInTx func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer
+	QuotasInTx   func(pgx.Tx) tenantports.QuotaRepository
+}
+
+// DispatcherDeps は DispatchPendingTasks の依存を組み立てる。emit は投入のイベントと ProvisioningTaskStarted を受け取る。
+// worker が発行先を決めずに組み立てられないよう引数にする。
+func (m Module) DispatcherDeps(jobs DispatchJobs, emit func(spec.DomainEvent)) provisioningusecases.DispatcherDeps {
+	if m.pool == nil || jobs.EnqueuerInTx == nil || jobs.QuotasInTx == nil || emit == nil {
+		panic("provisioning: the dispatcher requires a database, transactional job and quota factories, and an event sink")
+	}
+	return provisioningusecases.DispatcherDeps{TaskRepo: m.TaskRepo, ConnectionRepo: m.ConnectionRepo, InTransaction: m.dispatchTransaction(jobs, emit), Emit: emit}
+}
+
+func (m Module) dispatchTransaction(jobs DispatchJobs, emit func(spec.DomainEvent)) provisioningusecases.DispatchTransaction {
+	return func(ctx context.Context, run func(provisioningusecases.Enqueuer, provisioningusecases.JobAttacher) error) error {
+		var events []spec.DomainEvent
+		_, err := postgres.InTransaction(ctx, m.pool, func(tx pgx.Tx) (struct{}, error) {
+			enqueuer := jobs.EnqueuerInTx(tx, jobs.QuotasInTx(tx), func(event spec.DomainEvent) { events = append(events, event) })
+			return struct{}{}, run(jobEnqueuer{Jobs: enqueuer}, &db_postgres.ProvisioningTaskRepository{Pool: postgres.BindTransaction(tx)})
+		})
+		for _, event := range events {
+			// 巻き戻した投入のイベントは捨てる。クォータの拒否は、巻き戻しても起きた事実なので知らせる。
+			if _, refused := event.(*tenancydomain.QuotaExceeded); err == nil || refused {
+				emit(event)
+			}
+		}
+		return err
+	}
 }
 
 // ReconcileDeps はインクリメンタル同期の依存を組み立てる。User と割り当ては、インクリメンタル同期があるべき状態として読む記録の正である。

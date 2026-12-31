@@ -1,6 +1,6 @@
 package usecases_test
 
-// ディスパッチャーがジョブを投入してからタスクへ関連付けるまでの間に、別の worker がそのジョブを始める場合を確かめる。
+// 投入と関連付けを別々に確定する旧バージョンの worker が投入したジョブを、関連付けより先に別の worker が始める場合を確かめる。
 
 import (
 	"context"
@@ -31,7 +31,7 @@ func (e *earlyEnqueuer) EnqueueProvisioningTask(ctx context.Context, _, dedupKey
 	return e.jobID, nil
 }
 
-//spec:covers REQ-PROVISIONING-017, REQ-PROVISIONING-020: 関連付けより先に始まったジョブは、自身を関連付けてから実行する。成功、一時的な失敗、断念、無効による保留のどれでも、ディスパッチャーの遅れた関連付けはタスクを変えず、ProvisioningTaskStarted は一度だけ発行される。
+//spec:covers REQ-PROVISIONING-017, REQ-PROVISIONING-020: 関連付けられずに残っていたジョブは、自身を関連付けてから実行する。成功、一時的な失敗、断念、無効による保留のどれでも、ディスパッチャーの遅れた関連付けはタスクを変えず、ProvisioningTaskStarted は一度だけ発行される。
 func TestJobStartedBeforeTheDispatcherAttachesItStartsTheTaskItself(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -67,7 +67,7 @@ func TestJobStartedBeforeTheDispatcherAttachesItStartsTheTaskItself(t *testing.T
 					enqueuer.deps.ExecuteTaskDeps.ConnectionRepo = &disablingConnections{ProvisioningConnectionRepository: s.connections, t: t}
 				}
 				if _, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{
-					TaskRepo: s.tasks, ConnectionRepo: s.connections, Enqueuer: enqueuer, Emit: s.recorder.emit,
+					TaskRepo: s.tasks, ConnectionRepo: s.connections, InTransaction: committedSeparately(s.tasks, enqueuer), Emit: s.recorder.emit,
 				}, 1, clock.Now()); err != nil {
 					t.Fatal(err)
 				}

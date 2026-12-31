@@ -24,6 +24,14 @@ type fakeEnqueuer struct {
 	err     error
 }
 
+// committedSeparately は、投入と関連付けをすぐに確定し、巻き戻さない。走査と関連付けの条件だけを確かめるテストと、
+// 投入と関連付けを別々に確定する旧バージョンの worker を再現するテストが使う。
+func committedSeparately(tasks provisioningports.ProvisioningTaskRepository, enqueuer provisioningusecases.Enqueuer) provisioningusecases.DispatchTransaction {
+	return func(_ context.Context, run func(provisioningusecases.Enqueuer, provisioningusecases.JobAttacher) error) error {
+		return run(enqueuer, tasks)
+	}
+}
+
 func dispatcherConnections(t *testing.T) provisioningports.ProvisioningConnectionRepository {
 	t.Helper()
 	repo := stores(t).ConnectionRepo
@@ -73,7 +81,7 @@ func TestDispatchPendingTasks_SkipsQuarantineWithoutStarvingHealthyTasks(t *test
 	}
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-healthy")}
 	recorder := &eventRecorder{}
-	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, Enqueuer: enqueuer, Emit: recorder.emit}
+	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, InTransaction: committedSeparately(tasks, enqueuer), Emit: recorder.emit}
 	count, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 1, now)
 	if err != nil || count != 1 || len(enqueuer.calls) != 1 || enqueuer.calls[0].taskID != rows.ID("healthy") {
 		t.Fatalf("count=%d calls=%v error=%v; want healthy task despite held pages", count, enqueuer.calls, err)
@@ -109,7 +117,7 @@ func TestDispatchPendingTasks_DelayedAttachDoesNotReviveSuspendedJob(t *testing.
 			t.Fatalf("suspend=%v error=%v", changed, err)
 		}
 	}}
-	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: tasks, Enqueuer: enqueuer}
+	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: tasks, InTransaction: committedSeparately(tasks, enqueuer)}
 	if count, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 1, now); err != nil || count != 0 {
 		t.Fatalf("delayed attach count=%d error=%v; want no reattachment", count, err)
 	}
@@ -148,7 +156,7 @@ func TestDispatchPendingTasks_HonorsLimitAcrossQuarantinePages(t *testing.T) {
 		}
 	}
 	enqueuer := &fakeEnqueuer{nextJob: "job"}
-	count, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, Enqueuer: enqueuer}, 2, now)
+	count, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, InTransaction: committedSeparately(tasks, enqueuer)}, 2, now)
 	if err != nil || count != 2 || len(enqueuer.calls) != 2 {
 		t.Fatalf("dispatched=%d calls=%v error=%v; want exactly two healthy tasks", count, enqueuer.calls, err)
 	}
@@ -175,7 +183,7 @@ func TestDispatchPendingTasks_AttachesJobToEachUnenqueuedTask(t *testing.T) {
 		t.Fatalf("Save() error = %v", err)
 	}
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-1")}
-	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}, 10, clock.Now())
+	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, InTransaction: committedSeparately(taskRepo, enqueuer)}, 10, clock.Now())
 	if err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
@@ -200,7 +208,7 @@ func TestDispatchPendingTasks_SkipsAlreadyAttached(t *testing.T) {
 	_, _ = taskRepo.AttachJob(ctx, rows.ID("tenant-a"), rows.ID("task-1"), rows.ID("job-existing"), nil)
 
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-new")}
-	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}, 10, clock.Now())
+	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, InTransaction: committedSeparately(taskRepo, enqueuer)}, 10, clock.Now())
 	if err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
@@ -219,7 +227,7 @@ func TestDispatchPendingTasks_StartsTheTaskAndEmitsStartedAfterAttaching(t *test
 		t.Fatalf("Save() error = %v", err)
 	}
 	recorder := &eventRecorder{}
-	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: &fakeEnqueuer{nextJob: rows.ID("job-1")}, Emit: recorder.emit}
+	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, InTransaction: committedSeparately(taskRepo, &fakeEnqueuer{nextJob: rows.ID("job-1")}), Emit: recorder.emit}
 
 	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, clock.Now()); err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
@@ -243,7 +251,7 @@ func TestDispatchPendingTasks_EmitsNothingWhenAnotherWorkerAttachedFirst(t *test
 	}
 	recorder := &eventRecorder{}
 	racing := racingEnqueuer{attach: func() { _, _ = taskRepo.AttachJob(ctx, rows.ID("tenant-a"), rows.ID("task-1"), rows.ID("job-1"), nil) }}
-	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: racing, Emit: recorder.emit}
+	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, InTransaction: committedSeparately(taskRepo, racing), Emit: recorder.emit}
 
 	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, clock.Now()); err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
@@ -276,7 +284,7 @@ func TestDispatchPendingTasks_MaterializesAScheduledDeprovisionOnlyOnceDue(t *te
 		t.Fatalf("ScheduleDeprovision(other) error = %v", err)
 	}
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-1")}
-	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}
+	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, InTransaction: committedSeparately(taskRepo, enqueuer)}
 
 	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, reservation.DueAt.Add(-time.Second)); err != nil {
 		t.Fatalf("DispatchPendingTasks(before due) error = %v", err)

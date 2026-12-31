@@ -16,6 +16,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/tenancy"
 )
 
 // workerSchedule は、worker の定期処理の時計と間隔である。
@@ -71,7 +72,7 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 	handlers.Register(provisioning.KindProvisioningTask, deps.Provisioning.TaskHandler(deps.IdManagement.UserRepo, deps.IdManagement.GroupRepo, newClient, emit, deps.Notification.Notifier))
 
 	// 同じ Tx の捕捉は成功したが直後の投入に失敗したプロビジョニングタスクを、Jobs へ渡し直す。
-	dispatch := deps.Provisioning.Dispatcher(enqueuer, emit)
+	dispatch := deps.Provisioning.Dispatcher(provisioning.DispatchJobs{EnqueuerInTx: jobs.NewEnqueuerInTx, QuotasInTx: tenancy.QuotaRepositoryInTx}, emit)
 	go periodic(ctx, s.ProvisioningDispatch, true, s.Now, "provisioning-dispatch", "provisioning task dispatch failed", func(ctx context.Context, now time.Time) error {
 		_, err := dispatch(ctx, 100, now)
 		return err

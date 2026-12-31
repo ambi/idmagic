@@ -123,7 +123,7 @@
 
 - Given イベント同期が `ProvisioningTask`（`job_id` 未設定、`status=pending`）を確定したが、API プロセスから Jobs への即時投入には失敗した
 - When `worker` プロセスの定期ディスパッチャーが、`job_id` を関連付けていない `pending` のプロビジョニングタスクを再走査する
-- Then dispatcher が idempotency key を dedup_key として EnqueueJob を呼び job_id を関連付ける
+- Then dispatcher が idempotency key を dedup_key としてジョブを投入し、同じトランザクションで job_id を関連付ける
 - Then `ProvisioningTaskStarted` が発行され、`worker` プロセスがプロビジョニングタスクを実行する
 
 ## Rule: REQ-PROVISIONING-019 インクリメンタル同期は、あるべき状態と下流へ反映済みの状態の差分をプロビジョニングタスクにする
