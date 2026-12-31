@@ -10,7 +10,8 @@ description: issue に取り組み、成果物を作って検証し、完了ま�
 | 依頼 | 始める箇所 |
 | --- | --- |
 | issue への取り組み | [着手する](#1-着手する) |
-| 次に着手できる issue、親子や依存の確認 | ローカル issue は[一覧と検査](../new-issue/references/local-issue.md#一覧と検査)、リモート issue は管理先の検索と画面 |
+| 次に着手できる issue、親子や依存の確認 | ローカル issue は[一覧と検査](../new-issue/references/local-issue.md#一覧と検査)、リモート issue は管理先の検索と画面。`priority:p0`、`next` の順に示す |
+| 次に着手する issue の選び直し、issue 全体の見直し | [`triage-issues`](../triage-issues/SKILL.md) で行う |
 
 済んだ変更のコミット、取り込み、push、Pull Request の作成は `end-work` で行う。
 
@@ -19,7 +20,9 @@ push、Pull Request の作成、issue の close、ほかの issue の変更は�
 
 ## 1. 着手する
 
-番号を省いたときは、直前のやり取りで対象が一件に定まっていれば、その issue に着手する。対象が曖昧なら番号か URL を確かめる。
+番号を省いたときは、直前のやり取りで対象が一件に定まっていれば、その issue に着手する。
+「次の issue を進めて」のように選ぶことも任されたら、`priority:p0`、`next` の順に、着手できて担当者のいないものから一件を選び、題名と理由を伝えて着手する。どちらもなければ `triage-issues` を勧める。
+どちらにも当たらず対象が曖昧なら、番号か URL を確かめる。
 ローカル issue と起票用の下書きは、[ローカル issue の扱い](references/local-issue-records.md)に従って開き、記録する。
 
 1. [リモート issue の管理先](../new-issue/references/remote-issue.md)またはローカルの手順に従い、本文、コメント、親子、依存を読む。

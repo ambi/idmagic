@@ -5,7 +5,7 @@ set -eu
 usage() {
   cat >&2 <<'EOF'
 使い方: local-issues.sh [-d <置き場所>] <コマンド>
-  ready       着手できる issue を優先度順に表示する
+  ready       着手できる issue を p0、next、残りの優先度の順に表示する
   show <番号>  親、子、blocked by、blocking を表示する
   check       形式の問題を報告する。問題があれば終了コード 1
 置き場所を省くと、主作業ツリーの issues/ を使う。
@@ -74,7 +74,13 @@ function state_of(i) {
 }
 function ref_label(ref,    n) { n = ref_number(ref); return n == "" ? ref : label_of(n) }
 function join(list, value) { return list == "" ? value : list ", " value }
-function line_of(i) { return "issue-" num[i] "  " (priority[i] < 4 ? "p" priority[i] : "--") "  " title[i] "  (" path[i] ")" }
+# 表示の順序。p0、next、p1、p2、p3、優先度なし
+function rank(i) {
+  if (priority[i] == "p0") return 1
+  if (next_up[i]) return 2
+  return priority[i] == "" ? 6 : substr(priority[i], 2) + 2
+}
+function line_of(i) { return "issue-" num[i] "  " (priority[i] == "" ? "--" : priority[i]) (next_up[i] ? " next" : "") "  " title[i] "  (" path[i] ")" }
 
 BEGIN {
   for (a = 1; a < ARGC; a++) {
@@ -87,7 +93,6 @@ BEGIN {
     name = path[i]; sub(/.*\//, "", name); sub(/^issue-/, "", name)
     match(name, /^[0-9]+/)
     num[i] = substr(name, 1, RLENGTH) + 0
-    priority[i] = 4
     if (!(num[i] in first)) first[num[i]] = i
     else duplicate[num[i]] = duplicate[num[i]] " " path[i]
     if (num[i] > max) max = num[i]
@@ -113,7 +118,8 @@ front == 1 {
   else if (key == "issue-url") url[i] = value
   else if (key == "blocked-by") { list_key = key; add_refs(i, value) }
   else if (key == "labels") {
-    if (match(value, /priority:p[1-3]/)) priority[i] = substr(value, RSTART + 10, 1) + 0
+    if (match(value, /priority:p[0-3]/)) priority[i] = substr(value, RSTART + 9, 2)
+    if (value ~ /(^|[^a-z:-])next([^a-z:-]|$)/) next_up[i] = 1
     if (match(value, /kind:[a-z]+/)) kind[i] = substr(value, RSTART + 5, RLENGTH - 5)
   }
   next
@@ -133,10 +139,10 @@ front == 1 {
 }
 
 function do_ready(    p, n, i, k, ref, m, d, waiting, reason, found, pending) {
-  for (p = 1; p <= 4; p++) for (n = 0; n <= max; n++) {
+  for (p = 1; p <= 6; p++) for (n = 0; n <= max; n++) {
     if (!(n in first)) continue
     i = first[n]
-    if (priority[i] != p || place[i] != "open" || status[i] != "ready" || url[i] != "") continue
+    if (rank(i) != p || place[i] != "open" || status[i] != "ready" || url[i] != "") continue
     waiting = 0; reason = ""
     for (k = 1; k <= blocked_count[i]; k++) {
       ref = blocked[i, k]
