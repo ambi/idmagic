@@ -110,7 +110,7 @@ func TestUserCSVEmptyNameCellClearsTheName(t *testing.T) {
 	repo.Seed(alice)
 	committer := &importRowCommitter{}
 	_, rows, err := applyUserImportForTest(importPlannerContext(), UserImportApplyDeps{
-		Plan: importPlannerDeps(repo, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
+		Plan: importPlannerDeps(repo, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{},
 		Emit: discardImportEvents,
 	}, "id,name\n"+pgstore.ID("user-alice")+",\n")
 	if err != nil {
@@ -129,7 +129,7 @@ func TestApplyUserImportCreatesAUserThatMustSetAPassword(t *testing.T) {
 	repo := pgstore.NewUserRepository(t)
 	committer := &importRowCommitter{}
 	if _, _, err := applyUserImportForTest(importPlannerContext(), UserImportApplyDeps{
-		Plan: importPlannerDeps(repo, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
+		Plan: importPlannerDeps(repo, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{},
 		Emit: discardImportEvents,
 	}, "preferred_username\ndave\n"); err != nil {
 		t.Fatal(err)

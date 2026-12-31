@@ -76,8 +76,8 @@ func newUserRulesFixture(t *testing.T) *userRulesFixture {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authenticationModule.UserCredentials(),
 		UserRepo:                f.users, SessionStore: f.sessions, TrustedDevices: authenticationModule.UserDeviceRevoker(), QuotaRepo: f.quota,
-		AgentRepo:      f.agents,
-		PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: history,
+		AgentRepo:            f.agents,
+		PasswordHasher:       testing_passwords.NewHasher(),
 		ProvisioningNotifier: f.notifier,
 		Emit:                 func(event spec.DomainEvent) error { *f.events = append(*f.events, event); return nil },
 	}
@@ -244,7 +244,7 @@ func TestProvisionFederatedUserEvaluatesDynamicGroups(t *testing.T) {
 	f := newUserRulesFixture(t)
 	ctx := testing_tenant.Default(context.Background())
 	groups, schemas := dynamicDepartmentGroup(t)
-	f.deps.GroupRepo, f.deps.AttrSchemaRepo = groups, schemas
+	f.deps.AttrSchemaRepo = schemas
 	engineering, sales := "Engineering", "Sales"
 	eve, err := userusecases.ProvisionFederatedUser(ctx, f.deps, userusecases.ProvisionFederatedUserInput{
 		PreferredUsername: "eve", Now: userRulesNow,

@@ -76,7 +76,7 @@ func NewTenantGroupAttributeSchemaRepository(tb testing.TB) *TenantGroupAttribut
 
 func NewUserRepository(tb testing.TB) *UserRepository {
 	tb.Helper()
-	return &UserRepository{UserRepository: &userpg.UserRepository{Pool: DB(tb)}, tb: tb}
+	return &UserRepository{UserRepository: &userpg.UserRepository{Pool: DB(tb), HistoryInTx: passwordHistoryInTx}, tb: tb}
 }
 
 func NewAgentRepository(tb testing.TB) *AgentRepository {
@@ -131,6 +131,17 @@ func NewDynamicRuleCommitter(
 ) groupports.DynamicRuleCommitter {
 	tb.Helper()
 	return grouppg.NewDynamicRuleCommitter(DB(tb), quotasInTx, enqueuersInTx, func(spec.DomainEvent) {})
+}
+
+func passwordHistoryInTx(tx pgx.Tx) userports.PasswordHistoryWriter { return passwordHistory{tx: tx} }
+
+// passwordHistory は、Authentication に依存せず、本番と同じ表へ履歴を書く。
+type passwordHistory struct{ tx pgx.Tx }
+
+func (h passwordHistory) Add(ctx context.Context, sub, encoded string, now time.Time) error {
+	//sql:raw Authentication のモジュールに依存すると、このパッケージを使うテストが循環する。
+	_, err := h.tx.Exec(ctx, "INSERT INTO password_history (id, user_id, encoded, created_at) VALUES (gen_random_uuid(), $1, $2, $3)", sub, encoded, now)
+	return err
 }
 
 type discardPasswordHistory struct{}

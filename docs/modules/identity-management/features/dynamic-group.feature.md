@@ -82,6 +82,17 @@
 - When バージョン 2 のジョブが実行される
 - Then ジョブは成功し、メンバーシップは変わらない
 
+## Rule: REQ-IDMANAGEMENT-122 User の変更と、その変更で決まる動的グループの所属は、両方を確定するか、どちらも確定しない
+
+### Example: EX-IDMANAGEMENT-122-01 所属を外せない部署の変更
+
+- Given 有効な規則 `user.department == "Engineering"` によりユーザー "alice" が所属している
+- And 所属を書き込めない
+- When 管理者が "alice" の部署を Sales に変える
+- Then 変更は失敗し、"alice" の部署は Engineering のまま、所属も残る
+- When 所属を書き込めるようになった後、管理者が同じ変更をやり直す
+- Then "alice" の部署は Sales になり、所属は外れる
+
 ## Rule: REQ-IDMANAGEMENT-070 動的な所属の変化は、メンバーごとのイベントを発行しない
 
 ### Example: EX-IDMANAGEMENT-070-01 全件の再評価による追加

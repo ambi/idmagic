@@ -61,7 +61,7 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	}
 	resilientDB := postgres.NewResilientDB(pool, dbBreaker, cfg.DB.QueryTimeout)
 	tenancyModule := tenancy.NewPostgresModule(resilientDB)
-	idmModule := idmanagement.NewPostgresModule(resilientDB).WithStopRevocation(sharedsignals.RecordStopInTx).WithPostgresImports(resilientDB, idmanagement.PostgresImportDeps{
+	idmModule := idmanagement.NewPostgresModule(resilientDB).WithStopRevocation(sharedsignals.RecordStopInTx).WithPasswordHistory(authentication.PasswordHistoryWriterInTx).WithPostgresImports(resilientDB, idmanagement.PostgresImportDeps{
 		QuotasInTx:  tenancy.QuotaRepositoryInTx,
 		AuditInTx:   audit.RecordWriterInTxCapturing(captureAuditRecordInTx),
 		HistoryInTx: authentication.PasswordHistoryWriterInTx,

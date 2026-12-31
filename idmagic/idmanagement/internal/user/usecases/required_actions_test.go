@@ -22,14 +22,13 @@ func newRequiredActionFixture(t *testing.T) (context.Context, userusecases.Admin
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	userRepo := pgstore.NewUserRepository(t)
-	historyRepo := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	events := &[]spec.DomainEvent{}
 	deps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
-		UserRepo:                userRepo, PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
+		UserRepo:                userRepo, PasswordHasher: hasher,
 		Emit: func(event spec.DomainEvent) error { *events = append(*events, event); return nil },
 	}
 	now := time.Date(2026, 6, 20, 12, 0, 0, 0, time.UTC)

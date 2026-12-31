@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -24,7 +25,11 @@ type UserRepository struct {
 	// RecordStopInTx は、User を止める変更と同じトランザクションで失効を記録する。失効の所有者を知らずに
 	// 済むよう、組み立て地点が結ぶ。nil なら記録しない。
 	RecordStopInTx func(ctx context.Context, tx pgx.Tx, event spec.DomainEvent) error
+	// HistoryInTx は、初期パスワードの履歴を User と同じトランザクションで書く先を作る。履歴の所有者が渡す。
+	HistoryInTx func(pgx.Tx) userports.PasswordHistoryWriter
 }
+
+var errPasswordHistoryUnwired = errors.New("user repository: creating a user with a password requires a transactional password history writer")
 
 // stopEvent は、user の状態が止まった状態なら、状態を変えた時刻の停止のイベントを返す。
 func stopEvent(user *userdomain.User) spec.DomainEvent {
@@ -359,17 +364,25 @@ func usersFromRows(rows []*User, err error) ([]*userdomain.User, error) {
 	return out, nil
 }
 
-// Create は、User の行と unique の属性の値を一つのトランザクションで保存する。
+// Create は、User の行、unique の属性の値、動的グループの所属を一つのトランザクションで保存する。
 func (r *UserRepository) Create(ctx context.Context, u *userdomain.User) error {
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return err
+	_, err := sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		return struct{}{}, createUserInTx(ctx, tx, u)
+	})
+	return err
+}
+
+func (r *UserRepository) CreateWithPasswordHistory(ctx context.Context, u *userdomain.User, encoded string) error {
+	if r.HistoryInTx == nil {
+		return errPasswordHistoryUnwired
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := internalSaveUser(ctx, tx, u, createUserRow); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	_, err := sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		if err := createUserInTx(ctx, tx, u); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, r.HistoryInTx(tx).Add(ctx, u.ID, encoded, u.CreatedAt)
+	})
+	return err
 }
 
 // Update は、change が User を無効化するか削除を予約したら、失効の記録も同じトランザクションで確定する。
@@ -415,15 +428,25 @@ func UserWriterInTx(tx pgx.Tx) userports.UserWriter { return txUserWriter{tx: tx
 type txUserWriter struct{ tx pgx.Tx }
 
 func (w txUserWriter) Create(ctx context.Context, u *userdomain.User) error {
-	return internalSaveUser(ctx, w.tx, u, createUserRow)
+	return createUserInTx(ctx, w.tx, u)
 }
 
 func (w txUserWriter) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {
 	return updateUserInTx(ctx, w.tx, sub, change)
 }
 
+// createUserInTx は、User の行と、その User の動的グループの所属を、呼び出し側のトランザクションで作る。
+func createUserInTx(ctx context.Context, tx pgx.Tx, u *userdomain.User) error {
+	if err := internalSaveUser(ctx, tx, u, createUserRow); err != nil {
+		return err
+	}
+	_, err := syncMemberships(ctx, New(tx), subjectOf(u), nil, u.UpdatedAt)
+	return err
+}
+
 // updateUserInTx は行を FOR UPDATE で固定して読み直し、change を当てて同じトランザクションで保存する。
 // 固定はトランザクションの終わりまで続くので、その間の別の書き込みは確定を待つ。
+// 規則の入力が変わったら、動的グループの所属も同じトランザクションで改める。
 func updateUserInTx(ctx context.Context, tx pgx.Tx, sub string, change userports.UserChange) (*userdomain.User, error) {
 	row, err := New(tx).FindUserBySubForUpdate(ctx, sub)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -445,6 +468,16 @@ func updateUserInTx(ctx context.Context, tx pgx.Tx, sub string, change userports
 	}
 	if err := internalSaveUser(ctx, tx, user, updateUserRow); err != nil {
 		return nil, err
+	}
+	// change は user の対応表をその場で書き換え得るので、変更の前の値は行から作り直す。
+	before, err := userFromRow(row)
+	if err != nil {
+		return nil, err
+	}
+	if !groupdomain.SameDynamicRuleInputs(*before, *user) {
+		if _, err := syncMemberships(ctx, New(tx), subjectOf(user), nil, user.UpdatedAt); err != nil {
+			return nil, err
+		}
 	}
 	row, err = New(tx).FindUserBySubIncludingDeleted(ctx, sub)
 	if err != nil {

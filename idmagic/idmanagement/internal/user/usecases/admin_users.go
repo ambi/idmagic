@@ -16,7 +16,6 @@ import (
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
@@ -60,7 +59,6 @@ const deletedPasswordHashSentinel = "$deleted$"
 
 type AdminUserDeps struct {
 	UserRepo       userports.UserRepository
-	GroupRepo      groupports.GroupRepository
 	AttrSchemaRepo userports.TenantUserAttributeSchemaRepository
 	// RoleDefinitions はロールの書き込みが新しく加えるロールを照らす定義の保存先である。nil なら組み込みの
 	// 定義だけを割り当てられる。
@@ -74,7 +72,6 @@ type AdminUserDeps struct {
 	// TrustedDevices は無効化と削除の予約で信頼済みデバイスをすべて失効させる。nil なら未配線として何もしない。
 	TrustedDevices          userports.UserDeviceRevoker
 	PasswordHasher          userports.PasswordHasher
-	PasswordHistoryRepo     userports.PasswordHistoryWriter
 	ValidateInitialPassword func(ctx context.Context, password string, identifiers ...string) error
 	Emit                    func(spec.DomainEvent) error
 	// Revocation は、User と所有する Agent を止めたイベントでアクセスを失効させる。止める操作に必須である。
@@ -365,9 +362,6 @@ func updateUser(ctx context.Context, deps AdminUserDeps, in UpdateUserInput, fro
 	if err := saveUserChange(ctx, deps, user, &updated, in.CheckCurrent); err != nil {
 		return nil, err
 	}
-	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
-		return nil, err
-	}
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.UserUpdated{
 		At: now, TenantID: user.TenantID, ActorUserID: in.ActorUserID, TargetUserID: user.ID, ChangedFields: changed,
 	}); err != nil {
@@ -436,9 +430,6 @@ func SetUserDisabled(
 		}
 		return updated, nil
 	}
-	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
-		return nil, err
-	}
 	var emitErr error
 	trigger := userports.ProvisioningUserEnabled
 	if disabled {
@@ -475,7 +466,7 @@ func stopUserEffects(ctx context.Context, deps AdminUserDeps, tenantID, userID, 
 // resumeUserStop は、すでに止まった User への再実行で、前回に終わらなかった作用を終える。停止のイベントは
 // 状態を変えた要求が発行するので、stopped は失効の反応だけに渡す。
 func resumeUserStop(ctx context.Context, deps AdminUserDeps, user *userdomain.User, actorUserID string, stopped spec.DomainEvent, now time.Time) error {
-	if err := syncDynamicGroups(ctx, deps, user, now); err != nil {
+	if _, err := deps.UserRepo.ReevaluateMemberships(ctx, user.TenantID, user.ID, nil, now); err != nil {
 		return err
 	}
 	if err := idmusecases.ReactToRevocation(ctx, deps.Revocation, stopped); err != nil {
@@ -839,9 +830,6 @@ func SoftDeleteUser(ctx context.Context, deps AdminUserDeps, in SoftDeleteUserIn
 			At: stoppedAt(updated), TenantID: updated.TenantID, ActorUserID: in.ActorUserID, TargetUserID: updated.ID, Reason: in.Reason,
 		}, now)
 	}
-	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
-		return err
-	}
 	if err := idmusecases.EmitRevoking(ctx, deps.Emit, deps.Revocation, &idmdomain.UserSoftDeleted{
 		At: now, TenantID: updated.TenantID, ActorUserID: in.ActorUserID, TargetUserID: updated.ID, Reason: in.Reason,
 	}); err != nil {
@@ -887,9 +875,6 @@ func RestoreUser(
 	}
 	if updated == nil {
 		return nil, idmusecases.ErrUserNotFound
-	}
-	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
-		return nil, err
 	}
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.UserRestored{
 		At: now, TenantID: updated.TenantID, ActorUserID: actorUserID, TargetUserID: updated.ID,

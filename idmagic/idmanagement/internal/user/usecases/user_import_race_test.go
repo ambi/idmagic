@@ -39,8 +39,8 @@ func TestApplyUserImportKeepsAConcurrentChange(t *testing.T) {
 		repo.Seed(importPlannerUser(id, "alice")) //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
 		deps := UserImportApplyDeps{
 			Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
-			Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx),                          //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
-			PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo), Emit: discardImportEvents, //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
+			Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx), //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
+			PasswordHasher: importTestHasher{}, Emit: discardImportEvents,                     //nolint:contextcheck,nolintlint // 準備の補助はテストの文脈から自分の文脈を作る。
 		}
 		deps.Plan.UserRepo = &importRacingUsers{UserRepository: repo, afterList: func() { commit(repo) }}
 		summary, _, err := applyUserImportForTest(ctx, deps, csv)

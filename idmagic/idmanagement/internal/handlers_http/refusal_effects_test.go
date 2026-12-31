@@ -274,7 +274,6 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 				PasswordHasher: testing_passwords.NewHasher(),
 				// 管理 API の作成は履歴の追記まで進む。拒否だけを見ていた間は届かなかった
 				// 経路なので未配線だったが、通常経路を通すと nil 参照で落ちる。
-				PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 			},
 			ClientRepo:   fixture.clients,
 			EmailSender:  fixture.emails,

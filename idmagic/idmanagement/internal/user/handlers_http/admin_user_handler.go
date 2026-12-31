@@ -436,7 +436,7 @@ func handleSetAdminUserDisabled(d Deps, c *echo.Context, disabled bool, r userSt
 
 func adminUserDeps(d Deps) userusecases.AdminUserDeps {
 	deps := userusecases.AdminUserDeps{
-		UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, AttrSchemaRepo: d.AttrSchemaRepo,
+		UserRepo: d.UserRepo, AttrSchemaRepo: d.AttrSchemaRepo,
 		RoleDefinitions:      d.RoleDefinitions,
 		ProvisioningNotifier: d.ProvisioningNotifier,
 		AgentRepo:            d.AgentRepo,
@@ -444,8 +444,8 @@ func adminUserDeps(d Deps) userusecases.AdminUserDeps {
 		DeviceCodeStore: d.DeviceCodeStore, ApprovalRequestStore: d.ApprovalRequestStore, UserCredentials: d.UserCredentials,
 		TrustedDevices:          d.TrustedDevices,
 		ValidateInitialPassword: d.ValidateInitialPassword,
-		PasswordHasher:          d.PasswordHasher, PasswordHistoryRepo: d.PasswordHistoryRepo,
-		Emit: d.LegacyEmit(), Revocation: d.Reactor, QuotaRepo: d.QuotaRepo,
+		PasswordHasher:          d.PasswordHasher,
+		Emit:                    d.LegacyEmit(), Revocation: d.Reactor, QuotaRepo: d.QuotaRepo,
 		SessionStore: d.SessionStore,
 	}
 	return deps

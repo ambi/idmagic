@@ -355,6 +355,10 @@ func TestStaleReconcileJobLeavesMembershipUntouched(t *testing.T) {
 	if err := testing_put.User(ctx, users, &moved); err != nil {
 		t.Fatal(err)
 	}
+	// User の保存は所属も改めるので、再評価が直すずれを作り直す。
+	if _, err := groups.RemoveMember(ctx, pgstore.ID("acme"), dynamicFixtureGroupID, pgstore.ID("u_sales")); err != nil {
+		t.Fatal(err)
+	}
 	run := func(version int64) {
 		t.Helper()
 		params, err := json.Marshal(groupusecases.DynamicGroupReconcileParams{GroupID: dynamicFixtureGroupID, RuleVersion: version})

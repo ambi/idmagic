@@ -19,7 +19,7 @@ func (d *Dependencies) UserLifecycleDeps() idmanagement.LifecycleDeps {
 		SessionStore: d.Authentication.SessionStore, UserCredentials: d.Authentication.UserCredentials(),
 		TrustedDevices:          d.Authentication.UserDeviceRevoker(),
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
-		PasswordHasher:          d.Authentication.PasswordHasher, PasswordHistoryRepo: d.Authentication.PasswordHistoryRepo,
+		PasswordHasher:          d.Authentication.PasswordHasher,
 	}
 }
 

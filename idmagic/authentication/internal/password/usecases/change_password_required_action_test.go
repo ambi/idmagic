@@ -23,13 +23,13 @@ import (
 
 func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	idm := idmanagement.NewPostgresModule(pgstore.DB(t))
+	idm := idmanagement.NewPostgresModule(pgstore.DB(t)).WithPasswordHistory(authentication.PasswordHistoryWriterInTx)
 	hasher := testing_passwords.NewHasher()
 	history := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	lifecycle := idmanagement.LifecycleDeps{
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
-		PasswordHasher:          hasher, PasswordHistoryRepo: history,
+		PasswordHasher:          hasher,
 	}
 	events := &[]spec.DomainEvent{}
 	emit := func(event spec.DomainEvent) error { *events = append(*events, event); return nil }

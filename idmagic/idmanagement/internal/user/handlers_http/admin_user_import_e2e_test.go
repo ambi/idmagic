@@ -17,7 +17,6 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -120,8 +119,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 		Artifacts: artifacts, Jobs: jobRepo, Plan: planDeps,
 		Apply: userusecases.UserImportApplyDeps{
 			Plan: planDeps, Committer: committer, PasswordHasher: hasher,
-			DynamicGroups: groupusecases.DynamicGroupDeps{GroupRepo: pgstore.NewGroupRepository(t), UserRepo: users},
-			Emit:          func(spec.DomainEvent) error { return nil },
+			Emit: func(spec.DomainEvent) error { return nil },
 		},
 	}
 	jobResult := func(id string) userusecases.UserImportResult {

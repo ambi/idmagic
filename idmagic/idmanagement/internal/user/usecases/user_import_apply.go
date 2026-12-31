@@ -9,7 +9,6 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -21,9 +20,6 @@ type UserImportApplyDeps struct {
 	Plan           UserImportPlanDeps
 	Committer      userports.UserImportRowCommitter
 	PasswordHasher userports.PasswordHasher
-	// DynamicGroups は確定した行の User を動的グループの規則で評価する依存。GroupRepo は必須であり、
-	// 未配線を評価の省略として黙って通さない。
-	DynamicGroups groupusecases.DynamicGroupDeps
 	// Emit は Hard Quota で拒否した行の QuotaExceeded の発行先であり、必須である。
 	Emit func(spec.DomainEvent) error
 }
@@ -40,34 +36,27 @@ func ApplyUserImport(
 	emit func(userdomain.UserImportRowPlan) error,
 ) (userdomain.UserImportPlanSummary, error) {
 	var applied userdomain.UserImportPlanSummary
-	if deps.Committer == nil || deps.PasswordHasher == nil || deps.DynamicGroups.GroupRepo == nil || deps.Emit == nil {
+	if deps.Committer == nil || deps.PasswordHasher == nil || deps.Emit == nil {
 		return applied, errors.New("user import apply dependencies are incomplete")
 	}
 	now = now.UTC()
 	_, err := PlanUserImport(ctx, deps.Plan, input, policy, func(row userdomain.UserImportRowPlan) error {
 		final := row
-		evaluated := row.Before
 		if row.Action == userdomain.UserImportCreate || row.Action == userdomain.UserImportUpdate {
 			mutation, err := prepareUserImportMutation(deps, row, actorUserID, now)
-			var stored *userdomain.User
 			if err == nil {
-				stored, err = deps.Committer.CommitUserImportRow(ctx, mutation)
+				_, err = deps.Committer.CommitUserImportRow(ctx, mutation)
 				// 拒否した行は apply_failed のまま、作成一件の拒否として記録する。
 				idmusecases.EmitQuotaRefusal(ctx, deps.Emit, err, tenancydomain.ResourceUsers, now)
 			}
 			if conflict, ok := errors.AsType[*userports.UniqueAttributeConflictError](err); ok {
 				final = rejectedUserImportRow(row.Row, "custom:"+conflict.Key, "attribute_value_conflict")
-				evaluated = nil
 			} else if err != nil {
 				final = rejectedUserImportRow(row.Row, "", "apply_failed")
-				evaluated = nil
-			} else {
-				evaluated = stored
 			}
-		}
-		// 変更なしの行も評価するので、評価に失敗した適用は同じ CSV の再適用で回収できる。
-		if evaluated != nil {
-			if err := groupusecases.SyncDynamicGroupsForUser(ctx, deps.DynamicGroups, evaluated, now); err != nil {
+		} else if row.Before != nil {
+			// 変更なしの行も評価し、所属が規則とずれている User を同じ CSV の再適用で直せるようにする。
+			if _, err := deps.Plan.UserRepo.ReevaluateMemberships(ctx, row.Before.TenantID, row.Before.ID, nil, now); err != nil {
 				return err
 			}
 		}

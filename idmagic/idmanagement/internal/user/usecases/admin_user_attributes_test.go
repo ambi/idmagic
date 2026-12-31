@@ -32,7 +32,6 @@ func attrTestDeps(t *testing.T) (context.Context, userusecases.AdminUserDeps, *p
 		UserRepo:                pgstore.NewUserRepository(t),
 		AttrSchemaRepo:          schemaRepo,
 		PasswordHasher:          testing_passwords.NewHasher(),
-		PasswordHistoryRepo:     authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 		Emit:                    func(spec.DomainEvent) error { return nil },
 	}
 	return testing_tenant.Default(context.Background()), deps, schemaRepo

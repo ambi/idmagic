@@ -55,7 +55,7 @@ func TestUserImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 	committer := &importRowCommitter{}
 	_, err = UserImportJobHandler(UserImportJobDeps{
 		Artifacts: artifacts, Jobs: repo, Now: func() time.Time { return boundary.Add(time.Second) },
-		Apply: UserImportApplyDeps{Plan: importPlannerDeps(users, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, users), Emit: discardImportEvents},
+		Apply: UserImportApplyDeps{Plan: importPlannerDeps(users, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{}, Emit: discardImportEvents},
 	}, UserImportModeApply)(ctx, apply)
 	if err == nil || len(committer.mutations) != 0 {
 		t.Fatalf("期限切れの適用: err=%v mutations=%d", err, len(committer.mutations))

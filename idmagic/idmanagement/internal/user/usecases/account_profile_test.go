@@ -32,8 +32,8 @@ func accountTestDeps(t *testing.T) (context.Context, userusecases.AccountProfile
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo, AttrSchemaRepo: schemaRepo,
-		PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
-		Emit: func(spec.DomainEvent) error { return nil },
+		PasswordHasher: testing_passwords.NewHasher(),
+		Emit:           func(spec.DomainEvent) error { return nil },
 	}
 	ctx := testing_tenant.Default(context.Background())
 	user, err := userusecases.CreateUser(ctx, adminDeps, userusecases.CreateUserInput{

@@ -62,7 +62,7 @@ func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{
 				ConsentRepo:    oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo,
-				PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
+				PasswordHasher: testing_passwords.NewHasher(),
 			},
 			ClientRepo:  oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo,
 			EmailSender: mockEmailSender{},

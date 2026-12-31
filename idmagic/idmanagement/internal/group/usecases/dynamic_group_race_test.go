@@ -2,13 +2,19 @@ package usecases_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement"
+	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 )
 
 // ruleChangedAfterLoad は、操作が動的規則を読んだ直後に、別の操作を一度だけ確定させる。
@@ -98,4 +104,124 @@ func TestDynamicRuleChangesKeepAConcurrentChange(t *testing.T) {
 func (r *ruleChangedAfterLoad) UpdateDynamicRule(ctx context.Context, tenantID, groupID string, change groupports.DynamicRuleChange) (*groupdomain.DynamicGroupRule, error) {
 	r.fire()
 	return r.GroupRepository.UpdateDynamicRule(ctx, tenantID, groupID, change)
+}
+
+func setDepartment(ctx context.Context, users userports.UserWriter, id, name string) error {
+	_, err := users.Update(ctx, id, func(user *userdomain.User) (bool, error) {
+		user.Attributes = map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: &name}}
+		return true, nil
+	})
+	return err
+}
+
+// usersChangedAfterLoad は、全件の再評価が User を読んだ直後に、別の操作を確定させる。
+type usersChangedAfterLoad struct {
+	*pgstore.UserRepository
+	commit func()
+}
+
+func (r *usersChangedAfterLoad) FindAll(ctx context.Context, tenantID string) ([]*userdomain.User, error) {
+	users, err := r.UserRepository.FindAll(ctx, tenantID)
+	r.commit()
+	return users, err
+}
+
+//spec:covers REQ-IDMANAGEMENT-122: 全件の再評価が User を読んだ後に確定した属性の変更で、所属が古い属性へ戻らないこと。
+func TestReconcileKeepsAUserChangeCommittedAfterItLoadedUsers(t *testing.T) {
+	ctx, deps, groups, users := dynamicRuleFixture(t)
+	now := time.Now().UTC()
+	deferred := deps
+	deferred.Rules = testRuleCommitter(t)
+	if _, err := groupusecases.UpdateDynamicGroupRule(ctx, deferred, "admin", dynamicFixtureGroupID, `user.department == "Engineering"`, now); err != nil {
+		t.Fatal(err)
+	}
+	rule, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deferred, "admin", dynamicFixtureGroupID, true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raced := deps
+	raced.UserRepo = &usersChangedAfterLoad{UserRepository: users, commit: func() {
+		if err := setDepartment(ctx, users, pgstore.ID("u_eng"), "Sales"); err != nil {
+			t.Error(err)
+		}
+		if err := setDepartment(ctx, users, pgstore.ID("u_sales"), "Engineering"); err != nil {
+			t.Error(err)
+		}
+	}}
+	if _, err := groupusecases.ReconcileDynamicGroup(ctx, raced, rule, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := dynamicMemberIDs(ctx, t, groups); !slices.Equal(got, []string{pgstore.ID("u_sales")}) {
+		t.Fatalf("members=%v, want u_sales だけ", got)
+	}
+}
+
+//spec:covers REQ-IDMANAGEMENT-122: 古い規則で評価した User の変更が確定する前に始まった全件の再評価が、確定を待ち、新しい属性で評価すること。
+func TestReconcileWaitsForAUserChangeThatReadTheOldRule(t *testing.T) {
+	ctx, deps, groups, _ := dynamicRuleFixture(t)
+	now := time.Now().UTC()
+	if _, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", dynamicFixtureGroupID, `user.department == "Engineering"`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", dynamicFixtureGroupID, true, now); err != nil {
+		t.Fatal(err)
+	}
+	db := pgstore.DB(t)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := setDepartment(ctx, idmanagement.UserWriterInTx(tx), pgstore.ID("u_sales"), "Support"); err != nil {
+		t.Fatal(err)
+	}
+	deferred := deps
+	deferred.Rules = testRuleCommitter(t)
+	rule, err := groupusecases.UpdateDynamicGroupRule(ctx, deferred, "admin", dynamicFixtureGroupID, `user.department == "Support"`, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := groupusecases.ReconcileDynamicGroup(ctx, deps, rule, now)
+		done <- err
+	}()
+	waitForAdvisoryLockWaiter(t, db, done)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("User の変更を確定しても、再評価が終わらない")
+	}
+	if got := dynamicMemberIDs(ctx, t, groups); !slices.Equal(got, []string{pgstore.ID("u_sales")}) {
+		t.Fatalf("members=%v, want u_sales だけ", got)
+	}
+}
+
+// waitForAdvisoryLockWaiter は、助言ロックを待つ接続が現れるまで待つ。その前に done が返れば、待たずに終えたとして失敗させる。
+func waitForAdvisoryLockWaiter(t *testing.T, db sharedpg.DB, done <-chan error) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var waiting bool
+		//sql:raw テストだけが、ロックを待つ接続の有無を PostgreSQL の統計から読む。
+		if err := db.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("再評価が、進行中の User の変更を待たずに終わった: err=%v", err)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	t.Fatal("再評価が、進行中の User の変更を待たない")
 }
