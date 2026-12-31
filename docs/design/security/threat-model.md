@@ -125,7 +125,7 @@ LINDDUN は併用しない。Linking、Detecting、Unawareness は、主体を�
 | THREAT-001 | Spoofing | 攻撃者のサイトが利用者のセッション Cookie に便乗して状態変更操作を呼ぶ | System, Authentication | [認可設計：その他の境界の規則](authorization.md#その他の境界の規則)、REQ-AUTHENTICATION-005 | `covered` |
 | THREAT-002 | Tampering | ログイン、同意、ポータルの画面を埋め込み、利用者の操作を別の意味に変える | System | [API ガイドライン：セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) | `covered` |
 | THREAT-003 | Information disclosure | 注入したスクリプトがセッションとトークンを持ち出す | System | [API ガイドライン：セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) | `covered` |
-| THREAT-004 | Information disclosure | 単一ページアプリがブラウザーに保持するアクセストークンが、スクリプト実行の成立時にそのまま持ち出される | System | [Frontend の設計判断：管理コンソールとアカウントポータルを BFF ではなく SPA の OIDC RP にする](../../modules/frontend/decisions.md#管理コンソールとアカウントポータルを-bff-ではなく-spa-の-oidc-rp-にする) | `accepted` |
+| THREAT-004 | Information disclosure | 単一ページアプリがブラウザーに保持するアクセストークンとリフレッシュトークンが、スクリプト実行の成立時にそのまま持ち出される | System | [Frontend の設計判断：管理コンソールとアカウントポータルを BFF ではなく SPA の OIDC RP にする](../../modules/frontend/decisions.md#管理コンソールとアカウントポータルを-bff-ではなく-spa-の-oidc-rp-にする) | `accepted` |
 | THREAT-005 | Information disclosure | 認可コードやトークンを含む URL が Referer で外部へ渡る | System, OAuth2 | [API ガイドライン：セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) | `covered` |
 | THREAT-006 | Elevation of privilege | アカウントポータルのトークンで管理 API へ到達する | System, ApiTokens | [認可設計：スコープの語彙](authorization.md#スコープの語彙)、REQ-APITOKENS-004 | `covered` |
 | THREAT-007 | Denial of service | 低速な接続と過大な本体で接続枠とメモリを枯渇させる | System | [スケーリング・負荷設計：接続と本体の上限](../performance/scaling.md#接続と本体の上限) | `covered` |
@@ -401,9 +401,11 @@ Keycloak も Kubernetes のトークンでは再生を確かめず、Microsoft E
 
 **再検討の条件**は、Kubernetes が要求ごとに異なるトークンを配る手段を標準にしたとき、または利用者が発行基盤ごとに一度だけの受理を選びたいと求めたときである。
 
-### THREAT-004：ブラウザーが保持するアクセストークン
+### THREAT-004：ブラウザーが保持するトークン
 
-純粋な単一ページアプリの RP として、アクセストークンをブラウザーに保持することを受け入れている。BFF を挟むとセッション状態を持つ層が増え、IdP 自身の可用性と復旧の経路が複雑になるからである。影響は短命なトークンと `no-store` で限定する。
+純粋な単一ページアプリの RP として、アクセストークンとリフレッシュトークンをブラウザーに保持することを受け入れている。BFF を挟むとセッション状態を持つ層が増え、IdP 自身の可用性と復旧の経路が複雑になるからである。
+
+アクセストークンの影響は 600 秒の有効期間で限る。リフレッシュトークンは、交換のたびのローテーションと再利用の検出、サインアウトによる失効で限るが、どれも起きなければ、ログインセッションが切れた後も最長 30 日使える。
 
 **再検討の条件**は、より長命なトークンをブラウザーへ渡す必要が生じたとき、または管理コンソールが単一ページアプリ以外の形態を持つときである。
 

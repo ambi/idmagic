@@ -94,7 +94,8 @@ Frontend は表示用のデータだけを読み、認可の要求そのもの�
 #### ポータルのトークン
 
 ポータルは IdP の `/authorize` と `/token` に対する `authorization_code` と PKCE で認証する。
-純粋な SPA の RP なので、アクセストークンはブラウザーの `sessionStorage` に保持し、`Authorization: Bearer` として `/api/{admin,account}/*` へ送る。
+純粋な SPA の RP なので、アクセストークンとリフレッシュトークンをブラウザーの `sessionStorage` に保持し、アクセストークンを `Authorization: Bearer` として `/api/{admin,account}/*` へ送る。
 バックエンドは RFC 9068 のリソースサーバーとして検証する。
 
-JavaScript からトークンへ到達できることは設計の上で受け入れ、600 秒の短い有効期間、`Cache-Control: no-store`、URL とログと DOM にトークンを置かないことで、露出の窓を狭める。
+JavaScript からトークンへ到達できることは設計の上で受け入れる。
+アクセストークンの 600 秒の有効期間、リフレッシュトークンのローテーション、`Cache-Control: no-store`、URL とログと DOM にトークンを置かないことで、露出の窓を狭める。
