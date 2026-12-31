@@ -33,6 +33,21 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText(adminDashboardDictionary.ja.totalUsersLabel)).toBeInTheDocument()
   })
 
+  for (const locale of ['en', 'ja'] as const) {
+    it(`summarizes only the observed user, application, and consent counts in ${locale}`, async () => {
+      const t = adminDashboardDictionary[locale]
+      await renderWithRouter(<AdminDashboardPage {...baseProps} />, { locale })
+
+      const summary = screen.getByRole('region', { name: t.summarySectionLabel })
+      const userBreakdown = `${t.activeRateLabel.replace('{rate}', '80')} · ${t.disabledLabel.replace('{count}', '2')}`
+      expect(Array.from(summary.children, (card) => card.textContent)).toEqual([
+        `${t.totalUsersLabel}10${userBreakdown}`,
+        `${t.registeredApplicationsLabel}3${t.clientDescription}`,
+        `${t.grantedConsentsLabel}5${t.consentDescription}`,
+      ])
+    })
+  }
+
   it('links the MFA recommendation to the sign-in policy', async () => {
     await renderWithRouter(<AdminDashboardPage {...baseProps} />)
 
