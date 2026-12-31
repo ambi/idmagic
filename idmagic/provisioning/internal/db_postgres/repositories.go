@@ -456,6 +456,20 @@ func (r *RemoteResourceLinkRepository) ListByConnection(ctx context.Context, ten
 	return out, nil
 }
 
+func (r *RemoteResourceLinkRepository) ListByUser(ctx context.Context, tenantID string, connectionIDs []string, userID string) (map[string]*provisioningdomain.RemoteResourceLink, error) {
+	rows, err := New(r.Pool).ListRemoteResourceLinksByUser(ctx, ListRemoteResourceLinksByUserParams{
+		TenantID: tenantID, ConnectionIds: connectionIDs, UserID: userID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*provisioningdomain.RemoteResourceLink, len(rows))
+	for _, row := range rows {
+		out[row.ConnectionID] = mapLink(row)
+	}
+	return out, nil
+}
+
 func (r *RemoteResourceLinkRepository) Delete(ctx context.Context, connectionID string, sourceType provisioningdomain.ProvisioningSourceType, sourceID string) error {
 	return New(r.Pool).DeleteRemoteResourceLink(ctx, DeleteRemoteResourceLinkParams{
 		ConnectionID: connectionID, SourceType: string(sourceType), SourceID: sourceID,
@@ -873,6 +887,24 @@ func (r *ProvisioningTaskRepository) ListUnsettledByConnection(ctx context.Conte
 			return nil, err
 		}
 		out = append(out, d)
+	}
+	return out, nil
+}
+
+func (r *ProvisioningTaskRepository) LatestUserStops(ctx context.Context, tenantID string, connectionIDs []string, userID string, sinceVersion int64) (map[string]*provisioningdomain.ProvisioningTask, error) {
+	rows, err := New(r.Pool).ListLatestUserStopTasks(ctx, ListLatestUserStopTasksParams{
+		TenantID: tenantID, ConnectionIds: connectionIDs, UserID: userID, SinceVersion: sinceVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*provisioningdomain.ProvisioningTask, len(rows))
+	for _, row := range rows {
+		task, err := mapTask(row)
+		if err != nil {
+			return nil, err
+		}
+		out[task.ConnectionID] = task
 	}
 	return out, nil
 }

@@ -62,9 +62,11 @@ function taskStatusBadge(status: ProvisioningTaskStatus): string {
 export function TasksPanel({
   csrfToken,
   applicationID,
+  initialTaskID,
 }: {
   csrfToken: string
   applicationID: string
+  initialTaskID?: string
 }) {
   const t = useDictionary(provisioningDictionary)
   const { locale } = useLocale()
@@ -92,6 +94,23 @@ export function TasksPanel({
   useEffect(() => {
     void reload()
   }, [reload])
+
+  // 一覧は件数と状態で絞られるので、リンクで指定されたタスクは一覧によらず取得して示す。
+  useEffect(() => {
+    if (!initialTaskID) return
+    let current = true
+    getAdminApplicationProvisioningTask(applicationID, initialTaskID).then(
+      (task) => {
+        if (current) setSelected((chosen) => chosen ?? task)
+      },
+      (cause: unknown) => {
+        if (current) setError(messageOf(cause, t.tasksLoadFailedError))
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [applicationID, initialTaskID, t.tasksLoadFailedError])
 
   async function selectTask(d: ProvisioningTask) {
     setSelected(d)

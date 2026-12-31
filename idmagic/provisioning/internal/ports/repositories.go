@@ -55,6 +55,8 @@ type RemoteResourceLinkRepository interface {
 	Upsert(ctx context.Context, link *provisioningdomain.RemoteResourceLink) error
 	// ListByConnection は接続の sourceType のリンクを source_id の順に返す。インクリメンタル同期が反映済みの状態として読む。
 	ListByConnection(ctx context.Context, tenantID, connectionID string, sourceType provisioningdomain.ProvisioningSourceType) ([]*provisioningdomain.RemoteResourceLink, error)
+	// ListByUser は、connectionIDs の接続が持つ User のリンクを、接続の ID をキーにして返す。
+	ListByUser(ctx context.Context, tenantID string, connectionIDs []string, userID string) (map[string]*provisioningdomain.RemoteResourceLink, error)
 	// Delete はリンクを消す。下流からリソースを削除したあと、リンクなしが「下流に何もない」を表すようにする。
 	Delete(ctx context.Context, connectionID string, sourceType provisioningdomain.ProvisioningSourceType, sourceID string) error
 }
@@ -96,6 +98,10 @@ type ProvisioningTaskRepository interface {
 	// ListUnsettledByConnection は接続の sourceType のタスクのうち succeeded 以外を返す。
 	// インクリメンタル同期が、決着を待つべき対象を見分けるために読む。
 	ListUnsettledByConnection(ctx context.Context, tenantID, connectionID string, sourceType provisioningdomain.ProvisioningSourceType) ([]*provisioningdomain.ProvisioningTask, error)
+
+	// LatestUserStops は、User の無効化と削除のタスクのうち source_version が sinceVersion 以上のものから、
+	// connectionIDs の接続ごとに最新の一件を、接続の ID をキーにして返す。
+	LatestUserStops(ctx context.Context, tenantID string, connectionIDs []string, userID string, sinceVersion int64) (map[string]*provisioningdomain.ProvisioningTask, error)
 
 	// 猶予期間つき削除の予約はプロビジョニングタスクの前段であり、実体化で予約の遷移とプロビジョニングタスクの挿入を
 	// 同時に行うため、プロビジョニングタスクと同じリポジトリが持つ。

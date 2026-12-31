@@ -596,6 +596,63 @@ func (q *Queries) ListDueProvisioningScheduledDeprovisions(ctx context.Context, 
 	return items, nil
 }
 
+const listLatestUserStopTasks = `-- name: ListLatestUserStopTasks :many
+SELECT DISTINCT ON (connection_id)
+  id, tenant_id, connection_id, source_type, source_id, source_version, operation, status, job_id, last_error, created_at, updated_at, completed_at
+FROM provisioning_tasks
+WHERE tenant_id=$1 AND connection_id = ANY($2::text[]::uuid[])
+  AND source_type='user' AND source_id=$3
+  AND source_version >= $4 AND operation IN ('deactivate','delete')
+ORDER BY connection_id, source_version DESC
+`
+
+type ListLatestUserStopTasksParams struct {
+	TenantID      string
+	ConnectionIds []string
+	UserID        string
+	SinceVersion  int64
+}
+
+// The latest deactivate or delete task of a user per connection, at or after since_version.
+func (q *Queries) ListLatestUserStopTasks(ctx context.Context, arg ListLatestUserStopTasksParams) ([]*ProvisioningTask, error) {
+	rows, err := q.db.Query(ctx, listLatestUserStopTasks,
+		arg.TenantID,
+		arg.ConnectionIds,
+		arg.UserID,
+		arg.SinceVersion,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ProvisioningTask
+	for rows.Next() {
+		var i ProvisioningTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ConnectionID,
+			&i.SourceType,
+			&i.SourceID,
+			&i.SourceVersion,
+			&i.Operation,
+			&i.Status,
+			&i.JobID,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProvisioningConnectionsByTenant = `-- name: ListProvisioningConnectionsByTenant :many
 SELECT application_id, tenant_id, status, base_url, credential_id, auth_method,
 credential_oauth2_token_url, credential_oauth2_client_id, credential_oauth2_scope,
@@ -980,6 +1037,50 @@ type ListRemoteResourceLinksByConnectionParams struct {
 
 func (q *Queries) ListRemoteResourceLinksByConnection(ctx context.Context, arg ListRemoteResourceLinksByConnectionParams) ([]*ProvisioningRemoteLink, error) {
 	rows, err := q.db.Query(ctx, listRemoteResourceLinksByConnection, arg.TenantID, arg.ConnectionID, arg.SourceType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ProvisioningRemoteLink
+	for rows.Next() {
+		var i ProvisioningRemoteLink
+		if err := rows.Scan(
+			&i.ConnectionID,
+			&i.TenantID,
+			&i.SourceType,
+			&i.SourceID,
+			&i.RemoteID,
+			&i.ExternalID,
+			&i.Etag,
+			&i.Active,
+			&i.LastSyncedVersion,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRemoteResourceLinksByUser = `-- name: ListRemoteResourceLinksByUser :many
+SELECT connection_id,tenant_id,source_type,source_id,remote_id,external_id,etag,active,last_synced_version,updated_at
+FROM provisioning_remote_links
+WHERE tenant_id=$1 AND connection_id = ANY($2::text[]::uuid[])
+  AND source_type='user' AND source_id=$3
+`
+
+type ListRemoteResourceLinksByUserParams struct {
+	TenantID      string
+	ConnectionIds []string
+	UserID        string
+}
+
+func (q *Queries) ListRemoteResourceLinksByUser(ctx context.Context, arg ListRemoteResourceLinksByUserParams) ([]*ProvisioningRemoteLink, error) {
+	rows, err := q.db.Query(ctx, listRemoteResourceLinksByUser, arg.TenantID, arg.ConnectionIds, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

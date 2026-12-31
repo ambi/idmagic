@@ -2810,6 +2810,12 @@ export type UserAttributeDef = {
   pii?: boolean
 }
 
+export type UserDeprovisioningState = 'not_stopped' | 'no_record' | 'pending' | 'in_flight' | 'succeeded' | 'failed'
+
+export type UserDisableEffect = 'deactivate' | 'paused' | 'none'
+
+export type UserDownstreamState = 'absent' | 'active' | 'inactive'
+
 export type UserGroupsResponse = {
   groups: Array<GroupSummaryResponse>
   direct_roles: Array<string>
@@ -2852,6 +2858,19 @@ export type UserImportRowError = {
   row: number
   column?: string
   code: string
+}
+
+export type UserProvisioning = {
+  connections: Array<UserProvisioningConnection>
+}
+
+export type UserProvisioningConnection = {
+  application_id: string
+  application_name: string
+  disable_effect: UserDisableEffect
+  downstream: UserDownstreamState
+  deprovisioning: UserDeprovisioningState
+  task?: ProvisioningTask
 }
 
 export type UserRisk = {

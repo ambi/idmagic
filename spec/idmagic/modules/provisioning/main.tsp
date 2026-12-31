@@ -555,6 +555,36 @@ model ListTenantProvisioningConnectionsError403 {
 op ListTenantProvisioningConnections(
 
 ): ListTenantProvisioningConnectionsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListTenantProvisioningConnectionsError403;
+
+model GetUserProvisioningSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.UserProvisioning;
+}
+
+union GetUserProvisioningError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model GetUserProvisioningError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: GetUserProvisioningError403Body;
+}
+
+model GetUserProvisioningError404 {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.UserNotFoundError;
+}
+
+@doc("管理者が、自身のテナントの User について、無効化したときに各接続が行うことと、いまの停止がどこまで反映されたかを読む。User に関わる接続だけを返す。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["provisioning:read"])
+@TypeSpec.OpenAPI.operationId("GetUserProvisioning")
+@route("/api/admin/v1/users/{user_id}/provisioning")
+@get
+op GetUserProvisioning(
+  @path user_id: string,): GetUserProvisioningSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserProvisioningError403 | GetUserProvisioningError404;
 }
 
 }

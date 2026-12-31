@@ -316,6 +316,51 @@ model ProvisioningTask {
 }
 
 
+@doc("ユーザーを無効化したときに接続が行うこと。`deactivate` は下流の停止、`paused` は接続が無効か隔離中のため再開まで保留、`none` は適用範囲の外か無効化の機能が無効のため何もしないことを表す。")
+enum UserDisableEffect {
+  deactivate: "deactivate",
+  paused: "paused",
+  none: "none",
+}
+
+
+@doc("最後の反映の時点の下流のリソース。`absent` は、下流に対応するリソースを記録していないことを表す。")
+enum UserDownstreamState {
+  absent: "absent",
+  active: "active",
+  inactive: "inactive",
+}
+
+
+@doc("いまのユーザーの停止に対する反映の状況。`not_stopped` はユーザーが有効であること、`no_record` は停止のタスクを作っていないこと、`failed` は試行を使い切ったことを表す。")
+enum UserDeprovisioningState {
+  not_stopped: "not_stopped",
+  no_record: "no_record",
+  pending: "pending",
+  in_flight: "in_flight",
+  succeeded: "succeeded",
+  failed: "failed",
+}
+
+
+@doc("一つの接続から見たユーザーのプロビジョニングの状況。")
+model UserProvisioningConnection {
+  application_id: string;
+  application_name: string;
+  disable_effect: UserDisableEffect;
+  downstream: UserDownstreamState;
+  deprovisioning: UserDeprovisioningState;
+  @doc("`deprovisioning` の根拠にした無効化または削除のタスク。`not_stopped` と `no_record` では省く。")
+  task?: ProvisioningTask;
+}
+
+
+@doc("ユーザーに関わる接続ごとのプロビジョニングの状況。")
+model UserProvisioning {
+  connections: UserProvisioningConnection[];
+}
+
+
 @doc("管理者が、Application に新しい ProvisioningConnection を登録した。")
 model ProvisioningConnectionRegistered {
   occurredAt: utcDateTime;

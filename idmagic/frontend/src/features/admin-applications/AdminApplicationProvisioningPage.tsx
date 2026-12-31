@@ -19,6 +19,7 @@ export function AdminApplicationProvisioningPage({
   applicationName,
   initialConnection,
   groups = [],
+  initialTaskID,
 }: {
   csrfToken: string
   actorUsername?: string
@@ -26,6 +27,7 @@ export function AdminApplicationProvisioningPage({
   applicationName: string
   initialConnection: ProvisioningConnection | null
   groups?: GroupSummaryResponse[]
+  initialTaskID?: string
 }) {
   const t = useDictionary(provisioningDictionary)
   const [connection, setConnection] = useState(initialConnection)
@@ -75,7 +77,11 @@ export function AdminApplicationProvisioningPage({
               onChanged={setConnection}
             />
             <OnDemandAndResyncPanel csrfToken={csrfToken} applicationID={applicationID} />
-            <TasksPanel csrfToken={csrfToken} applicationID={applicationID} />
+            <TasksPanel
+              csrfToken={csrfToken}
+              applicationID={applicationID}
+              initialTaskID={initialTaskID}
+            />
             <DangerZone
               csrfToken={csrfToken}
               applicationID={applicationID}

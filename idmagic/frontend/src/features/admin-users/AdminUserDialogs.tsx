@@ -10,6 +10,8 @@ import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
+import { DisableDownstreamImpact } from './UserProvisioningSection'
+import { userProvisioningDictionary } from './UserProvisioningSection.i18n'
 
 // REQUIRE_USERNAME_CONFIRMATION は削除確認としてユーザー名の再入力を求める
 // オプション機能のスイッチ。既定では無効。誤操作の最終防御を強めたい運用では
@@ -160,6 +162,7 @@ export function DisableUserDialog({
   onConfirm: () => void
 }) {
   const t = useDictionary(adminUsersDictionary)
+  const tProvisioning = useDictionary(userProvisioningDictionary)
   const theme = useAdminThemeProps()
   return (
     <Dialog.Root
@@ -196,7 +199,8 @@ export function DisableUserDialog({
 
             <div className="grid gap-5 p-6">
               <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-5 text-red-900">
-                <p className="font-semibold">{t.disableConsequencesHeading}</p>
+                <p className="font-semibold">{tProvisioning.disableInternalHeading}</p>
+                <p className="mt-1">{t.disableConsequencesHeading}</p>
                 <ul className="mt-1.5 list-disc pl-5">
                   <li>{t.disableConsequenceLogin}</li>
                   <li>{t.disableConsequenceSessions}</li>
@@ -208,6 +212,7 @@ export function DisableUserDialog({
                   {t.disableUndoNoteSuffix}
                 </p>
               </div>
+              <DisableDownstreamImpact userID={user.id} />
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">

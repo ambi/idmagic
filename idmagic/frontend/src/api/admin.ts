@@ -177,6 +177,7 @@ import type {
   UserGroupsResponse,
   UserImportJob,
   UserImportJobRef,
+  UserProvisioning,
   UserRisk,
   WorkloadIssuerMetadataResponse,
   WorkloadTrustBundleListResponse,
@@ -2633,4 +2634,9 @@ export async function clearUserRisk(csrfToken: string, userID: string): Promise<
     `/api/admin/v1/users/${encodeURIComponent(userID)}/risk/clear`,
     adminRequest(csrfToken, 'POST'),
   )
+}
+
+// getUserProvisioning は、ユーザーの停止が連携先ごとにどこまで反映されたかを読む (REQ-PROVISIONING-023)。
+export async function getUserProvisioning(userID: string): Promise<UserProvisioning> {
+  return request(`/api/admin/v1/users/${encodeURIComponent(userID)}/provisioning`)
 }
