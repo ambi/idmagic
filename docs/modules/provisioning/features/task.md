@@ -22,7 +22,7 @@
 `ProvisioningTask.status` の状態遷移を表す。`pending` で作成し、ディスパッチャーが投入した Jobs の `Job` を関連付けると `in_flight` に遷移する。ディスパッチャーが関連付ける前に `Job` が始まった場合は、その `Job` が自身を関連付けて `in_flight` にしてから実行する。Jobs 側で再試行している間は `in_flight` のまま保持し、`succeeded` または `dead_letter` で終了する。
 
 実行開始時に隔離または無効を観測した場合は、前の `job_id` を保った `pending` に戻し、有効かつ非隔離へ戻った後の再投入を待つ。
-管理者が `dead_letter` のタスクを再試行すると、同じタスクを `job_id` のない `pending` に戻す。
+管理者が `dead_letter` のタスクを再試行すると、同じタスクを前の `job_id` を保った `pending` に戻し、次の投入で新しいジョブを関連付ける。
 
 遷移の表の管理者による再試行、隔離による保留、無効化による保留は遷移の契機の名前であり、ドメインイベントとしては発行しない。
 
@@ -43,7 +43,7 @@
 | in_flight | GroupPushed | `source_type == 'group'` | succeeded |  |
 | in_flight | UserProvisioningFailed | — | dead_letter |  |
 | in_flight | 隔離による保留 | — | pending | 前の job_id を保持する |
-| dead_letter | 管理者による再試行 | — | pending |  |
+| dead_letter | 管理者による再試行 | — | pending | 前の job_id を保持する |
 | in_flight | 無効化による保留 | — | pending | 前の job_id を保持する |
 
 | State | ディスパッチ | 試行の成功 | 試行の失敗 | 管理者による再試行 | 隔離による保留 | 無効化による保留 |
@@ -105,7 +105,8 @@
 
 - 最後の試行も失敗した場合、Provisioning は、タスクを `dead_letter` にし、`UserProvisioningFailed` を発行する。
 - 下流の応答を待つ間に別のジョブがタスクを `succeeded` か `dead_letter` にしたとき、Provisioning は、遅れて終わったジョブの結果でタスクを変えず、そのジョブのイベントを発行しない。
-- 管理者が `dead_letter` のタスクを再試行したとき、Provisioning は、タスクを `pending` に戻し、`job_id` を消し、200 とタスクを返す。
+- 管理者が `dead_letter` のタスクを再試行したとき、Provisioning は、タスクを前の `job_id` を持つ `pending` に戻し、`last_error` を消し、200 とタスクを返す。
+- 断念したジョブが Jobs で終わる前に再試行したタスクを投入するとき、Provisioning は、そのジョブではなく新しいジョブを関連付ける。
 - 管理者がタスクを一覧または取得したとき、Provisioning は、接続のタスクを `status` と `source_type` の絞り込みとカーソルで返す。
 - `dead_letter` でないタスクの再試行を要求された場合、Provisioning は、409 と `provisioning_conflict` で拒否する。
 - 未知の `status` か `source_type`、別の絞り込みで発行したカーソルを受けた場合、Provisioning は、400 と `invalid_request` で拒否する。
@@ -132,4 +133,6 @@
 解除と前のジョブの完了が競合しても、実行中の古いジョブへ再び関連付けないためである。
 
 前のジョブは保留の保存後に完了し、プロビジョニングの成功や失敗として扱わない。
+管理者の再試行も前の job_id を残す。タスクが `dead_letter` になってからジョブが Jobs で終わるまでの間に再試行すると、同じ重複排除キーでは終わりかけのジョブが返り、タスクが `in_flight` のまま残るためである。
+
 保留後に worker が停止して古いジョブを再実行しても、タスクの状態と job_id の照合で何もせず完了できる。

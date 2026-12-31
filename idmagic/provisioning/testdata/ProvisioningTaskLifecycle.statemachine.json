@@ -70,7 +70,7 @@
       "event": "管理者による再試行",
       "guard": "—",
       "to": "pending",
-      "effects": ""
+      "effects": "前の job_id を保持する"
     },
     {
       "from": "in_flight",

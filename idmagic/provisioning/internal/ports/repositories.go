@@ -89,9 +89,9 @@ type ProvisioningTaskRepository interface {
 	// タスクがないか、別のジョブが先に終端へ進めていれば、何も変えず false を返す。
 	// 遷移先がライフサイクルの宣言する遷移であることは、呼び出し側が確かめる。
 	UpdateStatus(ctx context.Context, tenantID, taskID string, status provisioningdomain.ProvisioningTaskStatus, lastError *string) (bool, error)
-	// RetryDeadLetter resets a dead_letter task to pending and clears its
-	// job_id so the dispatcher picks it up again. Returns false if the task
-	// is not currently dead_letter.
+	// RetryDeadLetter は dead_letter のタスクを pending に戻し、last_error を消す。dead_letter でなければ false を返す。
+	// 前の job_id は保持する。断念したジョブは Jobs でまだ終わっていないことがあり、次の投入の重複排除で
+	// そのジョブに戻らないためである。
 	RetryDeadLetter(ctx context.Context, tenantID, taskID string) (bool, error)
 	// ListUnsettledByConnection は接続の sourceType のタスクのうち succeeded 以外を返す。
 	// インクリメンタル同期が、決着を待つべき対象を見分けるために読む。

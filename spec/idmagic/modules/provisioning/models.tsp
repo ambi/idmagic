@@ -295,7 +295,7 @@ model RemoteResourceLink {
 }
 
 
-@doc("一つの内部のライフサイクルのイベントに対する、一つのプロビジョニングタスク。冪等キー `(tenant_id, connection_id, source_type, source_id, source_version)` は一意性の制約であり、同じキーで再びキューへ入れても既存の行に対して何もしない。`job_id` は最後に関連付けた Jobs のジョブであり、初回の投入までは設定しない。隔離による保留では前の `job_id` を持つ `pending` になり、解除後の投入で新しいジョブへ置き換わる。")
+@doc("一つの内部のライフサイクルのイベントに対する、一つのプロビジョニングタスク。冪等キー `(tenant_id, connection_id, source_type, source_id, source_version)` は一意性の制約であり、同じキーで再びキューへ入れても既存の行に対して何もしない。`job_id` は最後に関連付けた Jobs のジョブであり、初回の投入までは設定しない。保留と管理者の再試行では前の `job_id` を持つ `pending` になり、次の投入で新しいジョブへ置き換わる。")
 model ProvisioningTask {
   id: string;
   tenant_id: string;

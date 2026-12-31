@@ -47,7 +47,7 @@
 - When 最終 attempt も失敗する
 - Then UserProvisioningFailed が発行されプロビジョニングタスクが dead_letter になる
 - When 管理者が RetryProvisioningTask を呼ぶ
-- Then プロビジョニングタスクが pending に戻り job_id がクリアされる
+- Then プロビジョニングタスクが pending に戻り、次の投入で新しいジョブに関連付けられる
 
 ### Example: EX-PROVISIONING-010-02 プロビジョニングタスクが dead_letter でない (pending/in_flight/succeeded)
 

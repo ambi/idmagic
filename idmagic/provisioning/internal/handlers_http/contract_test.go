@@ -125,7 +125,7 @@ func assertProvisioningConnection(t *testing.T, body map[string]any, scope strin
 //verify:operation StartFullResync: 200 JSON は二人の対象へ作った enqueued_count 2 を返す。
 //verify:operation ListProvisioningTasks: 200 JSON の tasks は指定した接続の同じタスクの属性を返す。
 //verify:operation GetProvisioningTask: 200 JSON は同じタスクの主体、操作、状態と時刻を返す。
-//verify:operation RetryProvisioningTask: 200 JSON は dead_letter を pending へ戻し、job_id と last_error を除く。
+//verify:operation RetryProvisioningTask: 200 JSON は dead_letter を pending へ戻し、前の job_id を残し、last_error を除く。
 func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	request, connections, tasks := newProvisioningContractServer(t)
 	path := provisioningConnectionPath
@@ -208,13 +208,11 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	retried := provisioningContractJSON(t, request("admin", http.MethodPost, taskPath+"/retry", nil), http.StatusOK)
-	if retried["id"] != id || retried["status"] != "pending" {
+	if retried["id"] != id || retried["status"] != "pending" || retried["job_id"] != rows.ID("contract-job") {
 		t.Fatalf("retried=%v", retried)
 	}
-	for _, field := range []string{"job_id", "last_error"} {
-		if _, present := retried[field]; present {
-			t.Fatalf("retry retains %s: %v", field, retried)
-		}
+	if _, present := retried["last_error"]; present {
+		t.Fatalf("retry retains last_error: %v", retried)
 	}
 	assertProvisioningProblem(t, request("admin", http.MethodPost, taskPath+"/retry", nil), http.StatusConflict, "provisioning_conflict")
 	resync := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/full-resync", nil), http.StatusOK)

@@ -13,7 +13,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/provisioning/internal/testing_connections"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
-	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 )
 
 // earlyEnqueuer は、投入したジョブを、投入した側へ ID を返す前に実行する。
@@ -56,18 +55,10 @@ func TestJobStartedBeforeTheDispatcherAttachesItStartsTheTaskItself(t *testing.T
 			t.Run(name, func(t *testing.T) {
 				ctx := t.Context()
 				s := newProvisioningTaskSubject(t)
-				s.Seed(t, string(provisioningdomain.TaskPending))
-				if !resumed {
-					// 管理者の再試行と同じく、job_id のない pending に戻す。
-					if attached, err := s.tasks.AttachJob(ctx, testTenantID, s.task.ID, s.jobID, &s.jobID); err != nil || !attached {
-						t.Fatalf("AttachJob = (%v, %v)", attached, err)
-					}
-					if changed, err := s.tasks.UpdateStatus(ctx, testTenantID, s.task.ID, provisioningdomain.TaskDeadLetter, nil); err != nil || !changed {
-						t.Fatalf("UpdateStatus = (%v, %v)", changed, err)
-					}
-					if _, err := provisioningusecases.RetryTask(ctx, provisioningusecases.AdminDeps{ConnectionRepo: s.connections, TaskRepo: s.tasks}, testTenantID, rows.ID("app-1"), s.task.ID); err != nil {
-						t.Fatal(err)
-					}
+				if resumed {
+					s.Seed(t, string(provisioningdomain.TaskPending))
+				} else {
+					s.seedNew(t)
 				}
 				s.client.createUserErr = tc.failure
 				enqueuer := &earlyEnqueuer{t: t, deps: s.deps, jobID: uuid.NewV4().String(), attempts: tc.attempts}

@@ -146,7 +146,7 @@ UPDATE provisioning_tasks SET status=$3, last_error=$4, updated_at=now(),
 WHERE tenant_id=$1 AND id=$2 AND status NOT IN ('succeeded','dead_letter');
 
 -- name: RetryDeadLetterProvisioningTask :execrows
-UPDATE provisioning_tasks SET status='pending', job_id=NULL, last_error=NULL, updated_at=now()
+UPDATE provisioning_tasks SET status='pending', last_error=NULL, updated_at=now()
 WHERE tenant_id=$1 AND id=$2 AND status='dead_letter';
 
 -- name: InsertProvisioningScheduledDeprovision :execrows

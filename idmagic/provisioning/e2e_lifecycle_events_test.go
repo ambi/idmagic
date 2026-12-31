@@ -269,6 +269,53 @@ func TestDisabledTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-PROVISIONING-010: 断念したジョブが Jobs で終わる前に管理者が再試行しても、終わりかけのジョブではなく新しいジョブで実行し、古いジョブの再実行は下流へ送らない。
+func TestRetryBeforeTheFailedJobEndsUsesANewJob(t *testing.T) {
+	h := newE2EHarness(t)
+	run := newLifecycleRun(h)
+	h.createUser("retry-while-ending")
+	run.dispatch()
+	job := run.claim()
+	var params struct {
+		TaskID string `json:"task_id"`
+	}
+	if err := json.Unmarshal(job.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	ctx := testing_tenant.Default(t.Context())
+	healthy := run.target
+	run.target = "http://127.0.0.1:1"
+	job.Attempts = job.MaxAttempts
+	handleErr := run.handle(job)
+	if got := run.task(params.TaskID); handleErr == nil || got.Status != provisioningdomain.TaskDeadLetter {
+		t.Fatalf("exhausted task=%+v error=%v; want dead_letter", got, handleErr)
+	}
+	run.target = healthy
+
+	// Jobs がジョブを failed にする前に、管理者の再試行とディスパッチャーの走査が割り込む。
+	admin := provisioningusecases.AdminDeps{ConnectionRepo: h.connRepo, TaskRepo: h.taskRepo}
+	retried, err := provisioningusecases.RetryTask(ctx, admin, h.tenantID, h.connectionID, params.TaskID)
+	if err != nil || retried.Status != provisioningdomain.TaskPending {
+		t.Fatalf("retried=%+v error=%v", retried, err)
+	}
+	run.dispatch()
+	if got := run.task(params.TaskID); got.Status != provisioningdomain.TaskInFlight || got.JobID == nil || *got.JobID == job.ID {
+		t.Fatalf("redispatched=%+v; want in_flight with a job other than %s", got, job.ID)
+	}
+	if _, err := run.jobs.Fail(ctx, job.ID, "worker-e2e", jobsports.FailOutcome{NextStatus: jobsdomain.StatusFailed, Error: handleErr.Error()}, clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.handle(job); err != nil || h.downstream.count() != 0 {
+		t.Fatalf("ending job replayed: error=%v downstream=%d; want no send", err, h.downstream.count())
+	}
+	if err := run.handle(run.claim()); err != nil {
+		t.Fatal(err)
+	}
+	if got := run.task(params.TaskID); got.Status != provisioningdomain.TaskSucceeded || h.downstream.count() != 1 {
+		t.Fatalf("retried task=%+v downstream=%d; want succeeded after one send", got, h.downstream.count())
+	}
+}
+
 // wire は監査が保存するのと同じワイヤ表現に変換する。
 func wire(t *testing.T, event spec.DomainEvent) map[string]any {
 	t.Helper()
