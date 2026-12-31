@@ -317,7 +317,7 @@ MCP Gateway の実行ファイルには、間接の依存も含めて、McpGatew
 | アカウントのセキュリティ通知 | 送信を配信点から切り離した最大限の努力とし、再送しない（[Authentication の設計判断](../../modules/authentication/decisions.md#セキュリティ通知を配送の基盤なしの最大限の努力にする)） |
 | 下流へのプロビジョニングの通知 | 呼び出し元の確定の後に、通知を受けるモジュールが自分のトランザクションで作業を作る。User の通知の失敗はログに残して成功を返す（[IdManagement のオブザーバビリティ](../../modules/identity-management/observability.md)） |
 
-欠けると整合が崩れる作用は、配信点に任せず、[複数の書き込みの確定](../../development/module-design.md#複数の書き込みの確定)に従い、業務状態と一緒に確定する。
+欠けると整合が崩れる作用は、配信点に任せず、[複数の保存の確定](../../development/module-design.md#複数の保存の確定)に従い、業務状態と同じトランザクションで確定する。
 
 ### イベントの公開契約
 
