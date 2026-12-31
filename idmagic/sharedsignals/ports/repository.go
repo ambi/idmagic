@@ -32,6 +32,10 @@ type SsfStreamRepository interface {
 	// Create は登録と設定の変更を書く。既存のストリームでは、状態とその記録、連続の失敗、検証の時刻を変えない。
 	// 同じクライアントのストリームがすでにあれば ErrClientStreamExists を返す。
 	Create(ctx context.Context, stream *ssdomain.SsfStream) error
+	// CreateTransmitter と CreateReceiver は、Create と同じ規則で書くストリームと、その設定を一緒に保存する。
+	// どちらかを保存できなければ、両方とも残さない。
+	CreateTransmitter(ctx context.Context, stream *ssdomain.SsfStream, config *ssdomain.SsfTransmitterConfig) error
+	CreateReceiver(ctx context.Context, stream *ssdomain.SsfStream, config *ssdomain.SsfReceiverConfig) error
 	// Update は行を固定して読み直したストリームに change を当て、購読する種類、監査の種類、要求された種類、
 	// 説明、更新の時刻だけを書く。ストリームがなければ change を呼ばず nil を返す。
 	Update(ctx context.Context, tenantID, id string, change func(*ssdomain.SsfStream) error) (*ssdomain.SsfStream, error)

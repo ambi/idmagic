@@ -4,7 +4,6 @@ package server_http
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
@@ -20,7 +19,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	"github.com/ambi/idmagic/idmagic/oauth2"
@@ -379,22 +377,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	if d.Authentication.SessionManager != nil {
 		idmRoutes.SessionStore = d.Authentication.SessionManager.Store
 	}
-	provisionFederatedUser := d.IdManagement.FederatedUserProvisioner(idmRoutes)
-
-	d.Authentication.RegisterFederationRoutes(g, authRoutes,
-		func(ctx context.Context, claims authentication.FederatedClaims, now time.Time) (*userdomain.User, error) {
-			var email, name *string
-			if claims.Email != "" {
-				email = &claims.Email
-			}
-			if claims.Name != "" {
-				name = &claims.Name
-			}
-			return provisionFederatedUser(ctx, idmanagement.FederatedUserInput{
-				PreferredUsername: claims.Username, Name: name, Email: email,
-				EmailVerified: claims.EmailVerified, Now: now,
-			})
-		})
+	d.Authentication.RegisterFederationRoutes(g, authRoutes, federatedUserProvisioner(d.IdManagement, idmRoutes))
 
 	d.IdManagement.RegisterRoutes(g, idmRoutes)
 
@@ -450,7 +433,10 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Clients:              d.OAuth2.ClientAdministration(d.Emit, d.Tenancy.QuotaRepo),
 		DeleteClientBindings: d.IdManagement.DeleteClientBindings,
 		ClientRepo:           d.OAuth2.ClientRepo,
-		OIDCSettings:         applicationcatalog.OIDCSettingsTransaction(d.Application.InTransaction, oauth2.ClientAdministrationInTx),
+		WithOwners: applicationcatalog.OwnersTransaction(d.Application.InTransaction, applicationcatalog.Participants{
+			Clients: oauth2.ClientAdministrationInTx, RelyingParties: wsfederation.RelyingPartyAdministrationInTx,
+			ServiceProviders: saml.ServiceProviderAdministrationInTx, Quota: tenancy.QuotaRepositoryInTx,
+		}),
 		RelyingParties:       d.WsFederation.RelyingPartyAdministration(),
 		ServiceProviders:     d.Saml.ServiceProviderAdministration(),
 		ProvisioningNotifier: d.Application.ProvisioningNotifier,

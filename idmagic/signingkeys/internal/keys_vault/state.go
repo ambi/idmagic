@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jackc/pgx/v5"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -27,6 +29,8 @@ type KeyStateStore interface {
 	// Scopes は ctx のテナントと用途で状態を持つスコープを返す。
 	Scopes(context.Context) ([]string, error)
 	Healthy(context.Context) bool
+	// InTransaction は、tx の中で読み書きする保存先を返す。データベースを使わない保存先は自身を返す。
+	InTransaction(tx pgx.Tx) KeyStateStore
 }
 
 type MemoryKeyStateStore struct {
@@ -93,3 +97,5 @@ func (m *MemoryKeyStateStore) Scopes(ctx context.Context) ([]string, error) {
 }
 
 func (m *MemoryKeyStateStore) Healthy(context.Context) bool { return true }
+
+func (m *MemoryKeyStateStore) InTransaction(pgx.Tx) KeyStateStore { return m }

@@ -62,23 +62,21 @@ func IssueMfaEnrollmentBypass(ctx context.Context, deps MfaEnrollmentDeps, actor
 	if enrolled {
 		return nil, ErrMfaEnrollmentAlreadyComplete
 	}
-	if expired, err := deps.BypassRepo.ExpireOpen(ctx, user.TenantID, userID, now); err != nil {
-		return nil, err
-	} else if expired != nil {
-		emitMfaEnrollmentEvent(deps.Emit, &authdomain.MfaEnrollmentBypassExpired{At: now, TenantID: user.TenantID, UserID: userID, BypassID: expired.ID})
-	}
-	if existing, err := deps.BypassRepo.RevokeActive(ctx, user.TenantID, userID, now); err != nil {
-		return nil, err
-	} else if existing != nil {
-		emitMfaEnrollmentEvent(deps.Emit, &authdomain.MfaEnrollmentBypassRevoked{At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID, BypassID: existing.ID})
-	}
 	id, err := spec.NewUUIDv4()
 	if err != nil {
 		return nil, err
 	}
 	bypass := &mfadomain.MfaEnrollmentBypass{ID: id, TenantID: user.TenantID, UserID: userID, IssuedBy: actorID, IssuedAt: now, ExpiresAt: now.Add(ttl)}
-	if err := deps.BypassRepo.Create(ctx, bypass); err != nil {
+	closed, err := deps.BypassRepo.Issue(ctx, bypass)
+	if err != nil {
 		return nil, err
+	}
+	switch {
+	case closed == nil:
+	case closed.ExpiredAt != nil:
+		emitMfaEnrollmentEvent(deps.Emit, &authdomain.MfaEnrollmentBypassExpired{At: now, TenantID: user.TenantID, UserID: userID, BypassID: closed.ID})
+	default:
+		emitMfaEnrollmentEvent(deps.Emit, &authdomain.MfaEnrollmentBypassRevoked{At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID, BypassID: closed.ID})
 	}
 	emitMfaEnrollmentEvent(deps.Emit, &authdomain.MfaEnrollmentBypassIssued{At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID, BypassID: id, ExpiresAt: bypass.ExpiresAt})
 	return bypass, nil

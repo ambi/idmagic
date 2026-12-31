@@ -107,6 +107,29 @@ func (r *SsfStreamRepository) Create(ctx context.Context, s *ssdomain.SsfStream)
 	return err
 }
 
+func (r *SsfStreamRepository) CreateTransmitter(ctx context.Context, s *ssdomain.SsfStream, config *ssdomain.SsfTransmitterConfig) error {
+	return r.createWith(ctx, s, func(db sharedpg.DB) error {
+		return (&SsfTransmitterConfigRepository{Pool: db}).Create(ctx, s.TenantID, config)
+	})
+}
+
+func (r *SsfStreamRepository) CreateReceiver(ctx context.Context, s *ssdomain.SsfStream, config *ssdomain.SsfReceiverConfig) error {
+	return r.createWith(ctx, s, func(db sharedpg.DB) error {
+		return (&SsfReceiverConfigRepository{Pool: db}).Create(ctx, s.TenantID, config)
+	})
+}
+
+func (r *SsfStreamRepository) createWith(ctx context.Context, s *ssdomain.SsfStream, createConfig func(sharedpg.DB) error) error {
+	_, err := sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		db := sharedpg.BindTransaction(tx)
+		if err := (&SsfStreamRepository{Pool: db}).Create(ctx, s); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, createConfig(db)
+	})
+	return err
+}
+
 func (r *SsfStreamRepository) Update(ctx context.Context, tenantID, id string, change func(*ssdomain.SsfStream) error) (*ssdomain.SsfStream, error) {
 	if !sharedpg.IsUUIDText(id) {
 		return nil, nil

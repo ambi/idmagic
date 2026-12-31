@@ -70,6 +70,7 @@ JIT は接続ごとに個別に有効にし、メールのドメインの許可�
 - 上流の SAML の応答が、Response にも Assertion にも署名を持たないか、検証できない署名を持つか、Assertion をちょうど一つ持たない場合、Authentication は、署名の一致しない応答として拒否する。
 - 検証済みの外部 subject に既存の関連付けがあるとき、Authentication は、同じテナント、プロバイダー、外部 subject の関連付けから同じローカルの User を解決する。
 - 未連携の外部 subject で、接続の JIT が有効でメールのドメインが許可リストに合うとき、Authentication は、クレームの対応付けに従ってローカルの User と `FederatedIdentity` を作り、`FederatedIdentityLinked` を発行する。
+- JIT で User を作るとき、Authentication は、User と `FederatedIdentity` を一緒に確定し、途中で失敗するとどちらも残さず、次のログインで両方を作り直せるようにする。
 - ローカルの User を解決したとき、Authentication は、`amr` に `federated` を持つログインセッションを作ってセッションの Cookie を発行し、`FederatedAuthenticated` を発行し、元の認可のトランザクションへ 303 で戻す。
 - 存在しないか `Active` でない接続のログインを要求されたか、`return_to` が不正な場合、Authentication は、400 と `invalid_request` で拒否する。
 - 上流へのログインを始められない場合、Authentication は、400 と `federation_failed` で拒否する。

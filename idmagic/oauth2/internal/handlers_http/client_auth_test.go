@@ -213,11 +213,11 @@ func TestClientAuthenticationUsesAnyActiveCredentialOnly(t *testing.T) {
 		{"revoked", "revoked", &future, &revokedAt, http.StatusUnauthorized},
 	}
 	for _, credential := range credentials {
-		if err := repo.CreateClientSecretCredential(testing_tenant.Default(t.Context()), oauthdomain.ClientSecretCredential{
+		if err := repo.IssueClientSecretCredential(testing_tenant.Default(t.Context()), nil, oauthdomain.ClientSecretCredential{
 			ID: pgstore.ID(credential.id), ClientID: "client",
 			SecretHash: oauthdomain.HashClientSecret(credential.secret), CreatedAt: now.Add(-2 * time.Hour),
 			ExpiresAt: credential.expiresAt, RevokedAt: credential.revokedAt,
-		}); err != nil {
+		}, 100, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}

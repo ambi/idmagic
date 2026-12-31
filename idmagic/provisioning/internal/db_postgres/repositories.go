@@ -820,6 +820,31 @@ func mapFullResync(row *ProvisioningFullResync) *provisioningdomain.FullResync {
 	}
 }
 
+func (r *ProvisioningTaskRepository) StartFullResync(ctx context.Context, fr *provisioningdomain.FullResync, tasks []*provisioningdomain.ProvisioningTask) (int, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (int, error) {
+		bound := &ProvisioningTaskRepository{Pool: sharedpg.BindTransaction(tx)}
+		if err := bound.SaveFullResync(ctx, fr); err != nil {
+			return 0, err
+		}
+		created := 0
+		for _, task := range tasks {
+			saved, err := bound.SaveFullResyncTask(ctx, fr.ID, task)
+			if err != nil {
+				return 0, err
+			}
+			if saved {
+				created++
+			}
+		}
+		connections := &ProvisioningConnectionRepository{Pool: bound.Pool}
+		_, err := connections.Update(ctx, fr.TenantID, fr.ConnectionID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
+			current.LastFullSyncAt = new(fr.StartedAt)
+			return nil, nil
+		})
+		return created, err
+	})
+}
+
 func (r *ProvisioningTaskRepository) SaveFullResync(ctx context.Context, fr *provisioningdomain.FullResync) error {
 	return New(r.Pool).InsertProvisioningFullResync(ctx, InsertProvisioningFullResyncParams{
 		ID: fr.ID, TenantID: fr.TenantID, ConnectionID: fr.ConnectionID, Status: string(fr.Status),

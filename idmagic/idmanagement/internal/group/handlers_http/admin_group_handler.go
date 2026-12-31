@@ -273,28 +273,16 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 	if input.MemberType.Effective() == groupdomain.GroupMemberAgent && input.DynamicRule != nil {
 		return r.Status422(c, problemMemberTypeMismatch)
 	}
-	if input.MembershipType.Effective() == groupdomain.GroupMembershipDynamic && input.DynamicRule != nil {
-		defs := userdomain.BuiltinUserAttributeDefs()
-		if d.AttrSchemaRepo != nil {
-			schema, schemaErr := d.AttrSchemaRepo.FindByTenant(c.Request().Context(), actor.TenantID)
-			if schemaErr != nil {
-				return schemaErr
-			}
-			if schema != nil {
-				defs = schema.EffectiveDefs()
-			}
-		}
-		if _, compileErr := groupdomain.CompileDynamicGroupRule(input.DynamicRule.Expression, defs); compileErr != nil {
-			return r.Status422(c, contract.Problem("invalid_dynamic_group_rule", errors.Join(groupusecases.ErrInvalidDynamicGroupRule, compileErr).Error()))
-		}
-	}
-	group, err := groupusecases.CreateGroup(c.Request().Context(), adminGroupDeps(d), groupusecases.CreateGroupInput{
+	in := groupusecases.CreateGroupInput{
 		ActorUserID: actor.ID, Name: input.Name, Description: input.Description,
 		Email: input.Email, Attributes: input.Attributes,
 		Roles: input.Roles, MembershipType: input.MembershipType, MemberType: input.MemberType, Now: clock.Now(),
-	})
-	if input.DynamicRule != nil && err == nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
-		_, err = groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, group.ID, input.DynamicRule.Expression, clock.Now())
+	}
+	var group *groupdomain.Group
+	if input.DynamicRule != nil && input.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
+		group, err = groupusecases.CreateDynamicGroup(c.Request().Context(), adminGroupDeps(d), dynamicGroupDeps(d), in, input.DynamicRule.Expression)
+	} else {
+		group, err = groupusecases.CreateGroup(c.Request().Context(), adminGroupDeps(d), in)
 	}
 	if body, ok := groupConflict(err); ok {
 		return r.Status409(c, body)

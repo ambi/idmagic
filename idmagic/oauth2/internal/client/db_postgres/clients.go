@@ -381,62 +381,88 @@ func (r *OAuth2ClientRepository) ListClientSecretCredentials(ctx context.Context
 	return credentials, nil
 }
 
-func (r *OAuth2ClientRepository) CreateClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error {
-	return oauth2pg.New(r.Pool).InsertClientSecretCredential(ctx, oauth2pg.InsertClientSecretCredentialParams{
+func (r *OAuth2ClientRepository) CreateWithSecret(ctx context.Context, c *oauthdomain.OAuth2Client, credential oauthdomain.ClientSecretCredential) error {
+	params, err := clientParams(c)
+	if err != nil {
+		return err
+	}
+	_, err = sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		queries := oauth2pg.New(tx)
+		if err := queries.CreateClient(ctx, params); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, insertSecret(ctx, queries, credential)
+	})
+	return err
+}
+
+func insertSecret(ctx context.Context, queries *oauth2pg.Queries, credential oauthdomain.ClientSecretCredential) error {
+	return queries.InsertClientSecretCredential(ctx, oauth2pg.InsertClientSecretCredentialParams{
 		ID: credential.ID, ClientID: credential.ClientID, SecretHash: credential.SecretHash,
 		CreatedAt: credential.CreatedAt, ExpiresAt: timestamptzOrNil(credential.ExpiresAt), RevokedAt: timestamptzOrNil(credential.RevokedAt),
 	})
 }
 
 func (r *OAuth2ClientRepository) IssueClientSecretCredential(ctx context.Context, legacy *oauthdomain.ClientSecretCredential, credential oauthdomain.ClientSecretCredential, maxActive int, now time.Time) error {
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	queries := oauth2pg.New(tx)
-	if _, err := queries.LockClientForSecretIssuance(ctx, credential.ClientID); err != nil {
-		return err
-	}
-	rows, err := queries.ListClientSecretCredentials(ctx, credential.ClientID)
-	if err != nil {
-		return err
-	}
-	active := 0
-	for _, row := range rows {
-		if credentialFromRow(row).IsActiveAt(now) {
-			active++
-		}
-	}
-	if len(rows) == 0 && legacy != nil {
-		if err := queries.InsertClientSecretCredential(ctx, oauth2pg.InsertClientSecretCredentialParams{
-			ID: legacy.ID, ClientID: legacy.ClientID, SecretHash: legacy.SecretHash,
-			CreatedAt: legacy.CreatedAt, ExpiresAt: timestamptzOrNil(legacy.ExpiresAt), RevokedAt: timestamptzOrNil(legacy.RevokedAt),
-		}); err != nil {
+	return r.addSecret(ctx, legacy, credential, maxActive, now, func(*oauth2pg.Queries, string) error { return nil })
+}
+
+func (r *OAuth2ClientRepository) RotateClientSecretCredential(ctx context.Context, legacy *oauthdomain.ClientSecretCredential, credential oauthdomain.ClientSecretCredential, maxActive int, now time.Time, graceUntil *time.Time) error {
+	return r.addSecret(ctx, legacy, credential, maxActive, now, func(queries *oauth2pg.Queries, id string) error {
+		if graceUntil == nil {
+			_, err := queries.RevokeClientSecretCredential(ctx, oauth2pg.RevokeClientSecretCredentialParams{ID: id, ClientID: credential.ClientID, RevokedAt: timestamptzOrNil(&now)})
 			return err
 		}
-		if legacy.IsActiveAt(now) {
-			active++
-		}
-	}
-	if active >= maxActive {
-		return oauthports.ErrClientSecretCredentialLimitExceeded
-	}
-	if err := queries.InsertClientSecretCredential(ctx, oauth2pg.InsertClientSecretCredentialParams{
-		ID: credential.ID, ClientID: credential.ClientID, SecretHash: credential.SecretHash,
-		CreatedAt: credential.CreatedAt, ExpiresAt: timestamptzOrNil(credential.ExpiresAt), RevokedAt: timestamptzOrNil(credential.RevokedAt),
-	}); err != nil {
+		_, err := queries.ExpireClientSecretCredential(ctx, oauth2pg.ExpireClientSecretCredentialParams{ID: id, ClientID: credential.ClientID, ExpiresAt: timestamptzOrNil(graceUntil)})
 		return err
-	}
-	return tx.Commit(ctx)
+	})
+}
+
+// addSecret は、クライアントの行を固定して有効な件数の上限を確かめ、有効なシークレットごとに retire を呼び、credential を足す。
+// シークレットの行がなければ、先に legacy を移す。
+func (r *OAuth2ClientRepository) addSecret(
+	ctx context.Context, legacy *oauthdomain.ClientSecretCredential, credential oauthdomain.ClientSecretCredential,
+	maxActive int, now time.Time, retire func(queries *oauth2pg.Queries, id string) error,
+) error {
+	_, err := sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		none, queries := struct{}{}, oauth2pg.New(tx)
+		if _, err := queries.LockClientForSecretIssuance(ctx, credential.ClientID); err != nil {
+			return none, err
+		}
+		rows, err := queries.ListClientSecretCredentials(ctx, credential.ClientID)
+		if err != nil {
+			return none, err
+		}
+		stored := make([]oauthdomain.ClientSecretCredential, 0, len(rows)+1)
+		for _, row := range rows {
+			stored = append(stored, credentialFromRow(row))
+		}
+		if len(stored) == 0 && legacy != nil {
+			if err := insertSecret(ctx, queries, *legacy); err != nil {
+				return none, err
+			}
+			stored = append(stored, *legacy)
+		}
+		var active []string
+		for i := range stored {
+			if stored[i].IsActiveAt(now) {
+				active = append(active, stored[i].ID)
+			}
+		}
+		if len(active) >= maxActive {
+			return none, oauthports.ErrClientSecretCredentialLimitExceeded
+		}
+		for _, id := range active {
+			if err := retire(queries, id); err != nil {
+				return none, err
+			}
+		}
+		return none, insertSecret(ctx, queries, credential)
+	})
+	return err
 }
 
 func (r *OAuth2ClientRepository) RevokeClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error) {
 	rows, err := oauth2pg.New(r.Pool).RevokeClientSecretCredential(ctx, oauth2pg.RevokeClientSecretCredentialParams{ID: id, ClientID: clientID, RevokedAt: timestamptzOrNil(&at)})
-	return rows == 1, err
-}
-
-func (r *OAuth2ClientRepository) ExpireClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error) {
-	rows, err := oauth2pg.New(r.Pool).ExpireClientSecretCredential(ctx, oauth2pg.ExpireClientSecretCredentialParams{ID: id, ClientID: clientID, ExpiresAt: timestamptzOrNil(&at)})
 	return rows == 1, err
 }

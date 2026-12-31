@@ -31,6 +31,17 @@ func (r *interleavedConnections) Update(ctx context.Context, tenantID, applicati
 	return r.ProvisioningConnectionRepository.Update(ctx, tenantID, applicationID, change)
 }
 
+// interleavedTasks は、フル同期の開始が接続を書き換える直前に、同じ割り込みを確定させる。
+type interleavedTasks struct {
+	provisioningports.ProvisioningTaskRepository
+	connections *interleavedConnections
+}
+
+func (r interleavedTasks) StartFullResync(ctx context.Context, resync *provisioningdomain.FullResync, tasks []*provisioningdomain.ProvisioningTask) (int, error) {
+	r.connections.run()
+	return r.ProvisioningTaskRepository.StartFullResync(ctx, resync, tasks)
+}
+
 // interleavedTarget は、下流が応答する前に、別の操作を一度だけ確定させる。
 type interleavedTarget struct {
 	provisioningports.ProvisioningTargetClient
@@ -152,6 +163,7 @@ func TestConnectionChangesKeepAConcurrentChange(t *testing.T) {
 			admin := provisioningusecases.AdminDeps{ConnectionRepo: connections, TaskRepo: tasks, NewTargetClient: jobs.ExecuteTaskDeps.NewTargetClient}
 			racedAdmin := admin
 			racedAdmin.ConnectionRepo, jobs.ConnectionRepo = raced, raced
+			racedAdmin.TaskRepo = interleavedTasks{ProvisioningTaskRepository: tasks, connections: raced}
 			raced.commit = func() {
 				if err := disable(ctx, admin); err != nil {
 					t.Errorf("割り込む無効化: %v", err)

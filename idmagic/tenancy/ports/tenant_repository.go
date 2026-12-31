@@ -27,8 +27,6 @@ type TenantRepository interface {
 	Create(ctx context.Context, tenant *tenancydomain.Tenant) error
 	// Update は行を固定して読み直し、change の結果を保存して読み戻す。行がなければ change を呼ばずに nil を返す。
 	Update(ctx context.Context, id string, change func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error)
-	// Discard は、作成の途中で失敗したテナントを取り消す。テナントの削除の操作には使わない。
-	Discard(ctx context.Context, id string) error
 }
 
 // PageTenants は id の昇順に並んだ全件からキーセットの窓を切る。永続化層を持たない

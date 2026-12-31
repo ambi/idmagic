@@ -22,11 +22,12 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 //spec:covers EX-TENANCY-003-01, EX-TENANCY-003-03: default テナントを active で作成し、無効化を拒否して状態を変えない。
 func TestEnsureDefaultAndRejectDefaultDisable(t *testing.T) {
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	if err := repo.Discard(t.Context(), tenancydomain.DefaultTenantID); err != nil {
+	//sql:raw 試験用のデータベースに最初からある default テナントを除く。製品にテナントを消す操作はない。
+	if _, err := repo.Pool.Exec(t.Context(), "DELETE FROM tenants WHERE id = $1", tenancydomain.DefaultTenantID); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := EnsureDefault(context.Background(), repo, &recordingKeys{}, now); err != nil {
+	if err := EnsureDefault(context.Background(), repo, noKeys{}, creatorFor(repo), now); err != nil {
 		t.Fatal(err)
 	}
 	tenant, err := repo.FindByID(context.Background(), tenancydomain.DefaultTenantID)
@@ -55,7 +56,7 @@ func TestEnsureDefaultAndRejectDefaultDisable(t *testing.T) {
 
 func TestTenantLifecycle(t *testing.T) {
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	tenant, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	tenant, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +80,7 @@ func TestTenantLifecycle(t *testing.T) {
 
 	// realm は Tenant の正規ロケーションを決めるので、既存 realm との衝突は
 	// 作成時に拒否されなければならない。
-	if _, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme Duplicate", time.Now().UTC()); !errors.Is(err, ErrTenantConflict) {
+	if _, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme Duplicate", time.Now().UTC()); !errors.Is(err, ErrTenantConflict) {
 		t.Fatalf("duplicate realm err = %v, want ErrTenantConflict", err)
 	}
 }
@@ -91,7 +92,7 @@ func TestTenantLifecycle(t *testing.T) {
 func TestSetEndpointStyle(t *testing.T) {
 	ctx := context.Background()
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	tenant, err := Create(ctx, repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	tenant, err := Create(ctx, repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +118,7 @@ func TestSetEndpointStyle(t *testing.T) {
 //spec:covers EX-TENANCY-019-01: 管理者が保存したパスワードポリシー上書きを更新後のテナントへ反映する。
 func TestUpdateAppliesDisplayNameAndPolicyOverride(t *testing.T) {
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestUpdateRejectsWeakerPolicyOverride(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-			created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+			created, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -184,7 +185,7 @@ func TestUpdateRejectsWeakerPolicyOverride(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-024: the override change time is recorded because expiry is
 func TestUpdateRecordsPasswordPolicyUpdatedAt(t *testing.T) {
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +225,7 @@ func TestUpdateRecordsPasswordPolicyUpdatedAt(t *testing.T) {
 
 func TestUpdatePreservesUnsetFields(t *testing.T) {
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +256,7 @@ func TestUpdatePreservesUnsetFields(t *testing.T) {
 
 func TestUpdateClearsOverrideWhenAllFieldsZero(t *testing.T) {
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,16 +11,25 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-// secretsChangedAfterList は、操作がシークレットの一覧を読んだ直後に、別の操作を一度だけ確定させる。
-type secretsChangedAfterList struct {
+// secretsChangedAfterRead は、操作がクライアントか、シークレットの一覧を読んだ直後に、別の操作を一度だけ確定させる。
+type secretsChangedAfterRead struct {
 	clientports.OAuth2ClientRepository
-	commit func()
+	afterClient, afterList func()
 }
 
-func (r *secretsChangedAfterList) ListClientSecretCredentials(ctx context.Context, clientID string) ([]oauthdomain.ClientSecretCredential, error) {
+func (r *secretsChangedAfterRead) FindByID(ctx context.Context, tenantID, clientID string) (*oauthdomain.OAuth2Client, error) {
+	got, err := r.OAuth2ClientRepository.FindByID(ctx, tenantID, clientID)
+	if commit := r.afterClient; commit != nil {
+		r.afterClient = nil
+		commit()
+	}
+	return got, err
+}
+
+func (r *secretsChangedAfterRead) ListClientSecretCredentials(ctx context.Context, clientID string) ([]oauthdomain.ClientSecretCredential, error) {
 	got, err := r.OAuth2ClientRepository.ListClientSecretCredentials(ctx, clientID)
-	if commit := r.commit; commit != nil {
-		r.commit = nil
+	if commit := r.afterList; commit != nil {
+		r.afterList = nil
 		commit()
 	}
 	return got, err
@@ -51,18 +60,19 @@ func TestClientSecretChangesKeepAConcurrentRevocation(t *testing.T) {
 	for name, tc := range map[string]struct {
 		operation   func(context.Context, AdminOAuth2ClientDeps, time.Time) error
 		revocations int
+		afterList   bool
 	}{
-		"猶予つきのローテーション": {rotate(7), 1},
-		"即時のローテーション":   {rotate(0), 1},
-		"個別の失効":        {revokeAt, 1},
+		"猶予つきのローテーション": {rotate(7), 1, false},
+		"即時のローテーション":   {rotate(0), 1, false},
+		"個別の失効":        {revokeAt, 1, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := tenantContext(pgstore.DefaultTenant)
 			repo := pgstore.NewClientRepository(t) //nolint:contextcheck,nolintlint // DB はテストの文脈から自分の文脈を作る。
 			secretClient(ctx, t, repo, now)
-			if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+			if err := repo.IssueClientSecretCredential(ctx, nil, oauthdomain.ClientSecretCredential{
 				ID: pgstore.ID(credential), ClientID: "client", SecretHash: "hash", CreatedAt: now,
-			}); err != nil {
+			}, 100, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			revocations := 0
@@ -71,12 +81,19 @@ func TestClientSecretChangesKeepAConcurrentRevocation(t *testing.T) {
 					revocations++
 				}
 			}}
-			raced := deps
-			raced.ClientRepo = &secretsChangedAfterList{OAuth2ClientRepository: repo, commit: func() {
+			interrupt := func() {
 				if err := revokeAt(ctx, deps, now); err != nil {
 					t.Fatalf("割り込んだ失効: %v", err)
 				}
-			}}
+			}
+			interrupted := &secretsChangedAfterRead{OAuth2ClientRepository: repo}
+			if tc.afterList {
+				interrupted.afterList = interrupt
+			} else {
+				interrupted.afterClient = interrupt
+			}
+			raced := deps
+			raced.ClientRepo = interrupted
 			if err := tc.operation(ctx, raced, now.Add(time.Minute)); err != nil {
 				t.Fatalf("操作: %v", err)
 			}

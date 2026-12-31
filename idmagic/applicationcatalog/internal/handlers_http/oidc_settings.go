@@ -6,9 +6,7 @@ import (
 	"strings"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
-	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
@@ -17,17 +15,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 )
-
-// OIDCSettingsOwners は、同じ Tx に束縛した Application とクライアントの操作である。
-type OIDCSettingsOwners struct {
-	Applications appports.ApplicationRepository
-	Clients      clientports.ClientAdministration
-	ClientRepo   clientports.OAuth2ClientRepository
-}
-
-// OIDCSettingsTransaction は、run が成功したときだけ owners の更新を一つに確定する。emit は確定の前に
-// 呼ばれるので、呼び出し側は確定を確かめてから外へ発行する。
-type OIDCSettingsTransaction func(ctx context.Context, emit func(spec.DomainEvent), run func(OIDCSettingsOwners) error) error
 
 type updateOIDCSettingsRequest struct {
 	Application applicationUpdateRequest `json:"application"`
@@ -109,7 +96,7 @@ func (d Deps) saveOIDCSettings(
 ) error {
 	var events []spec.DomainEvent
 	record := func(event spec.DomainEvent) { events = append(events, event) }
-	err := d.OIDCSettings(ctx, record, func(owners OIDCSettingsOwners) error {
+	err := d.WithOwners(ctx, record, func(owners Owners) error {
 		bound := d
 		bound.ApplicationRepo, bound.Clients, bound.ClientRepo, bound.Emit = owners.Applications, owners.Clients, owners.ClientRepo, record
 		var before appdomain.Application

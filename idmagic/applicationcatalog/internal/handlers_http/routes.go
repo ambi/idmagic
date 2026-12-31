@@ -38,8 +38,8 @@ type Deps struct {
 	// Clients は OIDC の Application が持つクライアントを作成、更新し、シークレットを管理する。
 	Clients    clientports.ClientAdministration
 	ClientRepo clientports.OAuth2ClientRepository
-	// OIDCSettings は、Application とクライアントの更新を一つに確定する。
-	OIDCSettings         OIDCSettingsTransaction
+	// WithOwners は、Application とプロトコルの設定の作成と更新を一つに確定する。
+	WithOwners           OwnersTransaction
 	DeleteClientBindings func(context.Context, string, string) error
 	// RelyingParties と ServiceProviders は WS-Fed の RP と SAML の SP を管理する。nil はそのプロトコルが使えないことを表す。
 	RelyingParties   wsfedports.RelyingPartyAdministration

@@ -34,15 +34,15 @@ type ApplicationRepository interface {
 	// Update は行を固定して読み直し、change をその最新の値に当てて保存し、保存したアプリケーションを返す。
 	// 行がなければ change を呼ばずに ErrApplicationNotFound を返す。
 	Update(ctx context.Context, tenantID, applicationID string, change func(*appdomain.Application) (*appdomain.Application, error)) (*appdomain.Application, error)
+	// UpdateIcon は、画像の登録か削除と、Update と同じ規則で当てる change を一緒に確定する。
+	// icon があれば新しい画像として保存し、nil ならアプリケーションの画像をすべて消す。
+	UpdateIcon(ctx context.Context, tenantID, applicationID string, icon *appdomain.ApplicationIcon, change func(*appdomain.Application) (*appdomain.Application, error)) (*appdomain.Application, error)
 	// Create は Application 行と protocol row.application_id を原子的に作成する。同じ ID の行があれば失敗し、その行を変えない。
 	Create(ctx context.Context, app *appdomain.Application) error
 	// Delete は application_id に一致する Application を削除する (冪等)。
 	Delete(ctx context.Context, tenantID, applicationID string) error
 	// DeleteWithRelated は関連状態と使用量を一つの確定境界で削除する。
 	DeleteWithRelated(ctx context.Context, app *appdomain.Application, participants DeletionParticipants) error
-	// RemoveCategory はテナント内の全 Application の category_ids から指定カテゴリを除く
-	// (カテゴリ削除時のクリーンアップ)。
-	RemoveCategory(ctx context.Context, tenantID, categoryID string) error
 }
 
 // DeletionParticipants は、削除に伴って同じ確定境界へ参加する操作である。
@@ -75,7 +75,7 @@ type ApplicationCategoryRepository interface {
 	// Update は行を固定して読み直し、change をその最新の値に当てて保存し、保存したカテゴリを返す。
 	// 行がなければ change を呼ばずに nil を返す。change が false を返すと保存しない。
 	Update(ctx context.Context, tenantID, categoryID string, change func(*appdomain.ApplicationCategory) (bool, error)) (*appdomain.ApplicationCategory, error)
-	// Delete は category_id に一致するカテゴリを削除する (冪等)。
+	// Delete は、カテゴリの削除と、テナントのアプリケーションからの参照の除去を一緒に確定する (冪等)。
 	Delete(ctx context.Context, tenantID, categoryID string) error
 }
 

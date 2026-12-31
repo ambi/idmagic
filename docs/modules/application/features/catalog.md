@@ -32,6 +32,7 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 
 - 管理者が `weblink` のアプリケーションを作成したとき、Application は、プロトコル設定を関連付けずに Application を作り、`ApplicationCreated` を発行する。
 - 管理者が `federated` または `service` のアプリケーションを作成したとき、Application は、OAuth2 のクライアント、SAML の SP、WS-Federation の RP のどれか一つと関連付けて Application を作り、`ApplicationCreated` を発行する。
+- アプリケーションを作成したとき、Application は、プロトコル設定、クライアントのシークレット、Application、使用量を一緒に確定し、途中で失敗するとどれも残さない。
 - 管理者が confidential な OIDC のアプリケーションを作成したとき、Application は、生成した `client_secret` を作成の応答でだけ一度返す。
 - 管理者が `client_id_metadata_document` に Client ID Metadata Document の URL を指定して OIDC のアプリケーションを作成したとき、Application は、その URL を `client_id` とし、指定した `scope` をスコープの上限とするクライアントを、リダイレクト URI もシークレットも持たせずに関連付けて作る（REQ-OAUTH2-118）。
 - 管理者が `scope` を省いて Client ID Metadata Document の URL のアプリケーションを作成したとき、Application は、ほかの OIDC のアプリケーションと同じデフォルトのスコープを上限にする。
@@ -202,6 +203,7 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 
 - 管理者が 262,144 バイト以下の PNG、JPEG、WebP、GIF の画像をアップロードしたとき、Application は、`icon_object_key` と IdP の配信 URL を指す `icon_url` を保存し、`ApplicationIconUpdated` を発行する。
 - 管理者がアイコンを削除したとき、Application は、`icon_object_key` と `icon_url` を空にし、`ApplicationIconUpdated` を発行する。
+- アイコンをアップロードまたは削除したとき、Application は、画像と Application からの参照を一緒に確定し、途中で失敗するとどちらも変えない。
 - 管理一覧、詳細、利用者のポータルがアイコンを取得したとき、Application は、IdP の配信 URL から画像を返す。
 - 画像でないか、262,144 バイトを超えるか、画像のないアップロードを受けた場合、Application は、400 と `invalid_icon` で拒否し、既存のアイコンを置き換えない。
 - 別のテナントのアプリケーションの ID でアイコンを取得された場合、Application は、存在しない ID と同じ 404 と `not_found` で拒否し、画像を返さない。
@@ -212,6 +214,7 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 #### REQ-APPLICATION-015 管理者によるカテゴリの作成、更新、削除と割り当ては、名前のあるカテゴリだけを受け付ける
 
 - 管理者がカテゴリを作成、更新、削除したとき、Application は、`ApplicationCategoryCreated`、`ApplicationCategoryUpdated`、`ApplicationCategoryDeleted` を発行する。
+- 管理者がカテゴリを削除したとき、Application は、カテゴリと、アプリケーションからそのカテゴリへの参照を一緒に消し、途中で失敗するとどちらも変えない。
 - 管理者がアプリケーションにカテゴリを設定したとき、Application は、アプリケーションのカテゴリを指定した集合で置き換え、`ApplicationUpdated` を発行する。
 - 名前のないカテゴリの作成または更新を要求された場合、Application は、422 と `category_name_required` で拒否する。
 - 存在しないカテゴリをアプリケーションに設定しようとした場合、Application は、422 と `unknown_category` で拒否し、アプリケーションのカテゴリを変えない。

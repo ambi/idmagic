@@ -57,6 +57,20 @@ func (s *KeyStore) Provision(ctx context.Context, now time.Time) (*signingdomain
 	return s.rotateForTenant(ctx, tenantports.TenantID(ctx), now, 7*24*time.Hour, nil, true)
 }
 
+// PrepareProvision は、時間のかかる RSA の鍵の生成を先に済ませ、ctx の集合を tx で始める操作を返す。
+// 返す操作には、同じテナントと用途とスコープの ctx を渡す。
+func (s *KeyStore) PrepareProvision(_ context.Context, now time.Time) (func(context.Context, pgx.Tx) error, error) {
+	material, err := s.newKey()
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, tx pgx.Tx) error {
+		bound := NewKeyStoreWithKeySource(sharedpostgres.BindTransaction(tx), func() (*rsa.PrivateKey, error) { return material, nil })
+		_, err := bound.Provision(ctx, now)
+		return err
+	}, nil
+}
+
 func (s *KeyStore) GetActiveKey(ctx context.Context, _ time.Time) (*signingdomain.SigningKey, error) {
 	tenantID := tenantports.TenantID(ctx)
 	usage := signingports.KeyUsage(ctx)

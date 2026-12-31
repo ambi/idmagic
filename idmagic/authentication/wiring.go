@@ -13,6 +13,7 @@ import (
 	federationpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_postgres"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
+	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
 	oidcprotocol "github.com/ambi/idmagic/idmagic/authentication/internal/federation/protocol_oidc"
 	federationsecrets "github.com/ambi/idmagic/idmagic/authentication/internal/federation/secrets_env"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
@@ -106,6 +107,12 @@ func NewPostgresModule(pool postgres.DB, cipher totpports.SecretCipher, usersInT
 	return Module{
 		FederationConnectionRepo: &federationpostgres.ConnectionRepository{Pool: pool, Cipher: cipher},
 		FederationIdentityRepo:   &federationpostgres.IdentityRepository{Pool: pool},
+		LinkInTransaction: func(ctx context.Context, run func(pgx.Tx, federationports.IdentityRepository) error) error {
+			_, err := postgres.InTransaction(ctx, pool, func(tx pgx.Tx) (struct{}, error) {
+				return struct{}{}, run(tx, &federationpostgres.IdentityRepository{Pool: postgres.BindTransaction(tx)})
+			})
+			return err
+		},
 		FederationAttemptStore:   &federationpostgres.AttemptStore{Pool: pool},
 		FederationReplayStore:    &federationpostgres.ReplayStore{Pool: pool},
 		FederationSecretResolver: federationsecrets.Resolver{},
@@ -262,11 +269,35 @@ func (m Module) PasswordAuthentication(d RouteDeps) signinports.PasswordAuthenti
 	return m.httpDeps(d).PasswordAuthentication()
 }
 
-// RegisterFederationRoutes は外部の IdP によるログインの経路を登録する。provisionUser は、
-// 初めてログインした利用者を IdManagement の User として作る。
+// FederatedUserProvisioner は、外部の IdP で初めてログインした利用者を IdManagement の User として作る。
+// commit は、渡した Tx で create が作る User と、外部の subject との関連付けを一つに確定する。
+type FederatedUserProvisioner func(
+	ctx context.Context, claims FederatedClaims, now time.Time,
+	commit func(create func(pgx.Tx) (*userdomain.User, error)) error,
+) (*userdomain.User, error)
+
+// FederatedLink は、外部の IdP の subject と User の関連付けである。
+type FederatedLink = federationdomain.FederatedIdentity
+
+// ProvisionFederatedUser は、provision が作る User と、その User への link を一つに確定する操作を返す。
+func (m Module) ProvisionFederatedUser(provision FederatedUserProvisioner) func(context.Context, FederatedClaims, FederatedLink, time.Time) (*userdomain.User, error) {
+	return func(ctx context.Context, claims FederatedClaims, link FederatedLink, now time.Time) (*userdomain.User, error) {
+		return provision(ctx, claims, now, func(create func(pgx.Tx) (*userdomain.User, error)) error {
+			return m.LinkInTransaction(ctx, func(tx pgx.Tx, links federationports.IdentityRepository) error {
+				user, err := create(tx)
+				if err != nil {
+					return err
+				}
+				link.LocalUserID = user.ID
+				return links.Create(ctx, &link)
+			})
+		})
+	}
+}
+
+// RegisterFederationRoutes は外部の IdP によるログインの経路を登録する。
 func (m Module) RegisterFederationRoutes(
-	g *echo.Group, d RouteDeps,
-	provisionUser func(context.Context, FederatedClaims, time.Time) (*userdomain.User, error),
+	g *echo.Group, d RouteDeps, provisionUser FederatedUserProvisioner,
 ) {
 	oidcClient := oidcprotocol.Client{SecretResolver: m.FederationSecretResolver}
 	broker := federationusecases.BrokerDeps{
@@ -279,7 +310,7 @@ func (m Module) RegisterFederationRoutes(
 			federationdomain.ProtocolOIDC: federationhttp.OIDCDriver{Client: oidcClient},
 			federationdomain.ProtocolSAML: federationhttp.SAMLDriver{Replay: m.FederationReplayStore},
 		},
-		ProvisionUser: provisionUser,
+		ProvisionUser: m.ProvisionFederatedUser(provisionUser),
 		Emit:          d.Emit,
 	}
 	federationhttp.RegisterRoutes(g, federationhttp.Deps{Broker: broker, Auth: m.httpDeps(d), OIDC: &oidcClient})

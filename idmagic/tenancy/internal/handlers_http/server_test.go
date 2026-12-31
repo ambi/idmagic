@@ -37,7 +37,7 @@ type tenancyServer struct {
 	// FederationSigner は統合エンドポイントが読む公開 XML 資格情報である。nil なら資格情報を持たない。
 	FederationSigner tenancyhttp.FederationSigner
 	// KeyProvisioner はテナントの作成で署名鍵の集合を始める。nil なら作成は失敗する。
-	KeyProvisioner tenantports.TenantKeyProvisioner
+	KeyProvisioner tenancy.TenantKeys
 	// Identities は管理 API に提示するアクセストークンと API アクセストークンである。
 	// nil ならトークンは認証されない。
 	Identities *testing_http.Identities

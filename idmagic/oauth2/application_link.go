@@ -7,6 +7,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -23,8 +24,8 @@ func LinkApplicationInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID
 }
 
 // ClientAdministrationInTx は、呼び出し側の Tx に参加するクライアントの更新操作と、同じ Tx の保存先を返す。
-// 使用量を変える作成と削除には使わない。emit は、呼び出し側が確定した後にだけ外へ発行する。
-func ClientAdministrationInTx(tx pgx.Tx, emit func(spec.DomainEvent)) (clientports.ClientAdministration, clientports.OAuth2ClientRepository) {
+// quota も同じ Tx に束縛したものを渡す。削除には使わない。emit は、呼び出し側が確定した後にだけ外へ発行する。
+func ClientAdministrationInTx(tx pgx.Tx, emit func(spec.DomainEvent), quota tenantports.QuotaRepository) (clientports.ClientAdministration, clientports.OAuth2ClientRepository) {
 	bound := NewPostgresModule(postgres.BindTransaction(tx))
-	return bound.ClientAdministration(emit, nil), bound.ClientRepo
+	return bound.ClientAdministration(emit, quota), bound.ClientRepo
 }

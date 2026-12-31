@@ -220,7 +220,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 				bypassExpiresAt = now.Add(-time.Second)
 			}
 			seedUserRow(t, rows.ID("admin"), "admin")
-			if err := mfaEnrollmentBypassRepo.Create(testing_tenant.Default(context.Background()), &mfadomain.MfaEnrollmentBypass{
+			if _, err := mfaEnrollmentBypassRepo.Issue(testing_tenant.Default(context.Background()), &mfadomain.MfaEnrollmentBypass{
 				ID: rows.ID("bypass-alice"), TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("user_alice"), IssuedBy: rows.ID("admin"),
 				IssuedAt: now.Add(-time.Minute), ExpiresAt: bypassExpiresAt,
 			}); err != nil {

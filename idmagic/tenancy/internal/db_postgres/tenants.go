@@ -246,7 +246,3 @@ func timestamptzOrNil(t *time.Time) pgtype.Timestamptz {
 	}
 	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
-
-func (r *TenantRepository) Discard(ctx context.Context, id string) error {
-	return New(r.Pool).DiscardTenant(ctx, id)
-}

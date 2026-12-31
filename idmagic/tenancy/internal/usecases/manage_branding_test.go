@@ -99,7 +99,7 @@ func TestUploadAndDeleteBrandingAssetRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
 
-	branding, err := UploadBrandingAsset(ctx, brandingRepo, assetStore, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
+	branding, err := UploadBrandingAsset(ctx, brandingRepo, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
 		Kind: tenancydomain.TenantBrandingAssetKindLogo, Data: png, URL: "/tenant-branding-assets/logo/abc", Now: time.Now().UTC(),
 	})
 	if err != nil {
@@ -114,7 +114,7 @@ func TestUploadAndDeleteBrandingAssetRoundTrip(t *testing.T) {
 		t.Fatalf("expected stored png asset, got %#v err=%v", stored, err)
 	}
 
-	deleted, err := DeleteBrandingAsset(ctx, brandingRepo, assetStore, tenancydomain.DefaultTenantID, tenancydomain.TenantBrandingAssetKindLogo, time.Now().UTC())
+	deleted, err := DeleteBrandingAsset(ctx, brandingRepo, tenancydomain.DefaultTenantID, tenancydomain.TenantBrandingAssetKindLogo, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("delete failed: %v", err)
 	}
@@ -128,8 +128,7 @@ func TestUploadAndDeleteBrandingAssetRoundTrip(t *testing.T) {
 
 func TestUploadBrandingAssetRejectsSVG(t *testing.T) {
 	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
-	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
-	_, err := UploadBrandingAsset(context.Background(), brandingRepo, assetStore, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
+	_, err := UploadBrandingAsset(context.Background(), brandingRepo, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
 		Kind: tenancydomain.TenantBrandingAssetKindLogo, Data: []byte("<svg onload=alert(1)></svg>"), Now: time.Now().UTC(),
 	})
 	if !errors.Is(err, ErrBrandingAssetFormat) {
@@ -139,8 +138,7 @@ func TestUploadBrandingAssetRejectsSVG(t *testing.T) {
 
 func TestUploadBrandingAssetRejectsInvalidKind(t *testing.T) {
 	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
-	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
-	_, err := UploadBrandingAsset(context.Background(), brandingRepo, assetStore, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
+	_, err := UploadBrandingAsset(context.Background(), brandingRepo, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
 		Kind: "logo-mark", Data: []byte{0x89, 'P', 'N', 'G'}, Now: time.Now().UTC(),
 	})
 	if !errors.Is(err, ErrInvalidBrandingAssetKind) {
@@ -150,8 +148,7 @@ func TestUploadBrandingAssetRejectsInvalidKind(t *testing.T) {
 
 func TestDeleteBrandingAssetIsIdempotentForUnconfiguredTenant(t *testing.T) {
 	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
-	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
-	branding, err := DeleteBrandingAsset(context.Background(), brandingRepo, assetStore, tenancydomain.DefaultTenantID, tenancydomain.TenantBrandingAssetKindFavicon, time.Now().UTC())
+	branding, err := DeleteBrandingAsset(context.Background(), brandingRepo, tenancydomain.DefaultTenantID, tenancydomain.TenantBrandingAssetKindFavicon, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("expected no-op delete to succeed, got %v", err)
 	}

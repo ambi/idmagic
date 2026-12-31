@@ -25,7 +25,29 @@ func NewPostgresModule(pool postgres.DB) Module {
 		BrandingAssetStore:    &db_postgres.TenantBrandingAssetStore{Pool: pool},
 		NotificationTemplates: &db_postgres.NotificationTemplateRepository{Pool: pool},
 		QuotaRepo:             NewQuotaRepository(pool),
+		NewTenantCreator:      TenantCreatorOn(pool),
 	}
+}
+
+// TenantKeys は、テナントの署名鍵の集合を作る SigningKeys の操作である。
+type TenantKeys interface {
+	tenantports.TenantKeyProvisioner
+	db_postgres.TenantKeyPreparer
+}
+
+// TenantCreatorOn は、pool のトランザクションでテナントと keys の記録を一緒に確定する操作の作り方を返す。
+func TenantCreatorOn(pool postgres.DB) func(keys TenantKeys) tenantports.TenantCreator {
+	return func(keys TenantKeys) tenantports.TenantCreator {
+		return &db_postgres.TenantCreator{Pool: pool, Keys: keys}
+	}
+}
+
+// tenantCreator は、保存先か鍵の提供元が結ばれていなければ nil を返す。nil での作成は失敗する。
+func (m Module) tenantCreator(keys TenantKeys) tenantports.TenantCreator {
+	if m.NewTenantCreator == nil || keys == nil {
+		return nil
+	}
+	return m.NewTenantCreator(keys)
 }
 
 // NewQuotaRepository は db の使用量と上限を読み書きする PostgreSQL のクォータの保存先を返す。
@@ -40,8 +62,8 @@ func QuotaRepositoryInTx(tx pgx.Tx) tenantports.QuotaRepository {
 }
 
 // EnsureDefault は default テナントがなければ作り、欠けた署名鍵の集合を keys で作る。
-func (m Module) EnsureDefault(ctx context.Context, keys tenantports.TenantKeyProvisioner, now time.Time) error {
-	return tenancyusecases.EnsureDefault(ctx, m.TenantRepo, keys, now)
+func (m Module) EnsureDefault(ctx context.Context, keys TenantKeys, now time.Time) error {
+	return tenancyusecases.EnsureDefault(ctx, m.TenantRepo, keys, m.tenantCreator(keys), now)
 }
 
 // HTTPMiddleware は公開経路の組み立てにテナントの解決器を渡す。
@@ -75,7 +97,7 @@ type RouteDeps struct {
 	// FederationSigner は要求テナントの有効な公開 XML 資格情報を解決する。
 	FederationSigner tenancyhttp.FederationSigner
 	// KeyProvisioner はテナントの作成で署名鍵の集合を始める。組み立て地点が SigningKeys を結ぶ。
-	KeyProvisioner tenantports.TenantKeyProvisioner
+	KeyProvisioner TenantKeys
 }
 
 // RegisterControlPlaneRoutes は、テナントを横断する制御面の経路を登録する。
@@ -100,6 +122,6 @@ func (m Module) httpDeps(d RouteDeps) tenancyhttp.Deps {
 		TestNotificationActor:    d.TestNotificationActor,
 		QuotaRepo:                m.QuotaRepo,
 		FederationSigner:         d.FederationSigner,
-		KeyProvisioner:           d.KeyProvisioner,
+		TenantCreator:            m.tenantCreator(d.KeyProvisioner),
 	}
 }

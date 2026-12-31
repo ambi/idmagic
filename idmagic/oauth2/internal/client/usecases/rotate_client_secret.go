@@ -35,56 +35,14 @@ func RotateClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Rota
 	if client.TokenEndpointAuthMethod != oauthdomain.AuthMethodClientSecretBasic && client.TokenEndpointAuthMethod != oauthdomain.AuthMethodClientSecretPost {
 		return nil, ErrClientSecretNotRotatable
 	}
-	credentials, err := deps.ClientRepo.ListClientSecretCredentials(ctx, client.ClientID)
+	legacyID, err := spec.NewUUIDv4()
 	if err != nil {
 		return nil, err
-	}
-	activeCredentials := 0
-	for i := range credentials {
-		if credentials[i].IsActiveAt(now) {
-			activeCredentials++
-		}
-	}
-	if activeCredentials >= MaxActiveClientSecrets {
-		return nil, ErrClientSecretLimitExceeded
-	}
-	// rollout 中に credential table が未 backfill の client は旧 hash を一度だけ移す。
-	legacyBackfill := false
-	if len(credentials) == 0 && client.ClientSecretHash != nil {
-		id, err := spec.NewUUIDv4()
-		if err != nil {
-			return nil, err
-		}
-		legacy := oauthdomain.ClientSecretCredential{ID: id, ClientID: client.ClientID, SecretHash: *client.ClientSecretHash, CreatedAt: client.CreatedAt}
-		credentials = append(credentials, legacy)
-		legacyBackfill = true
 	}
 	var graceUntil *time.Time
 	if in.GraceDays > 0 {
 		value := now.AddDate(0, 0, in.GraceDays)
 		graceUntil = &value
-	}
-	for i := range credentials {
-		if !credentials[i].IsActiveAt(now) {
-			continue
-		}
-		if graceUntil == nil {
-			credentials[i].RevokedAt = &now
-		} else {
-			credentials[i].ExpiresAt = graceUntil
-		}
-		if legacyBackfill && i == 0 {
-			continue
-		}
-		// 一覧を読んだ後に失効したシークレットは書き換えない。
-		if graceUntil == nil {
-			_, err = deps.ClientRepo.RevokeClientSecretCredential(ctx, client.ClientID, credentials[i].ID, now)
-		} else {
-			_, err = deps.ClientRepo.ExpireClientSecretCredential(ctx, client.ClientID, credentials[i].ID, *graceUntil)
-		}
-		if err != nil {
-			return nil, err
-		}
 	}
 	secret, err := generateOpaqueToken()
 	if err != nil {
@@ -95,17 +53,13 @@ func RotateClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Rota
 		return nil, err
 	}
 	credential := oauthdomain.ClientSecretCredential{ID: id, ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret(secret), CreatedAt: now}
-	var legacy *oauthdomain.ClientSecretCredential
-	if legacyBackfill {
-		legacy = &credentials[0]
-	}
-	if err := deps.ClientRepo.IssueClientSecretCredential(ctx, legacy, credential, MaxActiveClientSecrets, now); err != nil {
+	if err := deps.ClientRepo.RotateClientSecretCredential(ctx, unmigratedSecret(client, legacyID), credential, MaxActiveClientSecrets, now, graceUntil); err != nil {
 		if errors.Is(err, oauthports.ErrClientSecretCredentialLimitExceeded) {
 			return nil, ErrClientSecretLimitExceeded
 		}
 		return nil, err
 	}
-	credentials, err = deps.ClientRepo.ListClientSecretCredentials(ctx, client.ClientID)
+	credentials, err := deps.ClientRepo.ListClientSecretCredentials(ctx, client.ClientID)
 	if err != nil {
 		return nil, err
 	}

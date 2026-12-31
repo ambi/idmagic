@@ -344,21 +344,15 @@ func secretCredentials(t *testing.T, f Fixture) {
 	}
 	testing_roundtrip.AssertEqual(t, legacy, byID[legacy.ID])
 	testing_roundtrip.AssertEqual(t, issued, byID[issued.ID])
-	revokedAt, extended := f.Now.Add(time.Minute), f.Now.Add(2*time.Hour)
-	issued.RevokedAt, issued.ExpiresAt = &revokedAt, &extended
+	revokedAt := f.Now.Add(time.Minute)
+	issued.RevokedAt = &revokedAt
 	testing_roundtrip.RequireFullyPopulated(t, issued)
-	if expired, err := f.Repository.ExpireClientSecretCredential(ctx, c.ClientID, issued.ID, extended); err != nil || !expired {
-		t.Fatalf("ExpireClientSecretCredential = (%v, %v)、書くはず", expired, err)
-	}
 	if revoked, err := f.Repository.RevokeClientSecretCredential(ctx, c.ClientID, issued.ID, revokedAt); err != nil || !revoked {
 		t.Fatalf("RevokeClientSecretCredential = (%v, %v)、失効させるはず", revoked, err)
 	}
 	later := revokedAt.Add(time.Hour)
 	if revoked, err := f.Repository.RevokeClientSecretCredential(ctx, c.ClientID, issued.ID, later); err != nil || revoked {
 		t.Fatalf("失効済みへの RevokeClientSecretCredential = (%v, %v)、何もしないはず", revoked, err)
-	}
-	if expired, err := f.Repository.ExpireClientSecretCredential(ctx, c.ClientID, issued.ID, later); err != nil || expired {
-		t.Fatalf("失効済みへの ExpireClientSecretCredential = (%v, %v)、何もしないはず", expired, err)
 	}
 	listed, err = f.Repository.ListClientSecretCredentials(ctx, c.ClientID)
 	if err != nil {

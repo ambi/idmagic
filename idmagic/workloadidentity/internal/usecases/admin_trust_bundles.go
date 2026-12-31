@@ -253,9 +253,8 @@ func setTrustBundleStatus(ctx context.Context, deps AdminWorkloadIdentityDeps, i
 	return updated, nil
 }
 
-// DeleteWorkloadTrustBundle は WorkloadTrustBundle を削除し、配下の
-// AgentWorkloadBinding を先に cascade 削除する (DB の ON DELETE CASCADE と併せた
-// 二重の保証)。
+// DeleteWorkloadTrustBundle は WorkloadTrustBundle を削除する。配下の
+// AgentWorkloadBinding は、保存先が外部キーで同じ削除と一緒に消す。
 func DeleteWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDeps, id string, now time.Time) error {
 	tenantID := tenantports.TenantID(ctx)
 	bundle, err := deps.TrustBundleRepo.FindByID(ctx, tenantID, id)
@@ -264,15 +263,6 @@ func DeleteWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDe
 	}
 	if bundle == nil {
 		return ErrTrustBundleNotFound
-	}
-	bindings, err := deps.BindingRepo.ListByTrustBundle(ctx, tenantID, id)
-	if err != nil {
-		return err
-	}
-	for _, b := range bindings {
-		if err := deps.BindingRepo.Delete(ctx, tenantID, b.ID); err != nil {
-			return err
-		}
 	}
 	if err := deps.TrustBundleRepo.Delete(ctx, tenantID, id); err != nil {
 		return err

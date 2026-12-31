@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
-
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -27,25 +25,28 @@ var (
 	// 通知が空の本文で届くより先に、保存時点で拒否する。
 	ErrUnsupportedDefaultLocale = errors.New("tenant default locale has no bundled translation")
 	// ErrTenantKeysUnavailable は、鍵の提供元がテナントの署名鍵を作れなかったことを表す。
-	ErrTenantKeysUnavailable = errors.New("tenant signing keys are unavailable")
+	ErrTenantKeysUnavailable = tenantports.ErrTenantKeysUnavailable
 
 	errTenantKeyProvisionerMissing = errors.New("tenant key provisioner is not configured")
 )
 
-// provisionSavedTenant は保存したテナントの署名鍵の集合を始める。鍵は tenants を参照するので、
-// テナントの行の後に作る。作れなければテナントを取り消し、鍵のないテナントを残さない (REQ-SIGNINGKEYS-016)。
-func provisionSavedTenant(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, tenantID string, now time.Time) error {
-	err := errTenantKeyProvisionerMissing
-	if keys != nil {
-		err = keys.ProvisionTenantKeys(ctx, tenantID, now)
+// createTenant は、テナントと署名鍵の集合を一緒に確定する (REQ-SIGNINGKEYS-016)。
+func createTenant(ctx context.Context, creator tenantports.TenantCreator, tenant *tenancydomain.Tenant) error {
+	if creator == nil {
+		return errors.Join(ErrTenantKeysUnavailable, errTenantKeyProvisionerMissing)
 	}
-	if err == nil {
-		return nil
+	return creator.CreateTenant(ctx, tenant)
+}
+
+// provisionExistingTenant は、保存済みのテナントに欠けた署名鍵の集合を作る。
+func provisionExistingTenant(ctx context.Context, keys tenantports.TenantKeyProvisioner, tenantID string, now time.Time) error {
+	if keys == nil {
+		return errors.Join(ErrTenantKeysUnavailable, errTenantKeyProvisionerMissing)
 	}
-	if discardErr := repo.Discard(ctx, tenantID); discardErr != nil {
-		return errors.Join(ErrTenantKeysUnavailable, err, discardErr)
+	if err := keys.ProvisionTenantKeys(ctx, tenantID, now); err != nil {
+		return errors.Join(ErrTenantKeysUnavailable, err)
 	}
-	return errors.Join(ErrTenantKeysUnavailable, err)
+	return nil
 }
 
 // UpdateInput はテナント設定の部分更新を表す。nil のフィールドは現状維持。
@@ -89,34 +90,33 @@ const (
 
 // EnsureDefault は default テナントがなければ作り、欠けた署名鍵の集合を作る。
 // 既存の default テナントは変えず、鍵の集合だけを補う (REQ-TENANCY-003、REQ-SIGNINGKEYS-016)。
-func EnsureDefault(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, now time.Time) error {
+func EnsureDefault(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, creator tenantports.TenantCreator, now time.Time) error {
 	tenant, err := repo.FindByID(ctx, tenancydomain.DefaultTenantID)
 	if err != nil {
 		return err
 	}
 	now = normalizeNow(now)
 	if tenant != nil {
-		if keys == nil {
-			return errors.Join(ErrTenantKeysUnavailable, errTenantKeyProvisionerMissing)
-		}
-		if err := keys.ProvisionTenantKeys(ctx, tenant.ID, now); err != nil {
-			return errors.Join(ErrTenantKeysUnavailable, err)
-		}
-		return nil
+		return provisionExistingTenant(ctx, keys, tenant.ID, now)
 	}
-	if err := testing_tenant.Put(ctx, repo, &tenancydomain.Tenant{
+	err = createTenant(ctx, creator, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		return err
+	})
+	if err == nil {
+		return nil
 	}
-	return provisionSavedTenant(ctx, repo, keys, tenancydomain.DefaultTenantID, now)
+	// 同時に起動した別のプロセスが先に作ったなら、そのテナントを使う。
+	if existing, findErr := repo.FindByID(ctx, tenancydomain.DefaultTenantID); findErr == nil && existing != nil {
+		return provisionExistingTenant(ctx, keys, existing.ID, now)
+	}
+	return err
 }
 
 // Create は admin が指定した realm (URL slug) で新規テナントを作成する。不変 UUID キー
 // (id) はサーバが採番する。realm の重複は ErrTenantConflict。テナントの署名鍵を作れなければ
 // テナントを残さず ErrTenantKeysUnavailable を返す。
-func Create(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, realm, displayName string, now time.Time) (*tenancydomain.Tenant, error) {
+func Create(ctx context.Context, repo tenantports.TenantRepository, creator tenantports.TenantCreator, realm, displayName string, now time.Time) (*tenancydomain.Tenant, error) {
 	displayName = strings.TrimSpace(displayName)
 	if displayName == "" {
 		return nil, ErrDisplayNameEmpty
@@ -145,10 +145,7 @@ func Create(ctx context.Context, repo tenantports.TenantRepository, keys tenantp
 	if existing != nil {
 		return nil, ErrTenantConflict
 	}
-	if err := repo.Create(ctx, tenant); err != nil {
-		return nil, err
-	}
-	if err := provisionSavedTenant(ctx, repo, keys, tenant.ID, tenant.CreatedAt); err != nil {
+	if err := createTenant(ctx, creator, tenant); err != nil {
 		return nil, err
 	}
 	return tenant, nil

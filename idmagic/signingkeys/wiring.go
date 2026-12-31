@@ -18,6 +18,7 @@ import (
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
 
@@ -59,9 +60,42 @@ func (m Module) FederationSigner() tokens_saml.SignerProvider {
 	return signers_saml.KeyStoreSignerProvider{KeyStore: m.KeyStore}
 }
 
+// transactionalKeyStore は、鍵を先に用意し、その記録を呼び出し側のトランザクションで書ける鍵ストアである。
+type transactionalKeyStore interface {
+	PrepareProvision(ctx context.Context, now time.Time) (record func(context.Context, pgx.Tx) error, err error)
+}
+
+// PrepareTenantKeys は、まだ保存していないテナントの鍵の集合をすべて用意し、その記録を tx で書く操作を返す。
+// テナントの行と鍵の記録を一緒に確定するために使う (REQ-SIGNINGKEYS-016)。
+func (m Module) PrepareTenantKeys(ctx context.Context, tenantID string, now time.Time) (func(context.Context, pgx.Tx) error, error) {
+	store, ok := m.KeyStore.(transactionalKeyStore)
+	if !ok {
+		return nil, errors.New("signing key store cannot join a transaction")
+	}
+	scoped := func(ctx context.Context, usage signingdomain.KeyUsage) context.Context {
+		return signingports.WithKeyUsage(tenantports.WithTenantID(ctx, tenantID), usage)
+	}
+	records := make([]func(context.Context, pgx.Tx) error, len(signingdomain.TenantKeyUsages))
+	for i, usage := range signingdomain.TenantKeyUsages {
+		record, err := store.PrepareProvision(scoped(ctx, usage), now)
+		if err != nil {
+			return nil, err
+		}
+		records[i] = record
+	}
+	return func(ctx context.Context, tx pgx.Tx) error {
+		for i, usage := range signingdomain.TenantKeyUsages {
+			if err := records[i](scoped(ctx, usage), tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, nil
+}
+
 // ProvisionTenantKeys は、テナントがデフォルトのスコープに持つすべての鍵の集合を始める。
 // 作成済みの集合は変えないので、同じテナントで何度呼んでもよい (REQ-SIGNINGKEYS-016)。
-// Tenancy がテナントを保存する前に、組み立て地点で結んだポートを通じて呼ぶ。
+// 保存済みのテナントに欠けた集合を補うときに使い、新しいテナントには PrepareTenantKeys を使う。
 func (m Module) ProvisionTenantKeys(ctx context.Context, tenantID string, now time.Time) error {
 	if m.KeyStore == nil {
 		return errors.New("signing key store is not configured")

@@ -268,7 +268,7 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 再実行するのは、同じ User の完全削除の要求と、Batch の `retention-sweep` である。
 `retention-sweep` は、各テナントで猶予期間を過ぎた `PendingDeletion` の User と、`pending_purge` を持つ Tombstone を探して完全削除し、一人の失敗で残りを止めない。
 
-User の使用量は、作成と完全削除のたびに加算と減算で保ち、User の保存と同じトランザクションにしない。
+User の使用量は、作成と完全削除のたびに加算と減算で保ち、外部 IdP での初回ログインと SCIM による作成を除いて、User の保存と同じトランザクションにしない。
 その間の失敗で残ったずれは、`retention-sweep` が完全削除の後に使用量を数え直して回収する（[REQ-TENANCY-049](../../tenancy/features/quota.md#req-tenancy-049-user-の使用量の再集計は使用量を占める-user-の件数で使用量を置き換える)）。
 数えるのは、完全削除されていない User と、`pending_purge` が手順 4 のままの Tombstone である。
 手順 4 を終えていない Tombstone は、再実行が後で減算するので、まだ使用量を占める。

@@ -49,7 +49,7 @@ func TestCatalogOperationsPreserveUnchangedClientState(t *testing.T) {
 			if got.ApplicationID != pgstore.ID("app") || got.Scope != "openid" || !got.UpdatedAt.Equal(now) || got.ClaimPolicy.NameID.SourceAttribute != tc.wantSub || got.ClaimPolicy.NameID.Format != tc.wantFormat || !slices.EqualFunc(got.ClaimPolicy.Rules, tc.wantRules, func(a, b claimdomain.ClaimMappingRule) bool { return reflect.DeepEqual(a, b) }) || !reflect.DeepEqual(got.McpEntitlementResourceIDs, client.McpEntitlementResourceIDs) {
 				t.Fatalf("client=%+v policy=%+v", got, got.ClaimPolicy)
 			}
-			if err := a.DeleteForApplication(ctx, pgstore.ID("tenant-a"), "client"); err != nil {
+			if _, err := a.DeleteForApplication(ctx, pgstore.ID("tenant-a"), "client"); err != nil {
 				t.Fatal(err)
 			}
 			if got, _ := repo.FindByID(ctx, pgstore.ID("tenant-a"), "client"); got != nil {
@@ -68,7 +68,7 @@ func TestCatalogDeletionProtectsFirstPartyClient(t *testing.T) {
 	client := &oauthdomain.OAuth2Client{TenantID: pgstore.ID("tenant-a"), ClientID: "client", FirstParty: true, ApplicationID: pgstore.ID("app")}
 	repo.Seed(client)
 	a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: repo}}
-	if err := a.DeleteForApplication(t.Context(), pgstore.ID("tenant-a"), "client"); !errors.Is(err, clientports.ErrFirstPartyClientProtected) {
+	if _, err := a.DeleteForApplication(t.Context(), pgstore.ID("tenant-a"), "client"); !errors.Is(err, clientports.ErrFirstPartyClientProtected) {
 		t.Fatalf("delete: %v", err)
 	}
 	stored, err := repo.FindByID(t.Context(), pgstore.ID("tenant-a"), "client")
@@ -132,7 +132,7 @@ func TestCatalogOperationsPreserveMissingAndStoreFailures(t *testing.T) {
 		}
 	}
 	a.Deps.ClientRepo = catalogFailureRepository{OAuth2ClientRepository: repo, deleteErr: failure}
-	if err := a.DeleteForApplication(ctx, pgstore.ID("tenant-a"), "client"); !errors.Is(err, failure) {
+	if _, err := a.DeleteForApplication(ctx, pgstore.ID("tenant-a"), "client"); !errors.Is(err, failure) {
 		t.Fatalf("delete: %v", err)
 	}
 }

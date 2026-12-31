@@ -154,26 +154,27 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 		name := in.ClientName
 		c.ClientName = &name
 	}
-	if err := storeNewClient(ctx, deps, c); err != nil {
-		return nil, err
-	}
+	save := deps.ClientRepo.Create
 	if secretHash != nil {
 		credentialID, err := spec.NewUUIDv4()
 		if err != nil {
 			return nil, err
 		}
-		if err := deps.ClientRepo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
-			ID: credentialID, ClientID: clientID, SecretHash: *secretHash, CreatedAt: now,
-		}); err != nil {
-			return nil, err
+		save = func(ctx context.Context, c *oauthdomain.OAuth2Client) error {
+			return deps.ClientRepo.CreateWithSecret(ctx, c, oauthdomain.ClientSecretCredential{
+				ID: credentialID, ClientID: clientID, SecretHash: *secretHash, CreatedAt: now,
+			})
 		}
+	}
+	if err := storeNewClient(ctx, deps, c, save); err != nil {
+		return nil, err
 	}
 	emit(deps.Emit, &oauthdomain.ClientRegistered{At: now, TenantID: tenantports.TenantID(ctx), ClientID: clientID, ClientType: in.ClientType})
 	return &RegisterClientResult{Client: c, ClientSecret: secret}, nil
 }
 
-// storeNewClient は登録経路に依存しないメタデータ検証と使用量の確保を所有する。
-func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain.OAuth2Client) error {
+// storeNewClient は登録経路に依存しないメタデータ検証と使用量の確保を所有する。save は c を保存する。
+func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain.OAuth2Client, save func(context.Context, *oauthdomain.OAuth2Client) error) error {
 	if err := c.Validate(); err != nil {
 		return NewOAuthError("invalid_client_metadata", err.Error())
 	}
@@ -188,10 +189,6 @@ func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain
 		return err
 	}
 	defer reservation.Release(ctx)
-	save := deps.ClientRepo.Create
-	if c.MetadataDocument {
-		save = deps.ClientRepo.InsertClientMetadataDocument
-	}
 	if err := save(ctx, c); err != nil {
 		return err
 	}
@@ -218,7 +215,7 @@ func CreateSeedClient(ctx context.Context, deps RegisterClientDeps, c *oauthdoma
 	if existing != nil {
 		return errors.New("seed client already exists")
 	}
-	if err := storeNewClient(ctx, deps, c); err != nil {
+	if err := storeNewClient(ctx, deps, c, deps.ClientRepo.Create); err != nil {
 		return err
 	}
 	emit(deps.Emit, &oauthdomain.AdminOAuth2ClientCreated{At: c.CreatedAt, TenantID: c.TenantID, ActorUserID: "seed", ClientID: c.ClientID})

@@ -25,6 +25,17 @@ type (
 	IssueClientSecretResult = clientports.IssueClientSecretResult
 )
 
+// unmigratedSecret は、クライアントの行だけが持つ以前のシークレットを、id の資格情報の形で返す。なければ nil を返す。
+// 保存先は、資格情報がまだ一件もないクライアントにだけ、これを移す。
+func unmigratedSecret(client *oauthdomain.OAuth2Client, id string) *oauthdomain.ClientSecretCredential {
+	if client.ClientSecretHash == nil {
+		return nil
+	}
+	return &oauthdomain.ClientSecretCredential{
+		ID: id, ClientID: client.ClientID, SecretHash: *client.ClientSecretHash, CreatedAt: client.CreatedAt,
+	}
+}
+
 func IssueClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in IssueClientSecretInput) (*IssueClientSecretResult, error) {
 	if in.ExpiresInDays < 1 || in.ExpiresInDays > 730 {
 		return nil, &clientports.ClientSecretRefusal{Reason: "expires_in_days must be between 1 and 730."}
@@ -41,16 +52,9 @@ func IssueClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Issue
 	if !clientSecretManageable(client) {
 		return nil, ErrClientSecretNotManageable
 	}
-	var legacy *oauthdomain.ClientSecretCredential
-	if client.ClientSecretHash != nil {
-		legacyID, idErr := spec.NewUUIDv4()
-		if idErr != nil {
-			return nil, idErr
-		}
-		legacy = &oauthdomain.ClientSecretCredential{
-			ID: legacyID, ClientID: client.ClientID,
-			SecretHash: *client.ClientSecretHash, CreatedAt: client.CreatedAt,
-		}
+	legacyID, err := spec.NewUUIDv4()
+	if err != nil {
+		return nil, err
 	}
 	secret, err := generateOpaqueToken()
 	if err != nil {
@@ -65,7 +69,7 @@ func IssueClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in Issue
 		ID: credentialID, ClientID: client.ClientID,
 		SecretHash: oauthdomain.HashClientSecret(secret), CreatedAt: now, ExpiresAt: &expiresAt,
 	}
-	if err := deps.ClientRepo.IssueClientSecretCredential(ctx, legacy, credential, MaxActiveClientSecrets, now); err != nil {
+	if err := deps.ClientRepo.IssueClientSecretCredential(ctx, unmigratedSecret(client, legacyID), credential, MaxActiveClientSecrets, now); err != nil {
 		if errors.Is(err, oauthports.ErrClientSecretCredentialLimitExceeded) {
 			return nil, ErrClientSecretLimitExceeded
 		}

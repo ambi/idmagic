@@ -55,6 +55,7 @@
 #### REQ-OAUTH2-016 動的クライアント登録は `client_id` を採番して返す
 
 - クライアントが正しいメタデータで動的クライアント登録を要求したとき、OAuth2 は、`client_id` を採番し、201 と `client_id`、confidential のクライアントには `client_secret` を返し、`ClientRegistered` を発行する。
+- `client_secret` を持つクライアントを登録したとき、OAuth2 は、クライアントとシークレットを一緒に確定し、途中で失敗するとどちらも残さない。
 - 動的クライアント登録が成功したとき、OAuth2 は、`client_name` と `require_pkce` を含む保存したメタデータと、登録した時刻を UNIX 時刻の秒で表す `client_id_issued_at` を返す。
 - 動的クライアント登録が `client_secret` を発行したとき、OAuth2 は、その資格情報に期限を付けず、`client_secret_expires_at` を 0 で返す。
 - クライアントが登録時に `require_pkce` を指定したとき、OAuth2 は、その値を保存して返す。
@@ -205,6 +206,7 @@
 #### REQ-OAUTH2-037 管理者は互換インターフェースからクライアントシークレットを無停止でローテーションできる
 
 - 管理者が `grace_days` を指定してシークレットをローテーションしたとき、OAuth2 は、新しいシークレットを一度だけ返し、以前のシークレットを `grace_until` まで受け付け、操作者、クライアント、`grace_until` だけを載せた `ClientSecretRotated` を発行する。
+- シークレットをローテーションしたとき、OAuth2 は、新しいシークレットの保存と以前のシークレットへの期限の設定を一緒に確定し、途中で失敗するとどちらも変えない。
 - ローテーションの間に以前のシークレットが失効したとき、OAuth2 は、そのシークレットを `Revoked` のまま残し、`grace_until` の前でも受け付けない。
 - `grace_until` を過ぎた以前のシークレットのクライアント認証を受けた場合、OAuth2 は、401 と `invalid_client` で拒否する。
 - 0 から 30 の範囲の外の `grace_days` を受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。

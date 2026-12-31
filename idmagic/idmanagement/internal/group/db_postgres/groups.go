@@ -189,6 +189,35 @@ func (r *GroupRepository) Create(ctx context.Context, group *groupdomain.Group) 
 	return New(r.Pool).CreateGroup(ctx, row)
 }
 
+func (r *GroupRepository) CreateDynamic(ctx context.Context, group *groupdomain.Group, rule *groupdomain.DynamicGroupRule) error {
+	row, err := groupRow(group)
+	if err != nil {
+		return err
+	}
+	if err := rule.Validate(); err != nil {
+		return err
+	}
+	_, err = sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		q := New(tx)
+		if err := q.CreateGroup(ctx, row); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, insertDynamicRule(ctx, q, rule)
+	})
+	return err
+}
+
+func insertDynamicRule(ctx context.Context, q *Queries, rule *groupdomain.DynamicGroupRule) error {
+	refs, err := json.Marshal(rule.ReferencedAttributes)
+	if err != nil {
+		return err
+	}
+	return q.CreateDynamicGroupRule(ctx, CreateDynamicGroupRuleParams{
+		TenantID: rule.TenantID, GroupID: rule.GroupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
+		ReferencedAttributes: refs, CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
+	})
+}
+
 // groupRow は、検査した Group を保存の形にする。
 func groupRow(group *groupdomain.Group) (CreateGroupParams, error) {
 	if err := group.Validate(); err != nil {
@@ -456,11 +485,11 @@ func (r *GroupRepository) UpdateDynamicRule(ctx context.Context, tenantID, group
 		if err := rule.Validate(); err != nil {
 			return nil, err
 		}
-		refs, err := json.Marshal(rule.ReferencedAttributes)
-		if err != nil {
-			return nil, err
-		}
 		if exists {
+			refs, err := json.Marshal(rule.ReferencedAttributes)
+			if err != nil {
+				return nil, err
+			}
 			if err := q.UpdateDynamicGroupRule(ctx, UpdateDynamicGroupRuleParams{
 				TenantID: tenantID, GroupID: groupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
 				ReferencedAttributes: refs, UpdatedAt: rule.UpdatedAt,
@@ -469,10 +498,7 @@ func (r *GroupRepository) UpdateDynamicRule(ctx context.Context, tenantID, group
 			}
 			return rule, q.RemoveAllGroupMembers(ctx, RemoveAllGroupMembersParams{TenantID: tenantID, GroupID: groupID})
 		}
-		return rule, q.CreateDynamicGroupRule(ctx, CreateDynamicGroupRuleParams{
-			TenantID: tenantID, GroupID: groupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
-			ReferencedAttributes: refs, CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
-		})
+		return rule, insertDynamicRule(ctx, q, rule)
 	})
 }
 

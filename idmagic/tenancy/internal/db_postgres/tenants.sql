@@ -21,9 +21,6 @@ password_policy_updated_at = @password_policy_updated_at,max_delegation_depth = 
 trusted_device_max_age_seconds = @trusted_device_max_age_seconds,updated_at = @updated_at,disabled_at = @disabled_at
 WHERE id = @id;
 
--- name: DiscardTenant :exec
-DELETE FROM tenants WHERE id = $1;
-
 -- name: ListTenantsPageAfter :many
 -- 順方向のページは基準点より大きい id だけを昇順で読む。
 SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants

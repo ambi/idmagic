@@ -118,7 +118,7 @@ func validateEventTypes(types []ssdomain.CaepEventType) error {
 }
 
 // registerTransmitterStream は、上限の枠を予約して送信側のストリームと設定を保存し、SsfStreamRegistered を
-// 発行する。ストリームが生まれなければ枠を返す。設定の保存に失敗したら、送れないストリームを残さない。
+// 発行する。ストリームが生まれなければ枠を返す。
 func registerTransmitterStream(ctx context.Context, deps AdminStreamDeps, stream *ssdomain.SsfStream, config *ssdomain.SsfTransmitterConfig, now time.Time) error {
 	id, err := ssdomain.NewSsfStreamID()
 	if err != nil {
@@ -135,16 +135,8 @@ func registerTransmitterStream(ctx context.Context, deps AdminStreamDeps, stream
 	if err := checkStreamQuota(ctx, deps, stream.TenantID, now); err != nil {
 		return err
 	}
-	if err := deps.StreamRepo.Create(ctx, stream); err != nil {
-		releaseStreamQuota(ctx, deps, stream.TenantID)
-		return err
-	}
-	if err := deps.TransmitterConfigRepo.Create(ctx, stream.TenantID, config); err != nil {
-		cleanup := context.WithoutCancel(ctx)
-		if _, deleteErr := deps.StreamRepo.Delete(cleanup, stream.TenantID, id); deleteErr != nil {
-			return errors.Join(err, deleteErr)
-		}
-		releaseStreamQuota(cleanup, deps, stream.TenantID)
+	if err := deps.StreamRepo.CreateTransmitter(ctx, stream, config); err != nil {
+		releaseStreamQuota(context.WithoutCancel(ctx), deps, stream.TenantID)
 		return err
 	}
 	return emit(deps.Emit, &ssdomain.SsfStreamRegistered{At: now, TenantID: stream.TenantID, StreamID: id, Direction: ssdomain.SsfStreamDirectionTransmit})
@@ -214,10 +206,7 @@ func saveReceiverStream(
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	if err := deps.StreamRepo.Create(ctx, stream); err != nil {
-		return nil, err
-	}
-	if err := deps.ReceiverConfigRepo.Create(ctx, tenantID, config); err != nil {
+	if err := deps.StreamRepo.CreateReceiver(ctx, stream, config); err != nil {
 		return nil, err
 	}
 	return stream, nil

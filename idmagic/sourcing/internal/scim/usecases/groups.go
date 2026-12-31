@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"time"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -166,86 +167,72 @@ func (u *Usecases) resolveMemberUserIDs(ctx context.Context, tenantID string, sc
 	return userIDs, nil
 }
 
-// addMembers adds each userID, compensating (best-effort) by removing
-// already-added members if a later AddMember call fails.
-func (u *Usecases) addMembers(ctx context.Context, tenantID, groupID string, userIDs []string) error {
-	added := make([]string, 0, len(userIDs))
-	for _, userID := range userIDs {
-		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, userID, true, clock.Now()); err != nil {
-			for _, a := range added {
-				_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, a, false, clock.Now())
-			}
-			return err
-		}
-		added = append(added, userID)
-	}
-	return nil
-}
-
-// replaceMembers removes all existing members and adds newUserIDs,
-// attempting best-effort compensation to restore the prior membership if a
-// step fails partway (no cross-module DB transaction).
-func (u *Usecases) replaceMembers(ctx context.Context, tenantID, groupID string, newUserIDs []string) error {
-	existing, err := u.GroupRepo.ListMembersByGroup(ctx, tenantID, groupID)
+// memberUserIDs は、Group のいまのメンバーの User ID を返す。
+func (u *Usecases) memberUserIDs(ctx context.Context, tenantID, groupID string) ([]string, error) {
+	members, err := u.GroupRepo.ListMembersByGroup(ctx, tenantID, groupID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	removed := make([]string, 0, len(existing))
-	for _, m := range existing {
-		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, m.UserID, false, clock.Now()); err != nil {
-			for _, r := range removed {
-				_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, r, true, clock.Now())
-			}
-			return err
-		}
-		removed = append(removed, m.UserID)
+	userIDs := make([]string, len(members))
+	for i, member := range members {
+		userIDs[i] = member.UserID
 	}
-
-	if err := u.addMembers(ctx, tenantID, groupID, newUserIDs); err != nil {
-		for _, r := range removed {
-			_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, r, true, clock.Now())
-		}
-		return err
-	}
-	return nil
+	return userIDs, nil
 }
 
-// removeMembersLenient removes members that resolve to a User; a member
-// value that no longer resolves is a no-op (removing something that isn't
-// there is already the desired end state), matching the earlier behavior.
-func (u *Usecases) removeMembersLenient(ctx context.Context, tenantID, groupID string, value any) error {
+// changeGroup は、Group の属性と、before から after へのメンバーの差を一緒に確定する。
+func (u *Usecases) changeGroup(ctx context.Context, group *groupdomain.Group, before, after []string) (*groupdomain.Group, error) {
+	return u.Writes.ChangeGroup(ctx, group, missingFrom(before, after), missingFrom(after, before))
+}
+
+// missingFrom は、ids のうち known にないものを、重複を除いて返す。
+func missingFrom(known, ids []string) []string {
+	seen := make(map[string]struct{}, len(known))
+	for _, id := range known {
+		seen[id] = struct{}{}
+	}
+	var missing []string
+	for _, id := range ids {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			missing = append(missing, id)
+		}
+	}
+	return missing
+}
+
+// withoutMembers は、value が指すメンバーを userIDs から除く。User へ解決できない値は、
+// 外した後の状態がすでに満たされているので無視する。
+func (u *Usecases) withoutMembers(ctx context.Context, tenantID string, userIDs []string, value any) ([]string, error) {
 	scimIDs, err := groupMemberScimIDs(value)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return u.removeMemberScimIDs(ctx, tenantID, groupID, scimIDs)
+	return u.withoutScimIDs(ctx, tenantID, userIDs, scimIDs)
 }
 
-// removeSelectedMembers は、今のメンバーのうち members[...] の選択に一致するものだけを外す
+// withoutSelected は、userIDs のうち members[...] の選択に一致するものだけを除く
 // (RFC7644-VALUE-PATH)。一致するメンバーがなければ何もしない。
-func (u *Usecases) removeSelectedMembers(ctx context.Context, tenantID string, group *groupdomain.Group, sel *scimdomain.ValueSelection) error {
-	members, err := u.scimGroupMembers(ctx, group)
+func (u *Usecases) withoutSelected(ctx context.Context, tenantID string, userIDs []string, sel *scimdomain.ValueSelection) ([]string, error) {
+	members, err := u.scimMembers(ctx, tenantID, userIDs)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return u.removeMemberScimIDs(ctx, tenantID, group.ID, scimdomain.SelectMembers(members, sel))
+	return u.withoutScimIDs(ctx, tenantID, userIDs, scimdomain.SelectMembers(members, sel))
 }
 
-func (u *Usecases) removeMemberScimIDs(ctx context.Context, tenantID, groupID string, scimIDs []string) error {
+func (u *Usecases) withoutScimIDs(ctx context.Context, tenantID string, userIDs, scimIDs []string) ([]string, error) {
+	var removed []string
 	for _, scimID := range scimIDs {
 		userRef, err := u.ScimRepo.FindUserRefByScimID(ctx, tenantID, scimID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if userRef == nil {
-			continue
-		}
-		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, userRef.UserID, false, clock.Now()); err != nil {
-			return err
+		if userRef != nil {
+			removed = append(removed, userRef.UserID)
 		}
 	}
-	return nil
+	return missingFrom(removed, userIDs), nil
 }
 
 func groupMemberScimIDs(value any) ([]string, error) {
@@ -290,14 +277,14 @@ func (u *Usecases) UpdateGroup(ctx context.Context, tenantID, scimID string, bod
 		return nil, err
 	}
 
-	group.Name = w.DisplayName
-	group.UpdatedAt = clock.Now()
-	group, err = u.Writes.UpdateGroup(ctx, group)
+	currentUserIDs, err := u.memberUserIDs(ctx, tenantID, group.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	if err := u.replaceMembers(ctx, tenantID, group.ID, targetUserIDs); err != nil {
+	group.Name = w.DisplayName
+	group.UpdatedAt = clock.Now()
+	group, err = u.changeGroup(ctx, group, currentUserIDs, targetUserIDs)
+	if err != nil {
 		return nil, err
 	}
 
@@ -306,7 +293,8 @@ func (u *Usecases) UpdateGroup(ctx context.Context, tenantID, scimID string, bod
 
 // PatchGroup applies RFC 7644 §3.5.2 operations validated by
 // domain.ParseGroupPatchOps. Every add/replace member reference is
-// resolved before any operation is applied (validate-first).
+// resolved before any operation is applied (validate-first), and the result of
+// all operations is committed at once.
 func (u *Usecases) PatchGroup(ctx context.Context, tenantID, scimID string, body map[string]any) (map[string]any, error) {
 	ref, err := u.ScimRepo.FindGroupRefByScimID(ctx, tenantID, scimID)
 	if err != nil {
@@ -345,14 +333,20 @@ func (u *Usecases) PatchGroup(ctx context.Context, tenantID, scimID string, body
 		resolvedMembers[i] = userIDs
 	}
 
+	currentUserIDs, err := u.memberUserIDs(ctx, tenantID, group.ID)
+	if err != nil {
+		return nil, err
+	}
+	targetUserIDs := currentUserIDs
 	for i, op := range ops {
-		if err := u.applyGroupPatchOp(ctx, tenantID, group, op, resolvedMembers[i]); err != nil {
+		targetUserIDs, err = u.applyGroupPatchOp(ctx, tenantID, group, targetUserIDs, op, resolvedMembers[i])
+		if err != nil {
 			return nil, err
 		}
 	}
 
 	group.UpdatedAt = clock.Now()
-	group, err = u.Writes.UpdateGroup(ctx, group)
+	group, err = u.changeGroup(ctx, group, currentUserIDs, targetUserIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -360,40 +354,41 @@ func (u *Usecases) PatchGroup(ctx context.Context, tenantID, scimID string, body
 	return u.toScimGroup(ctx, group, scimID)
 }
 
-func (u *Usecases) applyGroupPatchOp(ctx context.Context, tenantID string, group *groupdomain.Group, op scimdomain.GroupPatchOp, resolvedUserIDs []string) error {
+// applyGroupPatchOp は、一つの操作を group の属性と members へ当て、当てた後のメンバーを返す。保存はしない。
+func (u *Usecases) applyGroupPatchOp(ctx context.Context, tenantID string, group *groupdomain.Group, members []string, op scimdomain.GroupPatchOp, resolvedUserIDs []string) ([]string, error) {
 	switch op.Attr {
 	case scimdomain.GroupAttrDisplayName:
 		if op.Op == "remove" {
-			return scimdomain.NewMutationError("invalidValue", "displayName cannot be removed")
+			return nil, scimdomain.NewMutationError("invalidValue", "displayName cannot be removed")
 		}
 		displayName, _ := op.Value.(string)
 		if displayName == "" {
-			return scimdomain.NewMutationError("invalidValue", "displayName value must be a non-empty string")
+			return nil, scimdomain.NewMutationError("invalidValue", "displayName value must be a non-empty string")
 		}
 		if displayName != group.Name {
 			existing, err := u.findGroupByDisplayName(ctx, tenantID, displayName)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if existing != nil && existing.ID != group.ID {
-				return fmt.Errorf("%w: displayName %q already exists", ErrDuplicate, displayName)
+				return nil, fmt.Errorf("%w: displayName %q already exists", ErrDuplicate, displayName)
 			}
 		}
 		group.Name = displayName
 	case scimdomain.GroupAttrMembers:
 		switch op.Op {
 		case "add":
-			return u.addMembers(ctx, tenantID, group.ID, resolvedUserIDs)
+			return slices.Concat(members, resolvedUserIDs), nil
 		case "remove":
 			if op.Selection != nil {
-				return u.removeSelectedMembers(ctx, tenantID, group, op.Selection)
+				return u.withoutSelected(ctx, tenantID, members, op.Selection)
 			}
-			return u.removeMembersLenient(ctx, tenantID, group.ID, op.Value)
+			return u.withoutMembers(ctx, tenantID, members, op.Value)
 		case "replace":
-			return u.replaceMembers(ctx, tenantID, group.ID, resolvedUserIDs)
+			return resolvedUserIDs, nil
 		}
 	}
-	return nil
+	return members, nil
 }
 
 func (u *Usecases) DeleteGroup(ctx context.Context, tenantID, scimID string) error {
@@ -439,17 +434,20 @@ func (u *Usecases) toScimGroup(ctx context.Context, group *groupdomain.Group, sc
 // scimGroupMembers は Group のメンバーを SCIM の members の要素の列として返す。応答、filter の
 // members[...]、PATCH の members[...] の remove は、この同じ列を見る。
 func (u *Usecases) scimGroupMembers(ctx context.Context, group *groupdomain.Group) ([]map[string]any, error) {
-	members, err := u.GroupRepo.ListMembersByGroup(ctx, group.TenantID, group.ID)
+	userIDs, err := u.memberUserIDs(ctx, group.TenantID, group.ID)
 	if err != nil {
 		return nil, err
 	}
+	return u.scimMembers(ctx, group.TenantID, userIDs)
+}
 
+func (u *Usecases) scimMembers(ctx context.Context, tenantID string, userIDs []string) ([]map[string]any, error) {
 	scimMembers := []map[string]any{}
-	for _, m := range members {
+	for _, userID := range userIDs {
 		// 削除済みの member は出さない (RFC7644-DELETE-SEMANTICS)。membership の
 		// 行そのものは残るので、判定は射影の側で行う。member 1 件ごとの読み取りが
 		// 増えるが、1 回の Group 応答あたりの member 数は SCIM の同期単位に収まる。
-		member, err := u.liveUserByID(ctx, m.UserID)
+		member, err := u.liveUserByID(ctx, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -457,14 +455,14 @@ func (u *Usecases) scimGroupMembers(ctx context.Context, group *groupdomain.Grou
 			continue
 		}
 
-		ref, err := u.ScimRepo.FindUserRefByUserID(ctx, group.TenantID, m.UserID)
-		userScimID := m.UserID
+		ref, err := u.ScimRepo.FindUserRefByUserID(ctx, tenantID, userID)
+		userScimID := userID
 		if err == nil && ref != nil {
 			userScimID = ref.ScimID
 		}
 		scimMembers = append(scimMembers, map[string]any{
 			"value":   userScimID,
-			"display": m.UserID,
+			"display": userID,
 			"type":    "User",
 		})
 	}

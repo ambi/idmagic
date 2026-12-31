@@ -27,7 +27,7 @@ func TestMfaEnrollmentBypassRepositoryConsumesOnce(t *testing.T) {
 		ID: id, TenantID: tenant.ID, UserID: user.ID, IssuedBy: user.ID,
 		IssuedAt: now, ExpiresAt: now.Add(15 * time.Minute),
 	}
-	if err := repo.Create(context.Background(), bypass); err != nil {
+	if _, err := repo.Issue(context.Background(), bypass); err != nil {
 		t.Fatal(err)
 	}
 	consumed, err := repo.ConsumeActive(context.Background(), tenant.ID, user.ID, now.Add(time.Second))

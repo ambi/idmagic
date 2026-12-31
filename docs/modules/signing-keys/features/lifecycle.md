@@ -93,6 +93,7 @@ SAML 専用プロファイルのスコープでは、即時のローテーショ
 #### REQ-SIGNINGKEYS-016 鍵は、それを使う主体と同時に作り、最初の署名より前から公開する
 
 - System 管理者がテナントを作成したとき、SigningKeys は、作成の応答を返す前に、そのテナントの `signing`、`oidc_signing`、`id_jag_signing`、`ssf_signing`、`xml_federation_signing` の `default` のスコープの `Active` の鍵を作る。
+- テナントを作成したとき、SigningKeys は、五つの用途の鍵の記録をテナントと一緒に確定し、途中で失敗するとテナントも鍵の記録も残さない。
 - IdP が起動したとき、SigningKeys は、default テナントの同じ五つの用途の `default` のスコープのうち、`Active` の鍵がないものの鍵を作る。
 - 管理者が SAML の追加の IdP プロファイルを作成したとき、SigningKeys は、プロファイルを保存する前に、`xml_federation_signing` のそのプロファイルのスコープの `Active` の鍵を作る。
 - クライアントが JWKS、SAML のメタデータ、署名証明書を取得したとき、SigningKeys は、鍵を作らずに作成済みの鍵だけを返す。
