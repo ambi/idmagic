@@ -262,7 +262,6 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		UserRepo:                  d.IdManagement.UserRepo,
 		GroupRepo:                 d.IdManagement.GroupRepo,
 		JWKResolver:               d.JWKResolver,
-		JobEnqueuer:               jobEnqueuer,
 		Notifier:                  d.Notification.Notifier,
 		AgentRepo:                 d.IdManagement.AgentRepo,
 		RevocationEpochRepo:       d.SharedSignals.RevocationEpochRepo,
@@ -374,6 +373,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Notifier:                d.Notification.Notifier,
 		JobRepo:                 d.Jobs.Repo,
 		JobEnqueuer:             jobEnqueuer,
+		EnqueuerInTx:            jobs.NewEnqueuerInTx,
 		JobCanceler:             d.Jobs.Canceler,
 	}
 	if d.Authentication.SessionManager != nil {

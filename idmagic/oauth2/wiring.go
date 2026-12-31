@@ -13,7 +13,6 @@ import (
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/idmagic/oauth2/internal/client/cimd_http"
 	clientpostgres "github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_postgres"
@@ -52,6 +51,7 @@ func NewJWTSigner(issuer string, ks signingports.KeyStore) *JWTSigner {
 // イベントの出力先は組み立て地点が設定する。
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{
+		pool:                       pool,
 		ClientRepo:                 &clientpostgres.OAuth2ClientRepository{Pool: pool},
 		ConsentRepo:                &consentpostgres.ConsentRepository{Pool: pool},
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
@@ -119,7 +119,6 @@ type RouteDeps struct {
 	UserRepo                  userports.UserRepository
 	GroupRepo                 groupports.GroupRepository
 	JWKResolver               *tokens_jose.JWKResolver
-	JobEnqueuer               jobsports.Enqueuer
 	Notifier                  notificationports.Notifier
 	AgentRepo                 agentports.AgentRepository
 	RevocationEpochRepo       ssports.AgentRevocationEpochRepository
@@ -275,8 +274,6 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		JWKResolver:                d.JWKResolver,
 		ClientAssertionReplayStore: m.ClientAssertionReplayStore,
 		ClientSessionStore:         m.ClientSessionStore,
-		LogoutNotificationStore:    m.LogoutNotificationStore,
-		JobEnqueuer:                d.JobEnqueuer,
 		DeviceCodeStore:            m.DeviceCodeStore,
 		ApprovalRequestStore:       m.ApprovalRequestStore,
 		Notifier:                   d.Notifier,

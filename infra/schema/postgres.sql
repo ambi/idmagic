@@ -1725,12 +1725,19 @@ CREATE TABLE oauth2_logout_notifications (
     job_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     delivered_at TIMESTAMPTZ,
+    subject TEXT,
+    issuer TEXT,
+    signing_algorithm TEXT,
     CONSTRAINT oauth2_logout_notifications_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
 );
 
 CREATE INDEX oauth2_logout_notifications_sid_idx
     ON oauth2_logout_notifications (tenant_id, sid);
+
+CREATE INDEX oauth2_logout_notifications_undispatched_idx
+    ON oauth2_logout_notifications (created_at, id)
+    WHERE state = 'Pending' AND job_id IS NULL;
 
 CREATE TABLE audit_export_artifacts (
     id UUID PRIMARY KEY,

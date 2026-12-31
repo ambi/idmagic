@@ -31,6 +31,8 @@ import (
 // Module は authentication context が所有する永続化 port と実行時依存の束。
 // bootstrap は backend ごとの adapter を組み立て、起動時に実行時依存を補完する。
 type Module struct {
+	// logoutRevoker は、WithLogoutRecord がログアウトの失効と一緒に確定する作用を結んだ失効の操作である。
+	logoutRevoker            sessionports.LogoutRevoker
 	negotiateService         *negotiateusecases.Service
 	negotiateAttemptSecret   []byte
 	automaticNegotiate       bool
@@ -89,7 +91,7 @@ func (m Module) UserDeviceRevoker() trusteddeviceports.UserDeviceRevoker {
 // LogoutSessions は、RP-Initiated Logout がログインセッションを終わらせる操作を返す。
 // SessionManager が未配線なら、組み立て地点は値を渡さない。
 func (m Module) LogoutSessions(emit func(spec.DomainEvent)) sessionusecases.LogoutSessions {
-	return sessionusecases.LogoutSessions{Manager: m.SessionManager, Emit: emit}
+	return sessionusecases.LogoutSessions{Manager: m.SessionManager, Emit: emit, Revoker: m.logoutRevoker}
 }
 
 // UserRisks は、サインインポリシーの評価が利用者のリスクの現在の水準を読む契約を返す。保存先が未配線なら

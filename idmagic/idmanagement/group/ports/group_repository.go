@@ -71,3 +71,11 @@ type DynamicRuleChange func(current *groupdomain.DynamicGroupRule) (*groupdomain
 
 // GroupChange は外部への作用を行わず、排他した集約を検査して変更する。
 type GroupChange func(*groupdomain.Group, []*groupdomain.GroupMember, *groupdomain.DynamicGroupRule) (*groupdomain.Group, error)
+
+// DynamicRuleCommitter は、動的グループの規則の変更と、その規則の再評価のジョブを確定する境界である。
+// 規則だけが確定すると、所属は古い規則のまま残り、後から直す処理もない。
+type DynamicRuleCommitter interface {
+	// CommitDynamicRule は GroupRepository.UpdateDynamicRule と同じ規則で change を当て、書いた規則が有効なら
+	// 再評価のジョブを同じトランザクションで投入する。投入を拒否されたら規則も変えず、その理由を返す。
+	CommitDynamicRule(ctx context.Context, tenantID, groupID string, now time.Time, change DynamicRuleChange) (*groupdomain.DynamicGroupRule, error)
+}

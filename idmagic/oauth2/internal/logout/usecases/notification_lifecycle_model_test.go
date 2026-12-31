@@ -20,7 +20,7 @@ func TestLogoutNotificationLifecycleFollowsTheStateMatrix(t *testing.T) {
 		New: func(t *testing.T) testing_statematrix.Subject {
 			t.Helper()
 			s := &notificationSubject{store: pgstore.NewLogoutNotificationStore(t)}
-			s.id, s.job = startNotification(t, s.store, nil)
+			s.id, s.job = startNotification(t, s.store)
 			return s
 		},
 	}.Check(t)

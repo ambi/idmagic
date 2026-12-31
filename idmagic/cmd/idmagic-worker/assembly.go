@@ -24,6 +24,7 @@ import (
 type workerSchedule struct {
 	Now                   func() time.Time
 	ProvisioningDispatch  time.Duration
+	LogoutDispatch        time.Duration
 	ProvisioningReconcile time.Duration
 	EphemeralSweep        time.Duration
 	SharedSignalsDelivery time.Duration
@@ -33,6 +34,7 @@ func productionSchedule(cfg bootstrap.WorkerConfig) workerSchedule {
 	return workerSchedule{
 		Now:                   clock.Now,
 		ProvisioningDispatch:  2 * time.Second,
+		LogoutDispatch:        2 * time.Second,
 		ProvisioningReconcile: cfg.ProvisioningReconcileInterval,
 		EphemeralSweep:        cfg.EphemeralSweepInterval,
 		SharedSignalsDelivery: cfg.SharedSignalsDeliveryInterval,
@@ -75,6 +77,12 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 	dispatch := deps.Provisioning.Dispatcher(provisioning.DispatchJobs{EnqueuerInTx: jobs.NewEnqueuerInTx, QuotasInTx: tenancy.QuotaRepositoryInTx}, emit)
 	go periodic(ctx, s.ProvisioningDispatch, true, s.Now, "provisioning-dispatch", "provisioning task dispatch failed", func(ctx context.Context, now time.Time) error {
 		_, err := dispatch(ctx, 100, now)
+		return err
+	})
+	// ログアウトの失効と一緒に残した通知の、配送のジョブを投入する。投入できなかった通知は次の周期で再び試す。
+	dispatchLogouts := deps.OAuth2.LogoutDispatcher(oauth2.DispatchJobs{EnqueuerInTx: jobs.NewEnqueuerInTx, QuotasInTx: tenancy.QuotaRepositoryInTx}, emit)
+	go periodic(ctx, s.LogoutDispatch, true, s.Now, "logout-dispatch", "logout notification dispatch failed", func(ctx context.Context, now time.Time) error {
+		_, err := dispatchLogouts(ctx, 100, now)
 		return err
 	})
 	// イベント同期が作らなかった差分を周期ごとにプロビジョニングタスクにする (REQ-PLATFORM-003)。

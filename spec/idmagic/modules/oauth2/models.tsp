@@ -457,7 +457,7 @@ model ClientSession {
 }
 
 
-@doc("一回のバックチャネルログアウトの配送の試行の記録。この記録を作る前に、ローカルのセッションとリフレッシュトークンの失効はすでに確定しており、配送の失敗はそれを元に戻さない。配送そのものは、Jobs の境界づけられたコンテキストの永続ジョブ（`kind=backchannel_logout_delivery`）に委ねる。")
+@doc("一回のバックチャネルログアウトの配送の試行の記録。この記録は、ローカルのセッションの失効と同時に確定する。配送の失敗は、セッションとリフレッシュトークンの失効を元に戻さない。配送そのものは、Jobs の境界づけられたコンテキストの永続ジョブ（`kind=backchannel_logout_delivery`）に委ねる。")
 model LogoutNotification {
   id: string;
   @doc("属するテナント。")
@@ -477,6 +477,12 @@ model LogoutNotification {
   job_id?: string;
   created_at: utcDateTime;
   delivered_at?: utcDateTime;
+  @doc("ログアウトトークンの主体。配送のジョブを関連付けるまでの間だけ持ち、関連付けと同時に消す。旧バージョンが作った通知では空になる。")
+  subject?: string;
+  @doc("ログアウトトークンの発行者。ログアウトの時点の値である。旧バージョンが作った通知では空になる。")
+  issuer?: string;
+  @doc("ログアウトトークンの署名方式。ログアウトの時点の、クライアントの `id_token_signed_response_alg` である。旧バージョンが作った通知では空になる。")
+  signing_algorithm?: string;
 }
 
 

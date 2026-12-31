@@ -97,7 +97,8 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	}
 	idempotencyLedger := idempotency.New(&idempotencypg.Store{Pool: resilientDB}, dataKeysModule.FieldCipher())
 	dataKeysModule.Migrators.Register("http_idempotency_response", idempotencyLedger)
-	authnModule := authentication.NewPostgresModule(resilientDB, dataKeysModule.FieldCipher(), idmanagement.UserWriterInTx)
+	authnModule := authentication.NewPostgresModule(resilientDB, dataKeysModule.FieldCipher(), idmanagement.UserWriterInTx).
+		WithLogoutRecord(resilientDB, recordLogoutInTx)
 	// dataKeysModule.Migrators feeds the data_key_reencryption job:
 	// every owning module registers its FieldMigrator here so Rotate can
 	// enqueue per-migrator backfill jobs and Destroy's gate can verify no

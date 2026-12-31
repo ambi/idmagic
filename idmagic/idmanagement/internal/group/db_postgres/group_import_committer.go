@@ -7,15 +7,12 @@ package db_postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
@@ -47,20 +44,16 @@ func NewGroupImportCommitter(
 	return GroupImportRowCommitter{pool: pool, quotasInTx: quotasInTx, enqueuersInTx: enqueuersInTx, emit: emit, auditInTx: auditInTx}
 }
 
-func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutation groupports.GroupImportRowMutation) error {
+func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutation groupports.GroupImportRowMutation) (err error) {
 	tx, err := c.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	var events []spec.DomainEvent
+	var held jobsports.HeldEvents
 	defer func() {
 		_ = tx.Rollback(ctx)
-		// 拒否の通知も Tx の外で監査へ書けるよう、ロールバック後に発行する。
-		for _, event := range events {
-			if _, refused := event.(*tenancydomain.QuotaExceeded); refused {
-				c.emit(event)
-			}
-		}
+		// 拒否の通知も Tx の外で監査へ書けるよう、Tx が終わった後に発行する。
+		held.Release(err, c.emit)
 	}()
 	if mutation.Delete {
 		if err := commitGroupImportDeletion(ctx, tx, c.quotasInTx(tx), c.auditInTx(tx), mutation); err != nil {
@@ -85,18 +78,12 @@ func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutat
 	// 規則のバージョンが上がった行は、新バージョンの評価を同じトランザクションへ投入する。別の
 	// 経路にすると、行が確定したのに再評価だけが失われる窓ができる。
 	if mutation.ReconcileGroupID != "" {
-		enqueuer := c.enqueuersInTx(tx, c.quotasInTx(tx), func(event spec.DomainEvent) { events = append(events, event) })
-		if err := enqueueGroupReconcileInTx(ctx, enqueuer, mutation); err != nil {
+		enqueuer := c.enqueuersInTx(tx, c.quotasInTx(tx), held.Hold)
+		if err := enqueueReconcile(ctx, enqueuer, mutation.After.TenantID, mutation.ReconcileGroupID, mutation.ReconcileVersion, mutation.Now); err != nil {
 			return err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	for _, event := range events {
-		c.emit(event)
-	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func commitGroupImportDeletion(ctx context.Context, tx pgx.Tx, quotas tenantports.QuotaRepository, audit auditports.AuditEventWriter, mutation groupports.GroupImportRowMutation) error {
@@ -183,23 +170,6 @@ func writeGroupImportAudit(ctx context.Context, writer auditports.AuditEventWrit
 			"removedMemberships": len(mutation.RemovedMemberships),
 		},
 	}, mutation.ActorUserID)
-}
-
-// enqueueGroupReconcileInTx は再評価ジョブを行と同じトランザクションへ入れる。
-// レーン、既定値、重複排除と active_jobs の確認は Jobs の操作が担う。
-func enqueueGroupReconcileInTx(ctx context.Context, enqueuer jobsports.Enqueuer, mutation groupports.GroupImportRowMutation) error {
-	params, err := json.Marshal(map[string]any{
-		"group_id": mutation.ReconcileGroupID, "rule_version": mutation.ReconcileVersion,
-	})
-	if err != nil {
-		return err
-	}
-	dedupKey := fmt.Sprintf("dynamic-group:%s:v%d", mutation.ReconcileGroupID, mutation.ReconcileVersion)
-	_, err = enqueuer.Enqueue(ctx, jobsports.EnqueueInput{
-		TenantID: mutation.After.TenantID, Kind: jobsdomain.KindDynamicGroupReconcile,
-		Params: params, DedupKey: &dedupKey,
-	}, mutation.Now)
-	return err
 }
 
 var _ groupports.GroupImportRowCommitter = GroupImportRowCommitter{}

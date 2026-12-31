@@ -14,78 +14,160 @@ import (
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/logging"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
-type EnqueueFunc func(context.Context, jobsports.EnqueueInput, time.Time) (*jobsdomain.Job, error)
+// EndedSession は、ログアウトで失効したログインセッションである。
+type EndedSession struct {
+	TenantID string
+	Sid      string
+	Subject  string
+	Issuer   string
+	At       time.Time
+}
 
-type StartBackChannelLogoutDeps struct {
+// RecordLogoutStores は、失効と同じトランザクションに参加する保存先である。
+type RecordLogoutStores struct {
 	ClientSessions logoutports.ClientSessionStore
 	Clients        clientports.OAuth2ClientRepository
 	Notifications  logoutports.LogoutNotificationStore
-	Enqueue        EnqueueFunc
-	NewID          func() (string, error)
 }
 
-func StartBackChannelLogout(ctx context.Context, deps StartBackChannelLogoutDeps, sid, subject, issuer string, now time.Time) ([]*logoutdomain.LogoutNotification, error) {
-	if deps.ClientSessions == nil || deps.Clients == nil || deps.Notifications == nil || deps.Enqueue == nil {
-		return nil, errors.New("logout: incomplete back-channel dependencies")
+// RecordLogoutDeps は RecordLogoutNotifications の依存である。
+type RecordLogoutDeps struct {
+	// Isolate は、run が失敗したときに run の書き込みだけを取り消し、外側のトランザクションを続けられるようにする。
+	Isolate func(ctx context.Context, run func(RecordLogoutStores) error) error
+	NewID   func() (string, error)
+}
+
+// RecordLogoutNotifications は、session に参加した backchannel_logout_uri を持つクライアントごとに Pending の通知を残す。
+// 配送のジョブは DispatchLogoutNotifications が投入する。
+// 通知を残せないことを理由に失効を取り消さないので、失敗は記録し、残りのクライアントを続ける。
+func RecordLogoutNotifications(ctx context.Context, deps RecordLogoutDeps, session EndedSession) {
+	var participants []*logoutdomain.ClientSession
+	if err := deps.Isolate(ctx, func(stores RecordLogoutStores) (err error) {
+		participants, err = stores.ClientSessions.ListBySid(ctx, session.TenantID, session.Sid)
+		return err
+	}); err != nil {
+		logging.Error(ctx, "oauth2: back-channel logout targets could not be read", "error", err, "sid", session.Sid)
+		return
 	}
-	newID := deps.NewID
-	if newID == nil {
-		newID = spec.NewUUIDv4
+	for _, participant := range participants {
+		if err := deps.Isolate(ctx, func(stores RecordLogoutStores) error {
+			return recordLogoutNotification(ctx, stores, deps.NewID, session, participant.ClientID)
+		}); err != nil {
+			logging.Error(ctx, "oauth2: back-channel logout notification could not be recorded", "error", err, "sid", session.Sid, "client_id", participant.ClientID)
+		}
 	}
-	tenantID := tenantports.TenantID(ctx)
-	sessions, err := deps.ClientSessions.ListBySid(ctx, tenantID, sid)
+}
+
+func recordLogoutNotification(ctx context.Context, stores RecordLogoutStores, newID func() (string, error), session EndedSession, clientID string) error {
+	client, err := stores.Clients.FindByID(ctx, session.TenantID, clientID)
 	if err != nil {
-		return nil, fmt.Errorf("logout: list client sessions: %w", err)
+		return fmt.Errorf("logout: find client: %w", err)
 	}
-	created := make([]*logoutdomain.LogoutNotification, 0, len(sessions))
-	for _, session := range sessions {
-		client, findErr := deps.Clients.FindByID(ctx, tenantID, session.ClientID)
-		if findErr != nil {
-			return nil, fmt.Errorf("logout: find client %q: %w", session.ClientID, findErr)
-		}
-		if client == nil || client.BackChannelLogoutURI == nil {
-			continue
-		}
-		alg, err := client.IDTokenSigningAlgorithm()
+	if client == nil || client.BackChannelLogoutURI == nil {
+		return nil
+	}
+	alg, err := client.IDTokenSigningAlgorithm()
+	if err != nil {
+		return fmt.Errorf("logout: client signing algorithm: %w", err)
+	}
+	id, err := newID()
+	if err != nil {
+		return fmt.Errorf("logout: create notification id: %w", err)
+	}
+	jti, err := newID()
+	if err != nil {
+		return fmt.Errorf("logout: create logout token jti: %w", err)
+	}
+	return stores.Notifications.Create(ctx, &logoutdomain.LogoutNotification{
+		ID: id, TenantID: session.TenantID, Sid: session.Sid, ClientID: client.ClientID,
+		LogoutTokenJTI: jti, TargetURI: *client.BackChannelLogoutURI,
+		State: logoutdomain.LogoutNotificationPending, CreatedAt: session.At,
+		Subject: session.Subject, Issuer: session.Issuer, SigningAlgorithm: alg,
+	})
+}
+
+// JobLinker は、投入したジョブを通知へ関連付ける。
+type JobLinker interface {
+	LinkJob(ctx context.Context, tenantID, id, jobID string) (bool, error)
+}
+
+// DispatchTransaction は、run が受け取る投入と関連付けを一つのトランザクションで確定する。
+// run がエラーを返すと、ジョブと active_jobs の加算を残さずに同じエラーを返す。投入のイベントは確定の後に発行する。
+type DispatchTransaction func(ctx context.Context, run func(jobsports.Enqueuer, JobLinker) error) error
+
+// DispatchLogoutDeps は DispatchLogoutNotifications の依存である。
+type DispatchLogoutDeps struct {
+	Notifications logoutports.LogoutNotificationStore
+	InTransaction DispatchTransaction
+}
+
+// errLinkedElsewhere は、別の worker が先に関連付けたので、自身の投入を巻き戻すことを表す。
+var errLinkedElsewhere = errors.New("logout: the notification was linked by another worker")
+
+// DispatchLogoutNotifications は、配送のジョブを持たない通知のジョブを limit 件まで投入し、投入した件数を返す。
+// 失敗した通知は次の実行に残し、ほかの通知を続ける。失敗はまとめて返す。
+// クォータで拒否されたテナントは、この実行の残りの通知を読み飛ばす。
+func DispatchLogoutNotifications(ctx context.Context, deps DispatchLogoutDeps, limit int, now time.Time) (dispatched int, err error) {
+	var after *logoutdomain.LogoutNotification
+	var failures []error
+	full := map[string]bool{}
+	for dispatched < limit {
+		page, err := deps.Notifications.ListUndispatched(ctx, after, limit)
 		if err != nil {
-			return nil, fmt.Errorf("logout: client signing algorithm: %w", err)
+			return dispatched, errors.Join(append(failures, fmt.Errorf("logout: list undispatched notifications: %w", err))...)
 		}
-		notificationID, idErr := newID()
-		if idErr != nil {
-			return nil, fmt.Errorf("logout: create notification id: %w", idErr)
+		if len(page) == 0 {
+			break
 		}
-		jti, idErr := newID()
-		if idErr != nil {
-			return nil, fmt.Errorf("logout: create logout token jti: %w", idErr)
+		for _, notification := range page {
+			after = notification
+			if dispatched == limit {
+				break
+			}
+			if full[notification.TenantID] {
+				continue
+			}
+			err := dispatchLogoutNotification(ctx, deps.InTransaction, notification, now)
+			if errors.Is(err, errLinkedElsewhere) {
+				continue
+			}
+			if err != nil {
+				_, full[notification.TenantID] = errors.AsType[*tenancydomain.QuotaExceededError](err)
+				failures = append(failures, fmt.Errorf("logout: dispatch notification %s: %w", notification.ID, err))
+				continue
+			}
+			dispatched++
 		}
-		notification := &logoutdomain.LogoutNotification{
-			ID: notificationID, TenantID: tenantID, Sid: sid, ClientID: client.ClientID,
-			LogoutTokenJTI: jti, TargetURI: *client.BackChannelLogoutURI,
-			State: logoutdomain.LogoutNotificationPending, CreatedAt: now,
-		}
-		if saveErr := deps.Notifications.Create(ctx, notification); saveErr != nil {
-			return nil, fmt.Errorf("logout: save notification: %w", saveErr)
-		}
-		params, marshalErr := json.Marshal(logoutports.BackChannelLogoutJobParams{NotificationID: notification.ID, Subject: subject, Issuer: issuer, SigningAlgorithm: alg})
-		if marshalErr != nil {
-			return nil, fmt.Errorf("logout: encode job params: %w", marshalErr)
-		}
-		dedupKey := "logout-notification:" + notification.ID
-		job, enqueueErr := deps.Enqueue(ctx, jobsports.EnqueueInput{TenantID: tenantID, Kind: logoutdomain.KindBackChannelLogoutDelivery, Params: params, DedupKey: &dedupKey}, now)
-		if enqueueErr != nil {
-			return nil, fmt.Errorf("logout: enqueue delivery: %w", enqueueErr)
-		}
-		notification.JobID = &job.ID
-		if saveErr := deps.Notifications.LinkJob(ctx, tenantID, notification.ID, job.ID); saveErr != nil {
-			return nil, fmt.Errorf("logout: save notification job: %w", saveErr)
-		}
-		created = append(created, notification)
 	}
-	return created, nil
+	return dispatched, errors.Join(failures...)
+}
+
+func dispatchLogoutNotification(ctx context.Context, inTransaction DispatchTransaction, notification *logoutdomain.LogoutNotification, now time.Time) error {
+	params, err := json.Marshal(logoutports.BackChannelLogoutJobParams{
+		NotificationID: notification.ID, Subject: notification.Subject, Issuer: notification.Issuer, SigningAlgorithm: notification.SigningAlgorithm,
+	})
+	if err != nil {
+		return err
+	}
+	dedupKey := "logout-notification:" + notification.ID
+	return inTransaction(ctx, func(jobs jobsports.Enqueuer, notifications JobLinker) error {
+		job, err := jobs.Enqueue(ctx, jobsports.EnqueueInput{
+			TenantID: notification.TenantID, Kind: logoutdomain.KindBackChannelLogoutDelivery, Params: params, DedupKey: &dedupKey,
+		}, now)
+		if err != nil {
+			return err
+		}
+		linked, err := notifications.LinkJob(ctx, notification.TenantID, notification.ID, job.ID)
+		if err == nil && !linked {
+			return errLinkedElsewhere
+		}
+		return err
+	})
 }
 
 type FrontChannelLogoutDeps struct {

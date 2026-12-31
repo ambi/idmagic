@@ -18,6 +18,8 @@ import (
 	userpg "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_postgres"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -119,6 +121,16 @@ func NewUserImportRowCommitter(tb testing.TB, quotasInTx func(pgx.Tx) tenantport
 	tb.Helper()
 	return userpg.NewUserImportCommitter(DB(tb), quotasInTx, DiscardAuditInTx,
 		func(pgx.Tx) userports.PasswordHistoryWriter { return discardPasswordHistory{} })
+}
+
+// NewDynamicRuleCommitter は、規則の変更と再評価のジョブを本番と同じトランザクションで確定し、イベントを捨てる。
+// quotasInTx には tenancy.QuotaRepositoryInTx、enqueuersInTx には jobs.NewEnqueuerInTx を渡す。
+func NewDynamicRuleCommitter(
+	tb testing.TB, quotasInTx func(pgx.Tx) tenantports.QuotaRepository,
+	enqueuersInTx func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer,
+) groupports.DynamicRuleCommitter {
+	tb.Helper()
+	return grouppg.NewDynamicRuleCommitter(DB(tb), quotasInTx, enqueuersInTx, func(spec.DomainEvent) {})
 }
 
 type discardPasswordHistory struct{}

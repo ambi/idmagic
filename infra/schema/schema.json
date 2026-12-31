@@ -7908,6 +7908,21 @@
           "name": "delivered_at",
           "type": "timestamp with time zone",
           "nullable": true
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "issuer",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "signing_algorithm",
+          "type": "text",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -7926,6 +7941,15 @@
           "columns": [
             "tenant_id",
             "sid"
+          ]
+        },
+        {
+          "name": "oauth2_logout_notifications_undispatched_idx",
+          "def": "CREATE INDEX oauth2_logout_notifications_undispatched_idx ON public.oauth2_logout_notifications USING btree (created_at, id) WHERE ((state = 'Pending'::text) AND (job_id IS NULL))",
+          "table": "public.oauth2_logout_notifications",
+          "columns": [
+            "created_at",
+            "id"
           ]
         }
       ],

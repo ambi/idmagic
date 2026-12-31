@@ -94,7 +94,9 @@ type Querier interface {
 	LinkApplication(ctx context.Context, arg LinkApplicationParams) error
 	LinkAuthorizationCodeAccessToken(ctx context.Context, arg LinkAuthorizationCodeAccessTokenParams) (int64, error)
 	LinkAuthorizationCodeFamily(ctx context.Context, arg LinkAuthorizationCodeFamilyParams) (int64, error)
-	LinkLogoutNotificationJob(ctx context.Context, arg LinkLogoutNotificationJobParams) error
+	// 別の worker が先に関連付けた通知を変えない。
+	// 主体はジョブの引数へ渡し終えたので、通知には残さない。
+	LinkLogoutNotificationJob(ctx context.Context, arg LinkLogoutNotificationJobParams) (int64, error)
 	ListAgentDelegationsByTenantPage(ctx context.Context, arg ListAgentDelegationsByTenantPageParams) ([]*ListAgentDelegationsByTenantPageRow, error)
 	ListAgentDelegationsByTenantPageAfter(ctx context.Context, arg ListAgentDelegationsByTenantPageAfterParams) ([]*ListAgentDelegationsByTenantPageAfterRow, error)
 	ListAgentDelegationsByTenantPageBefore(ctx context.Context, arg ListAgentDelegationsByTenantPageBeforeParams) ([]*ListAgentDelegationsByTenantPageBeforeRow, error)
@@ -125,6 +127,8 @@ type Querier interface {
 	ListMcpResourceServersByClient(ctx context.Context, arg ListMcpResourceServersByClientParams) ([]*McpResourceServer, error)
 	ListMcpResourceServersByTenant(ctx context.Context, tenantID string) ([]*McpResourceServer, error)
 	ListPendingApprovalRequestsForUser(ctx context.Context, arg ListPendingApprovalRequestsForUserParams) ([]*ListPendingApprovalRequestsForUserRow, error)
+	// 発行者を持たない通知は、ログアウトの要求の中でジョブを投入する旧バージョンが作ったものなので除く。
+	ListUndispatchedLogoutNotifications(ctx context.Context, arg ListUndispatchedLogoutNotificationsParams) ([]*Oauth2LogoutNotification, error)
 	// 同じ利用者への評価の起票を直列にし、重複と件数の上限を確かめてから書く (REQ-OAUTH2-093)。
 	LockApprovalRequestsForUser(ctx context.Context, arg LockApprovalRequestsForUserParams) error
 	// tx 内の read-modify-write を直列化するための行ロック取得。

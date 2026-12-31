@@ -15,25 +15,29 @@ import (
 const createLogoutNotification = `-- name: CreateLogoutNotification :exec
 INSERT INTO oauth2_logout_notifications (
     id, tenant_id, sid, client_id, logout_token_jti, target_uri, state,
-    attempts, last_error, job_id, created_at, delivered_at
+    attempts, last_error, job_id, created_at, delivered_at,
+    subject, issuer, signing_algorithm
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
 `
 
 type CreateLogoutNotificationParams struct {
-	ID             string
-	TenantID       string
-	Sid            string
-	ClientID       string
-	LogoutTokenJti string
-	TargetUri      string
-	State          string
-	Attempts       int64
-	LastError      pgtype.Text
-	JobID          pgtype.UUID
-	CreatedAt      time.Time
-	DeliveredAt    pgtype.Timestamptz
+	ID               string
+	TenantID         string
+	Sid              string
+	ClientID         string
+	LogoutTokenJti   string
+	TargetUri        string
+	State            string
+	Attempts         int64
+	LastError        pgtype.Text
+	JobID            pgtype.UUID
+	CreatedAt        time.Time
+	DeliveredAt      pgtype.Timestamptz
+	Subject          pgtype.Text
+	Issuer           pgtype.Text
+	SigningAlgorithm pgtype.Text
 }
 
 func (q *Queries) CreateLogoutNotification(ctx context.Context, arg CreateLogoutNotificationParams) error {
@@ -50,13 +54,17 @@ func (q *Queries) CreateLogoutNotification(ctx context.Context, arg CreateLogout
 		arg.JobID,
 		arg.CreatedAt,
 		arg.DeliveredAt,
+		arg.Subject,
+		arg.Issuer,
+		arg.SigningAlgorithm,
 	)
 	return err
 }
 
 const findLogoutNotificationByID = `-- name: FindLogoutNotificationByID :one
 SELECT id, tenant_id, sid, client_id, logout_token_jti, target_uri, state,
-       attempts, last_error, job_id, created_at, delivered_at
+       attempts, last_error, job_id, created_at, delivered_at,
+       subject, issuer, signing_algorithm
 FROM oauth2_logout_notifications
 WHERE tenant_id = $1 AND id = $2
 `
@@ -82,23 +90,32 @@ func (q *Queries) FindLogoutNotificationByID(ctx context.Context, arg FindLogout
 		&i.JobID,
 		&i.CreatedAt,
 		&i.DeliveredAt,
+		&i.Subject,
+		&i.Issuer,
+		&i.SigningAlgorithm,
 	)
 	return &i, err
 }
 
-const linkLogoutNotificationJob = `-- name: LinkLogoutNotificationJob :exec
-UPDATE oauth2_logout_notifications SET job_id = $3 WHERE tenant_id = $1 AND id = $2
+const linkLogoutNotificationJob = `-- name: LinkLogoutNotificationJob :execrows
+UPDATE oauth2_logout_notifications SET job_id = $1, subject = NULL
+WHERE tenant_id = $2 AND id = $3 AND state = 'Pending' AND job_id IS NULL
 `
 
 type LinkLogoutNotificationJobParams struct {
+	JobID    pgtype.UUID
 	TenantID string
 	ID       string
-	JobID    pgtype.UUID
 }
 
-func (q *Queries) LinkLogoutNotificationJob(ctx context.Context, arg LinkLogoutNotificationJobParams) error {
-	_, err := q.db.Exec(ctx, linkLogoutNotificationJob, arg.TenantID, arg.ID, arg.JobID)
-	return err
+// 別の worker が先に関連付けた通知を変えない。
+// 主体はジョブの引数へ渡し終えたので、通知には残さない。
+func (q *Queries) LinkLogoutNotificationJob(ctx context.Context, arg LinkLogoutNotificationJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkLogoutNotificationJob, arg.JobID, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listClientSessionsBySid = `-- name: ListClientSessionsBySid :many
@@ -128,6 +145,60 @@ func (q *Queries) ListClientSessionsBySid(ctx context.Context, arg ListClientSes
 			&i.ClientID,
 			&i.FirstIssuedAt,
 			&i.LastIssuedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUndispatchedLogoutNotifications = `-- name: ListUndispatchedLogoutNotifications :many
+SELECT id, tenant_id, sid, client_id, logout_token_jti, target_uri, state,
+       attempts, last_error, job_id, created_at, delivered_at,
+       subject, issuer, signing_algorithm
+FROM oauth2_logout_notifications
+WHERE state = 'Pending' AND job_id IS NULL AND issuer IS NOT NULL
+  AND (created_at, id) > ($1::timestamptz, $2::uuid)
+ORDER BY created_at, id
+LIMIT $3
+`
+
+type ListUndispatchedLogoutNotificationsParams struct {
+	AfterCreatedAt time.Time
+	AfterID        string
+	PageLimit      int32
+}
+
+// 発行者を持たない通知は、ログアウトの要求の中でジョブを投入する旧バージョンが作ったものなので除く。
+func (q *Queries) ListUndispatchedLogoutNotifications(ctx context.Context, arg ListUndispatchedLogoutNotificationsParams) ([]*Oauth2LogoutNotification, error) {
+	rows, err := q.db.Query(ctx, listUndispatchedLogoutNotifications, arg.AfterCreatedAt, arg.AfterID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Oauth2LogoutNotification
+	for rows.Next() {
+		var i Oauth2LogoutNotification
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Sid,
+			&i.ClientID,
+			&i.LogoutTokenJti,
+			&i.TargetUri,
+			&i.State,
+			&i.Attempts,
+			&i.LastError,
+			&i.JobID,
+			&i.CreatedAt,
+			&i.DeliveredAt,
+			&i.Subject,
+			&i.Issuer,
+			&i.SigningAlgorithm,
 		); err != nil {
 			return nil, err
 		}

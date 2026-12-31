@@ -27,6 +27,7 @@ import (
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
@@ -46,6 +47,8 @@ func RegisterJobHandlers(registry jobsports.HandlerRegistrar, deps JobHandlerDep
 // Module は oauth2 context が所有する repository の束。bootstrap は永続化 backend
 // これらを組み立て、Module へ渡すだけでよい。
 type Module struct {
+	// pool は、ログアウトの通知とジョブを一つのトランザクションで確定するために使う。
+	pool            postgres.DB
 	metadataClients *cimdhttp.ClientRepositoryWithCIMD
 	// mcpMetadata は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。nil なら本番の
 	// safehttp のクライアントを使う。

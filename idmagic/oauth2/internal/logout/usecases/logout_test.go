@@ -4,7 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -45,9 +47,16 @@ type notificationStore struct {
 	items map[string]*logoutdomain.LogoutNotification
 }
 
-func (s *notificationStore) LinkJob(_ context.Context, _, id, jobID string) error {
+func (s *notificationStore) ListUndispatched(context.Context, *logoutdomain.LogoutNotification, int) ([]*logoutdomain.LogoutNotification, error) {
+	return nil, errors.New("notificationStore は投入の対象を並べない")
+}
+
+func (s *notificationStore) LinkJob(_ context.Context, _, id, jobID string) (bool, error) {
+	if s.items[id].JobID != nil {
+		return false, nil
+	}
 	s.items[id].JobID = &jobID
-	return nil
+	return true, nil
 }
 
 func (s *notificationStore) RecordAttempt(ctx context.Context, n *logoutdomain.LogoutNotification) (bool, error) {
@@ -79,8 +88,19 @@ func testClient(id string) *clientdomain.OAuth2Client {
 	return &clientdomain.OAuth2Client{TenantID: tenancydomain.DefaultTenantID, ClientID: id, ClientType: spec.ClientPublic, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, TokenEndpointAuthMethod: clientdomain.AuthMethodNone, Scope: "openid", CreatedAt: time.Now().UTC()}
 }
 
-//spec:covers REQ-OAUTH2-025, EX-OAUTH2-025-01: ローカルログアウト後に、backchannel_logout_uri を登録した参加済み RP ごとの LogoutNotification とジョブを作る。
-func TestStartBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
+// recordNotifications は、失敗を取り消す保存先を使わずに通知を残す。
+func recordNotifications(ctx context.Context, stores logoutusecases.RecordLogoutStores, sid string) {
+	logoutusecases.RecordLogoutNotifications(ctx, logoutusecases.RecordLogoutDeps{
+		NewID:   spec.NewUUIDv4,
+		Isolate: func(_ context.Context, run func(logoutusecases.RecordLogoutStores) error) error { return run(stores) },
+	}, logoutusecases.EndedSession{
+		TenantID: tenancydomain.DefaultTenantID, Sid: sid, Subject: "alice",
+		Issuer: "https://idp.example/realms/default", At: time.Unix(1_700_000_000, 0).UTC(),
+	})
+}
+
+//spec:covers REQ-OAUTH2-025, EX-OAUTH2-025-01: backchannel_logout_uri を登録した参加済み RP ごとに、主体、発行者、署名アルゴリズムを持つ Pending の LogoutNotification を残す。
+func TestRecordLogoutNotifications_REQ_OAUTH2_025(t *testing.T) {
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "https://idp.example", "/realms/default")
 	clients := pgstore.NewClientRepository(t)
 	first := testClient("00000000-0000-4000-8000-000000000001")
@@ -93,38 +113,24 @@ func TestStartBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
 	clients.Seed(ignored)
 	sessions := &clientSessionStore{sessions: []logoutdomain.ClientSession{{TenantID: tenancydomain.DefaultTenantID, Sid: "10000000-0000-4000-8000-000000000001", ClientID: first.ClientID}, {TenantID: tenancydomain.DefaultTenantID, Sid: "10000000-0000-4000-8000-000000000001", ClientID: second.ClientID}, {TenantID: tenancydomain.DefaultTenantID, Sid: "10000000-0000-4000-8000-000000000001", ClientID: ignored.ClientID}}}
 	notifications := &notificationStore{}
-	ids := []string{"20000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000001", "20000000-0000-4000-8000-000000000002", "30000000-0000-4000-8000-000000000002"}
-	var jobs []jobsports.EnqueueInput
-	created, err := logoutusecases.StartBackChannelLogout(ctx, logoutusecases.StartBackChannelLogoutDeps{ClientSessions: sessions, Clients: clients, Notifications: notifications, NewID: func() (string, error) { id := ids[0]; ids = ids[1:]; return id, nil }, Enqueue: func(_ context.Context, input jobsports.EnqueueInput, _ time.Time) (*jobsdomain.Job, error) {
-		jobs = append(jobs, input)
-		return &jobsdomain.Job{ID: fmt.Sprintf("40000000-0000-4000-8000-%012d", len(jobs))}, nil
-	}}, "10000000-0000-4000-8000-000000000001", "alice", "https://idp.example/realms/default", time.Unix(1_700_000_000, 0).UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(created) != 2 || len(jobs) != 2 || len(notifications.items) != 2 {
-		t.Fatalf("created=%d jobs=%d notifications=%d", len(created), len(jobs), len(notifications.items))
-	}
-	for _, input := range jobs {
-		var params logoutports.BackChannelLogoutJobParams
-		if err := json.Unmarshal(input.Params, &params); err != nil {
-			t.Fatal(err)
-		}
-		if input.Kind != logoutdomain.KindBackChannelLogoutDelivery || params.Subject != "alice" {
-			t.Fatalf("unexpected job: %+v %+v", input, params)
-		}
-	}
+	recordNotifications(ctx, logoutusecases.RecordLogoutStores{ClientSessions: sessions, Clients: clients, Notifications: notifications}, "10000000-0000-4000-8000-000000000001")
+	targets := map[string]string{}
 	for _, n := range notifications.items {
-		if n.State != logoutdomain.LogoutNotificationPending || n.LogoutTokenJTI == "" || n.JobID == nil {
+		if n.State != logoutdomain.LogoutNotificationPending || n.LogoutTokenJTI == "" || n.JobID != nil ||
+			n.Subject != "alice" || n.Issuer != "https://idp.example/realms/default" || n.SigningAlgorithm != signingdomain.SigAlgPS256 {
 			t.Fatalf("unexpected notification: %+v", n)
 		}
+		targets[n.ClientID] = n.TargetURI
+	}
+	if want := map[string]string{first.ClientID: "https://rp-1.example/logout", second.ClientID: "https://rp-2.example/logout"}; !maps.Equal(targets, want) {
+		t.Fatalf("targets=%v, want %v", targets, want)
 	}
 }
 
 // 通知の識別子とも別の値になることを固定する。RP が jti だけでリプレイを判定できる条件である。
 //
 //spec:covers OIDC-BACKCHANNEL-REPLAY: 1 度のログアウトが作る通知どうしで jti が重複せず、
-func TestStartBackChannelLogoutIssuesUniqueJTI_OIDC_BACKCHANNEL_REPLAY(t *testing.T) {
+func TestRecordLogoutNotificationsIssuesUniqueJTI_OIDC_BACKCHANNEL_REPLAY(t *testing.T) {
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "https://idp.example", "/realms/default")
 	clients := pgstore.NewClientRepository(t)
 	sessions := &clientSessionStore{}
@@ -134,13 +140,9 @@ func TestStartBackChannelLogoutIssuesUniqueJTI_OIDC_BACKCHANNEL_REPLAY(t *testin
 		clients.Seed(client)
 		sessions.sessions = append(sessions.sessions, logoutdomain.ClientSession{TenantID: tenancydomain.DefaultTenantID, Sid: "10000000-0000-4000-8000-000000000001", ClientID: id})
 	}
-	// NewID を渡さず、本番の配線と同じ識別子生成を通す。
-	created, err := logoutusecases.StartBackChannelLogout(ctx, logoutusecases.StartBackChannelLogoutDeps{ClientSessions: sessions, Clients: clients, Notifications: &notificationStore{}, Enqueue: func(_ context.Context, _ jobsports.EnqueueInput, _ time.Time) (*jobsdomain.Job, error) {
-		return &jobsdomain.Job{ID: "40000000-0000-4000-8000-000000000001"}, nil
-	}}, "10000000-0000-4000-8000-000000000001", "alice", "https://idp.example/realms/default", time.Unix(1_700_000_000, 0).UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
+	notifications := &notificationStore{}
+	recordNotifications(ctx, logoutusecases.RecordLogoutStores{ClientSessions: sessions, Clients: clients, Notifications: notifications}, "10000000-0000-4000-8000-000000000001")
+	created := slices.Collect(maps.Values(notifications.items))
 	if len(created) != 2 {
 		t.Fatalf("created=%d", len(created))
 	}

@@ -12,7 +12,6 @@ import (
 
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
-	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -278,7 +277,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	// 「バージョンが上がってから再評価が終わるまで」という具体例の言う瞬間が消える。
 	// production は job を挟むので、こちらが本来の形である。
 	deferred := deps
-	deferred.Jobs = testJobEnqueuer(t, jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo)
+	deferred.Rules = testRuleCommitter(t)
 	updated, err := groupusecases.UpdateDynamicGroupRule(
 		ctx, deferred, "admin", pgstore.ID("g1"), `user.department == "Engineering" || user.department == "Sales"`,
 		now.Add(time.Hour),

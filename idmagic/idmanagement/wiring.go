@@ -64,6 +64,9 @@ func (m Module) WithPostgresImports(pool postgres.DB, d PostgresImportDeps) Modu
 	m.newGroupImportCommitter = func(enqueuersInTx func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, emit func(spec.DomainEvent)) groupports.GroupImportRowCommitter {
 		return grouppostgres.NewGroupImportCommitter(pool, d.QuotasInTx, enqueuersInTx, emit, d.AuditInTx)
 	}
+	m.newDynamicRuleCommitter = func(enqueuersInTx func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, emit func(spec.DomainEvent)) groupports.DynamicRuleCommitter {
+		return grouppostgres.NewDynamicRuleCommitter(pool, d.QuotasInTx, enqueuersInTx, emit)
+	}
 	m.GroupMembershipImportCommitter = grouppostgres.NewGroupMembershipImportRowCommitter(pool, d.AuditInTx)
 	return m
 }
@@ -271,6 +274,8 @@ type RouteDeps struct {
 	Notifier            notificationports.Notifier
 	JobRepo             jobsports.JobRepository
 	JobEnqueuer         jobsports.Enqueuer
+	// EnqueuerInTx は、動的グループの規則の変更と同じトランザクションで再評価を投入する投入器を作る。
+	EnqueuerInTx func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer
 	// JobCanceler はデータエクスポートの取り消しで、遷移、active_jobs の減算、JobCanceled の発行を Jobs に任せる。
 	JobCanceler jobsports.Canceler
 }
@@ -292,7 +297,13 @@ func (m Module) httpDeps(d RouteDeps) idmhttp.Deps {
 	if d.UserCredentials == nil || d.ValidateInitialPassword == nil || d.AccountIdentity == nil {
 		panic("identity routes require credential deletion, password validation, and account identity")
 	}
+	// トランザクションに参加する操作を持たない構成では、規則の変更の後にその場で再評価する。
+	var dynamicRules groupports.DynamicRuleCommitter
+	if m.newDynamicRuleCommitter != nil && d.EnqueuerInTx != nil {
+		dynamicRules = m.newDynamicRuleCommitter(d.EnqueuerInTx, d.Emit)
+	}
 	return idmhttp.Deps{
+		DynamicRules:              dynamicRules,
 		TenantRepo:                d.TenantRepo,
 		Deps:                      d.Deps,
 		Authenticator:             d.Authenticator,
