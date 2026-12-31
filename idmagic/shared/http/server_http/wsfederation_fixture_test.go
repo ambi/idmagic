@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
@@ -116,16 +118,16 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 	keys, certificate := wsfedSigner(t)
 	deps := httpadapter.Deps{
 		Issuer: wsfedIssuer, Contract: spec.CurrentRuntimeContract(),
-		Emit:                 func(event spec.DomainEvent) { *captured = append(*captured, event) },
-		WsFederation:         module,
-		UserRepo:             identity.UserRepo,
-		AttrSchemaRepo:       identity.AttrSchemaRepo,
-		PasswordHasher:       hasher,
-		SentinelPasswordHash: sentinel,
-		OAuth2:               oauth2.Module{ClientAssertionReplayStore: oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore},
-		SigningKeys:          keys,
-		FederationSigner:     keys.FederationSigner(),
-		AuthnResolver:        wsfedResolver{current: &authn},
+		Emit:           func(event spec.DomainEvent) { *captured = append(*captured, event) },
+		WsFederation:   module,
+		UserRepo:       identity.UserRepo,
+		AttrSchemaRepo: identity.AttrSchemaRepo,
+		Authentication: authentication.Module{
+			PasswordHasher: hasher, SentinelPasswordHash: sentinel, AuthnResolver: wsfedResolver{current: &authn},
+		},
+		OAuth2:           oauth2.Module{ClientAssertionReplayStore: oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore},
+		SigningKeys:      keys,
+		FederationSigner: keys.FederationSigner(),
 	}
 	for _, apply := range configure {
 		apply(&deps)
@@ -198,7 +200,7 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 				t.Fatal(err)
 			}
 		}
-		d.AuthnResolver = wsfedResolver{current: &current}
+		d.Authentication.AuthnResolver = wsfedResolver{current: &current}
 		if configure != nil {
 			configure(d)
 		}

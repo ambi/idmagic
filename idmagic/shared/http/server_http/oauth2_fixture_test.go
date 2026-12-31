@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
@@ -117,7 +119,7 @@ func newAuthorizeTestServer(
 		UserRepo: userRepo,
 	}
 	if authn != nil {
-		deps.AuthnResolver = &fakeAuthnResolver{ctx: authn}
+		deps.Authentication.AuthnResolver = &fakeAuthnResolver{ctx: authn}
 	}
 	for _, option := range options {
 		option(&deps)
@@ -197,10 +199,10 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, DeviceCodeStore: deviceStore, RefreshStore: oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore,
 		},
-		AuthnResolver: authn,
-		KeyStore:      keyStore,
-		TokenIssuer:   tokenIssuer,
-		UserRepo:      userRepo,
+		Authentication: authentication.Module{AuthnResolver: authn},
+		KeyStore:       keyStore,
+		TokenIssuer:    tokenIssuer,
+		UserRepo:       userRepo,
 	}
 	// default tenant をシード
 	mustSave(t, testing_tenant.Put(context.Background(), deps.TenantRepo, &tenancydomain.Tenant{

@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -106,7 +108,7 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 	Register(e, Deps{
 		Issuer: systemConsoleOrigin, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, TenantBaseDomain: "idp.test", Emit: emit,
-		UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: controlPlaneAuditActor},
+		UserRepo: users, Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: controlPlaneAuditActor}},
 		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo},
 		Audit:   audit.Module{AuditEventRepo: auditStore},
 	})

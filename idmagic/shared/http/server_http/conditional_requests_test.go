@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -90,7 +92,8 @@ func TestConditionalAdminResources(t *testing.T) {
 	Register(e, Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), Tenancy: tenants, TenantRepo: tenants.TenantRepo,
 		IdManagement: identity, Application: apps, SignInPolicy: policies, OAuth2: oauth,
-		AuthnResolver: &fixedAuthnResolver{sub: actorID}, Emit: func(spec.DomainEvent) { events++ },
+		Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: actorID}},
+		Emit:           func(spec.DomainEvent) { events++ },
 	})
 	const csrf = "conditional-test-csrf-token"
 	send := func(method, path, body, tag string) *httptest.ResponseRecorder {

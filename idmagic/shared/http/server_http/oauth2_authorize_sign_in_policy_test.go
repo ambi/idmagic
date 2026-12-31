@@ -170,8 +170,8 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 
 	e, emitted := newAuthorizeTestServer(t, authn, nil, func(deps *httpadapter.Deps) {
 		deps.SignInPolicy.DefaultRepo = policyRepo
-		deps.MfaFactorRepo = factorRepo
-		deps.SessionManager = authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
+		deps.Authentication.MfaFactorRepo = factorRepo
+		deps.Authentication.SessionManager = authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 	})
 	q := authorizeQuery(url.Values{})
 	q.Set("client_id", authFirstPartyClientID)
@@ -280,7 +280,7 @@ func defaultMfaPolicyWithTOTP(t *testing.T, now time.Time) func(*httpadapter.Dep
 	}
 	return func(deps *httpadapter.Deps) {
 		deps.SignInPolicy.DefaultRepo = policyRepo
-		deps.MfaFactorRepo = factorRepo
+		deps.Authentication.MfaFactorRepo = factorRepo
 	}
 }
 
@@ -321,7 +321,7 @@ func TestAuthorizeResumeRequiresTheSecondFactorUnderTheTenantDefault(t *testing.
 	policy := defaultMfaPolicyWithTOTP(t, now)
 	e, emitted := newAuthorizeTestServer(t, authn, nil, func(deps *httpadapter.Deps) {
 		policy(deps)
-		deps.SessionManager = sessions
+		deps.Authentication.SessionManager = sessions
 	})
 	q := authorizeQuery(url.Values{"prompt": {"login"}})
 	q.Set("client_id", authFirstPartyClientID)

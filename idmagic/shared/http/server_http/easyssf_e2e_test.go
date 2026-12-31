@@ -120,7 +120,7 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 		Issuer: base, Contract: spec.CurrentRuntimeContract(), Emit: emit,
 		TenantRepo: tenants.TenantRepo, Tenancy: tenants, IdManagement: idm,
 		SigningKeys: signingkeys.Module{KeyStore: keys}, OAuth2: oauth, SharedSignals: signals,
-		SessionManager: sessions, AuthnResolver: sessions,
+		Authentication: authentication.Module{SessionManager: sessions, AuthnResolver: sessions},
 	})
 	server := &http.Server{Handler: e, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = server.Serve(listener) }()

@@ -230,17 +230,19 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 			Authorizer:                 authorizationlocal.Local{},
 		},
 		// 接続先を指す発行はスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
-		AccessControl:     accesscontrol.NewPostgresModule(rows.Isolated(t)),
-		UserRepo:          users,
-		Authentication:    authentication.Module{TrustedDeviceRepo: pgAuthn(t).TrustedDeviceRepo},
+		AccessControl: accesscontrol.NewPostgresModule(rows.Isolated(t)),
+		UserRepo:      users,
+		Authentication: authentication.Module{
+			PasswordHasher: hasher,
+			// アカウント API のステップアップを Bearer で確かめるテストが、パスワードの変更まで進む。
+			PasswordHistoryRepo: pgAuthn(t).PasswordHistoryRepo,
+			SessionManager:      sessionManager,
+			AuthnResolver:       sessionManager,
+			TrustedDeviceRepo:   pgAuthn(t).TrustedDeviceRepo,
+		},
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
-		PasswordHasher:    hasher,
-		// アカウント API のステップアップを Bearer で確かめるテストが、パスワードの変更まで進む。
-		PasswordHistoryRepo: pgAuthn(t).PasswordHistoryRepo,
-		SessionManager:      sessionManager,
-		AuthnResolver:       sessionManager,
 	})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)

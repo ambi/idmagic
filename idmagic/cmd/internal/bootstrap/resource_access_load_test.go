@@ -321,6 +321,7 @@ func registerResourceLoadRoutes(tb testing.TB, e *echo.Echo, deps *Dependencies,
 	deps.OAuth2.TokenIssuer, deps.OAuth2.TokenIntrospector = signer, oauth2.NewJWTSigner(shared.Issuer, deps.SigningKeys.KeyStore)
 	deps.OAuth2.Authorizer = AssembleAuthorizer(shared)
 	deps.Authentication.SessionManager = deps.Authentication.NewSessionManager()
+	deps.Authentication.AuthnResolver = deps.Authentication.SessionManager
 	// ログ出力先の速度を測らず、イベントの直列化と監査 DB への追記は本番と同じにする。
 	deps.OAuth2.EventSink = resourceLoadSink{}
 	emit := deps.NewEmitFunc(logging.Default())

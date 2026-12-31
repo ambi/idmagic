@@ -130,7 +130,9 @@ func assertPassiveKerberosAuthentication(t *testing.T, passwordSession bool) {
 		if err := testing_put.User(context.Background(), deps.UserRepo, user); err != nil {
 			t.Fatal(err)
 		}
-		deps.Authentication = pgAuthn(t)
+		module := pgAuthn(t)
+		module.PasswordHasher, module.SentinelPasswordHash = deps.Authentication.PasswordHasher, deps.Authentication.SentinelPasswordHash
+		deps.Authentication = module
 		deps.Authentication.SessionManager = deps.Authentication.NewSessionManager()
 		deps.Authentication.AuthnResolver = deps.Authentication.SessionManager
 		if _, err := deps.Authentication.ConfigureNegotiate(path, deps.UserRepo); err != nil {
@@ -199,7 +201,9 @@ func TestConfiguredKerberosPreservesNormalPassiveLogin(t *testing.T) {
 	path := f.WriteConfiguration(t, tenancydomain.DefaultTenantID, false)
 	e, _, _ := newWsFedStack(t, func(deps *httpadapter.Deps) {
 		deps.Issuer = "https://sso.example.com"
-		deps.Authentication = pgAuthn(t)
+		module := pgAuthn(t)
+		module.PasswordHasher, module.SentinelPasswordHash = deps.Authentication.PasswordHasher, deps.Authentication.SentinelPasswordHash
+		deps.Authentication = module
 		deps.Authentication.SessionManager = deps.Authentication.NewSessionManager()
 		deps.Authentication.AuthnResolver = deps.Authentication.SessionManager
 		if _, err := deps.Authentication.ConfigureNegotiate(path, deps.UserRepo); err != nil {
@@ -257,10 +261,10 @@ func newWsFedEntraMFAStack(t *testing.T) wsfedEntraMFAStack {
 	var current *authdomain.AuthenticationContext
 	s := newWsFedEntraStack(t, func(d *httpadapter.Deps) {
 		current = &authdomain.AuthenticationContext{UserID: wsfedEntraAdmin.id, AuthTime: time.Now().Unix()}
-		d.AuthnResolver = wsfedSessionOrActor{sessions: sessions, current: &current}
-		d.SessionManager = sessions
-		d.RecoveryCodeRepo = codes
-		d.PasswordHasher = hasher
+		d.Authentication.AuthnResolver = wsfedSessionOrActor{sessions: sessions, current: &current}
+		d.Authentication.SessionManager = sessions
+		d.Authentication.RecoveryCodeRepo = codes
+		d.Authentication.PasswordHasher = hasher
 	}, wsfedEntraAlice, wsfedEntraCarol)
 	if rec := wsfedConfigureEntra(s.e, wsfedEntraContoso); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())

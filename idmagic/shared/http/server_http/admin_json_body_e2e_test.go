@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -87,14 +89,14 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 
 	e := echo.New()
 	Register(e, Deps{
-		Issuer:        adminJSONBodyIssuer,
-		Contract:      spec.CurrentRuntimeContract(),
-		TenantRepo:    tenants,
-		Tenancy:       tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
-		UserRepo:      users,
-		AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")},
-		Saml:          saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
-		WsFederation:  wsfedModule,
+		Issuer:         adminJSONBodyIssuer,
+		Contract:       spec.CurrentRuntimeContract(),
+		TenantRepo:     tenants,
+		Tenancy:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
+		UserRepo:       users,
+		Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")}},
+		Saml:           saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
+		WsFederation:   wsfedModule,
 	})
 	return &adminJSONBodyFixture{e: e, samlSPs: samlSPs, wsfedRPs: wsfedRPs, quotas: quotas}
 }

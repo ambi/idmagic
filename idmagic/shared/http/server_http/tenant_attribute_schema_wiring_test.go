@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -55,7 +57,7 @@ func TestTenantAttributeSchemaRoutesReadIdentityOwnedSchemas(t *testing.T) {
 	Register(e, Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants.TenantRepo, IdManagement: identity,
-		AuthnResolver: &fixedAuthnResolver{sub: rows.ID("admin")},
+		Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: rows.ID("admin")}},
 	})
 	for _, tc := range []struct{ path, key, attributeType string }{
 		{path: "user-attribute-schema", key: "region", attributeType: "string"},

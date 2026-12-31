@@ -301,22 +301,25 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		authenticationModule.LoginAttemptThrottle = pgAuthn(t).NewLoginAttemptThrottle(
 			sessionports.LoginThrottleConfigs{Account: limit, IP: limit})
 	}
+	authenticationModule.WebAuthnCredentialRepo = pgAuthn(t).WebAuthnCredentialRepo
+	authenticationModule.MfaFactorRepo = mfaFactorRepo
+	authenticationModule.PasswordHistoryRepo = passwordHistoryRepo
+	authenticationModule.PasswordHasher = hasher
+	authenticationModule.SessionManager = sessionManager
+	authenticationModule.AuthnResolver = sessionManager
 	e := echo.New()
 	events := &[]spec.DomainEvent{}
 	deps := httpadapter.Deps{
-		Issuer:                 "http://test",
-		Emit:                   func(event spec.DomainEvent) { *events = append(*events, event) },
-		WebAuthnCredentialRepo: pgAuthn(t).WebAuthnCredentialRepo,
-		TenantRepo:             seedTrustedDeviceTenant(t, opts.trustedDeviceMaxAgeSeconds),
-		StartupComplete:        startupComplete, ShuttingDown: shuttingDown, OAuth2: oauth2.Module{
+		Issuer:          "http://test",
+		Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
+		TenantRepo:      seedTrustedDeviceTenant(t, opts.trustedDeviceMaxAgeSeconds),
+		StartupComplete: startupComplete, ShuttingDown: shuttingDown, OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, ConsentRepo: oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo,
 			RequestStore: requestStore, CodeStore: codeStore, PARStore: oauth2.NewPostgresModule(rows.Isolated(t)).PARStore,
 			RefreshStore: oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore, DeviceCodeStore: oauth2.NewPostgresModule(rows.Isolated(t)).DeviceCodeStore,
 		}, UserRepo: userRepo,
 		Authentication: authenticationModule,
-		MfaFactorRepo:  mfaFactorRepo, PasswordHistoryRepo: passwordHistoryRepo,
-		KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
-		PasswordHasher: hasher, SessionManager: sessionManager, AuthnResolver: sessionManager,
+		KeyStore:       keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
 		Application: application.Module{
 			Repo: applicationRepo, AssignmentRepo: assignmentRepo,
 		},
@@ -1179,9 +1182,7 @@ func TestHealthProbes(t *testing.T) {
 		KeyStore:          keyStore,
 		TokenIssuer:       tokenIssuer,
 		TokenIntrospector: tokenIssuer,
-		PasswordHasher:    hasher,
-		SessionManager:    sessionManager,
-		AuthnResolver:     sessionManager,
+		Authentication:    authentication.Module{PasswordHasher: hasher, SessionManager: sessionManager, AuthnResolver: sessionManager},
 	})
 	srv := httptest.NewServer(e)
 	defer srv.Close()

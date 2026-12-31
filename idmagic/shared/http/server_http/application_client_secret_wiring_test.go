@@ -89,7 +89,7 @@ func newClientSecretFixture(t *testing.T) *clientSecretFixture {
 		WsFederation: wsfederation.NewPostgresModule(rows.Isolated(t)),
 		OAuth2:       oauth2.NewPostgresModule(rows.Isolated(t)),
 		KeyStore:     keyStore, TokenIssuer: signer, TokenIntrospector: signer,
-		AuthnResolver: authentication.DemoHeaderResolver{},
+		Authentication: authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}},
 	})
 	return &clientSecretFixture{e: e, events: events}
 }

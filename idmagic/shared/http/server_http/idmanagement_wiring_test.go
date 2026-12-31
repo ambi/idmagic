@@ -71,7 +71,7 @@ func newIdmWiringServer(t *testing.T, deps httpadapter.Deps) *idmWiringServer {
 	}
 	deps.Issuer = "http://idp.test"
 	deps.UserRepo = users
-	deps.AuthnResolver = authentication.DemoHeaderResolver{}
+	deps.Authentication.AuthnResolver = authentication.DemoHeaderResolver{}
 	if deps.OAuth2.ClientRepo == nil {
 		deps.OAuth2.ClientRepo = oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	}
@@ -193,10 +193,12 @@ func TestAdminUserAPIPurgeDestroysWebAuthnCredentialsAndRecoveryCodes(t *testing
 		recovery:    pgAuthn(t).RecoveryCodeRepo,
 	}
 	server := newIdmWiringServer(t, httpadapter.Deps{
-		PasswordHasher:         testing_passwords.NewHasher(),
-		PasswordHistoryRepo:    pgAuthn(t).PasswordHistoryRepo,
-		WebAuthnCredentialRepo: fixture.credentials,
-		RecoveryCodeRepo:       fixture.recovery,
+		Authentication: authentication.Module{
+			PasswordHasher:         testing_passwords.NewHasher(),
+			PasswordHistoryRepo:    pgAuthn(t).PasswordHistoryRepo,
+			WebAuthnCredentialRepo: fixture.credentials,
+			RecoveryCodeRepo:       fixture.recovery,
+		},
 	})
 
 	createdUser := createdID(t, server.admin(t, http.MethodPost, "/api/admin/v1/users", map[string]any{
