@@ -11,7 +11,7 @@ model FrontendPages {
     @transition(#{...navigation, event: "プロフィール", result: "登録情報を表示する"}, AccountProfilePages.profile) profile: unknown;
     @transition(#{...navigation, event: "セキュリティ", result: "認証手段と通知を表示する"}, AccountAuthenticationPages.security) security: unknown;
   }>;
-  @page(#{area: Area.admin, id: "admin-dashboard", name: "管理ダッシュボード", entry: "サービスの入口、管理コンソールのホーム", purpose: "テナントの概要と管理操作への入口を示す", content: #["ユーザー、アプリケーション、同意の集計とセキュリティスコア", "推奨するセキュリティ設定への入口", "クォータの使用量", "管理メニュー"]}) @category(Category.navigation)
+  @page(#{area: Area.admin, id: "admin-dashboard", name: "管理ダッシュボード", entry: "サービスの入口、管理コンソールのホーム", purpose: "テナントの概要と管理操作への入口を示す", content: #["ユーザー、アプリケーション、同意の集計", "推奨するセキュリティ設定への入口", "クォータの使用量", "管理メニュー"]}) @category(Category.navigation)
   admin: PageData<{
     @transition(#{...navigation, event: "管理メニューのユーザー", result: "ユーザー管理へ進む"}, AdminUserPages.users) users: unknown;
     @transition(#{...navigation, event: "サインインポリシーを設定", result: "MFA を求める規則を設定する"}, SignInPolicyPages.policy) signInPolicy: unknown;

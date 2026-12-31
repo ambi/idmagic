@@ -1,11 +1,5 @@
 import type { TenantQuota, TenantUsage } from '../../types'
-import {
-  IconArrowRight,
-  IconCheckupList,
-  IconKey,
-  IconShieldCheck,
-  IconUsers,
-} from '@tabler/icons-react'
+import { IconArrowRight, IconCheckupList, IconKey, IconUsers } from '@tabler/icons-react'
 import { tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Card } from '../../components/ui/card'
@@ -34,18 +28,6 @@ export function AdminDashboardPage({
   const t = useDictionary(adminDashboardDictionary)
   const activeRate = userCount > 0 ? Math.round((activeUserCount / userCount) * 100) : 0
 
-  // テナントのセキュリティ状態を評価する擬似スコア
-  // ユーザー有効率や、クライアント登録、同意付与などを加味して算出
-  const securityScore = Math.min(
-    100,
-    Math.max(
-      40,
-      Math.round(
-        activeRate * 0.8 + (grantedConsentCount > 0 ? 10 : 0) + (clientCount > 0 ? 10 : 0),
-      ),
-    ),
-  )
-
   return (
     <AdminShell
       active="dashboard"
@@ -53,10 +35,7 @@ export function AdminDashboardPage({
       title={t.title}
       description={t.description}
     >
-      <section
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        aria-label={t.summarySectionLabel}
-      >
+      <section className="grid gap-4 sm:grid-cols-3" aria-label={t.summarySectionLabel}>
         <DashboardMetricCard
           label={t.totalUsersLabel}
           value={userCount}
@@ -82,13 +61,6 @@ export function AdminDashboardPage({
           icon={IconCheckupList}
           tone="green"
           extra={<p className="mt-1.5 text-xs text-slate-500">{t.consentDescription}</p>}
-        />
-        <DashboardMetricCard
-          label="Security score"
-          value={securityScore}
-          icon={IconShieldCheck}
-          tone="amber"
-          extra={<p className="mt-1.5 text-xs text-slate-500">{t.tenantStatusValue}</p>}
         />
       </section>
 
@@ -142,14 +114,13 @@ export function DashboardMetricCard({
   label: string
   value: number
   icon: typeof IconUsers
-  tone: 'blue' | 'green' | 'violet' | 'amber'
+  tone: 'blue' | 'green' | 'violet'
   extra?: React.ReactNode
 }) {
   const tones = {
     blue: 'text-accent-foreground',
     green: 'text-emerald-700',
     violet: 'text-slate-500',
-    amber: 'text-amber-700',
   }
   return (
     <Card className="p-5">
