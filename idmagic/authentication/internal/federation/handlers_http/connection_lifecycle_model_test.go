@@ -27,12 +27,6 @@ func TestIdentityProviderConnectionLifecycleFollowsTheStateMatrix(t *testing.T) 
 		Event: func(cell testing_statematrix.Cell) string {
 			return map[string]string{"接続の無効化": "IdentityProviderConnectionDisabled", "接続の更新": "信頼の根拠の更新"}[cell.Operation]
 		},
-		Known: map[string]string{
-			// ログインの開始は、接続がないときだけ invalid_request を返し、止めた接続には federation_failed を返す。
-			"Disabled × 外部 IdP のログイン（）": "400 federation_failed",
-			// 検証を通らない設定は保存も復元も拒むので、有効化の判定まで届かない。保存先を直接壊すと、読み出しが失敗する。
-			"Disabled × 接続の有効化（設定が検証を通らない）": "500 ",
-		},
 		New: func(t *testing.T) testing_statematrix.Subject {
 			t.Helper()
 			e, repos := newAdminServer(t, nil)
@@ -108,19 +102,11 @@ func (s *connectionSubject) Seed(t *testing.T, state string) {
 
 func (s *connectionSubject) Apply(t *testing.T, cell testing_statematrix.Cell) testing_statematrix.Observation {
 	t.Helper()
-	ctx, db := testing_tenant.Default(t.Context()), pgstore.DB(t)
-	setIssuer := func(issuer string) {
-		if _, err := db.Exec(ctx, "UPDATE identity_provider_connections SET issuer=$1 WHERE id=$2", issuer, s.id); err != nil {
-			t.Fatal(err)
-		}
-	}
+	ctx := testing_tenant.Default(t.Context())
 	switch cell.Outcome.Condition {
-	case "", "設定が検証を通る", "信頼の根拠を変えない", "連携が残っていない":
+	case "", "信頼の根拠を変えない", "連携が残っていない":
 	case "信頼の根拠を変える":
 		s.issuer++
-	case "設定が検証を通らない":
-		setIssuer("http://plain.example")
-		defer setIssuer("https://idp" + strconv.Itoa(s.issuer) + ".example")
 	case "連携が残っている":
 		if err := s.repos.Identities.Create(ctx, &federationdomain.FederatedIdentity{
 			TenantID: tenancydomain.DefaultTenantID, ProviderID: s.id, ExternalSubject: "external-1", LocalUserID: pgstore.ID("user-1"), LinkedAt: time.Now().UTC(),

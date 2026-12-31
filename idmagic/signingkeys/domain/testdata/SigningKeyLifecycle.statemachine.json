@@ -91,12 +91,17 @@
         {
           "kind": "transition",
           "to": "Verifying",
-          "condition": "共有 XML 以外"
+          "condition": "共有 XML 以外で、準備済みの鍵がない"
         },
         {
           "kind": "refusal",
           "response": "400 invalid_request",
           "condition": "共有 XML"
+        },
+        {
+          "kind": "refusal",
+          "response": "400 invalid_request",
+          "condition": "準備済みの鍵がある"
         }
       ],
       "検証用の鍵の無効化": [
@@ -124,7 +129,8 @@
     "Prepared": {
       "ローテーション": [
         {
-          "kind": "noop"
+          "kind": "refusal",
+          "response": "400 invalid_request"
         }
       ],
       "検証用の鍵の無効化": [

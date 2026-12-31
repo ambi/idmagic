@@ -122,20 +122,16 @@ func (s *deliverySubject) Apply(t *testing.T, cell testing_statematrix.Cell) tes
 	t.Helper()
 	before := s.delivery(t)
 	s.events = nil
-	var preceding []string
+	retried := false
 	switch cell.Operation {
 	case "配送の試行":
-		if cell.State == "pending" && before.Status == ssdomain.SecurityEventDeliveryStatusFailed {
-			preceding = append(preceding, "SecurityEventDeliveryRetried")
-		}
+		retried = cell.State == "pending" && before.Status == ssdomain.SecurityEventDeliveryStatusFailed
 		switch cell.Outcome.Condition {
 		case "", "受信側が受理":
 			s.attempt(t, nil, attemptsRemain)
 		case "失敗し、試行の回数が上限未満":
 			s.attempt(t, errReceiverDown, attemptsRemain)
 		case "失敗し、試行の回数が上限":
-			// 上限に達した試行も、失敗のイベントを発行してから dead_letter のイベントを発行する。
-			preceding = append(preceding, "SecurityEventDeliveryFailed")
 			s.attempt(t, errReceiverDown, attemptsExhausted)
 		default:
 			t.Fatalf("表の条件 %q を作る方法をテストが知らない", cell.Outcome.Condition)
@@ -153,9 +149,9 @@ func (s *deliverySubject) Apply(t *testing.T, cell testing_statematrix.Cell) tes
 	default:
 		t.Fatalf("表の操作 %q を起こす方法をテストが知らない", cell.Operation)
 	}
-	for _, want := range preceding {
-		if len(s.events) == 0 || s.events[0] != want {
-			t.Fatalf("%s: events = %v、先に %s を発行するはずである", cell, s.events, want)
+	if retried {
+		if len(s.events) == 0 || s.events[0] != "SecurityEventDeliveryRetried" {
+			t.Fatalf("%s: events = %v、先に SecurityEventDeliveryRetried を発行するはずである", cell, s.events)
 		}
 		s.events = s.events[1:]
 	}

@@ -110,9 +110,17 @@ func (d ProvisioningTask) Validate() error {
 }
 
 // IdempotencyKey はタスクの一意性を定めるキーを返す。
-// Jobs の重複排除にも使い、隔離による保留後の投入では前のジョブの ID を添える。
 func (d ProvisioningTask) IdempotencyKey() string {
 	return fmt.Sprintf("provisioning-task:%s:%s:%s:%s:%d", d.TenantID, d.ConnectionID, d.SourceType, d.SourceID, d.SourceVersion)
+}
+
+// DispatchKey は pending のタスクを投入するジョブの重複排除キーを返す。保留後の投入では前のジョブの ID を添え、
+// 前のジョブと区別する。ジョブは、自身のキーがこの値と一致するときだけ、このタスクのために投入されたと判断できる。
+func (d ProvisioningTask) DispatchKey() string {
+	if d.JobID == nil {
+		return d.IdempotencyKey()
+	}
+	return d.IdempotencyKey() + ":" + *d.JobID
 }
 
 // ErrOutOfOrderSync is returned by RemoteResourceLink.ApplySync when version is not

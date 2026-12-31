@@ -41,13 +41,13 @@ JIT は接続ごとに個別に有効にし、メールのドメインの許可�
 | --- | --- | --- | --- | --- |
 | Active | IdentityProviderConnectionDisabled | — | Disabled |  |
 | Active | 信頼の根拠の更新 | — | Disabled |  |
-| Disabled | IdentityProviderConnectionActivated | 接続の設定が検証を通る | Active |  |
+| Disabled | IdentityProviderConnectionActivated | — | Active |  |
 | Active | 管理者による削除 | 連携した外部アイデンティティがない | Deleted |  |
 | Disabled | 管理者による削除 | 連携した外部アイデンティティがない | Deleted |  |
 
 | State | 外部 IdP のログイン | 接続の有効化 | 接続の無効化 | 接続の更新 | 接続の削除 |
 | --- | --- | --- | --- | --- | --- |
-| Disabled | 拒否：400 invalid_request | → Active（設定が検証を通る）<br>拒否：400 invalid_state（設定が検証を通らない） | 何もしない | 何もしない | → Deleted（連携が残っていない）<br>拒否：409 connection_in_use（連携が残っている） |
+| Disabled | 拒否：400 invalid_request | → Active | 何もしない | 何もしない | → Deleted（連携が残っていない）<br>拒否：409 connection_in_use（連携が残っている） |
 | Active | 何もしない | 拒否：400 invalid_state | → Disabled | → Disabled（信頼の根拠を変える）<br>何もしない（信頼の根拠を変えない） | → Deleted（連携が残っていない）<br>拒否：409 connection_in_use（連携が残っている） |
 | Deleted | 拒否：400 invalid_request | 拒否：404 not_found | 拒否：404 not_found | 拒否：404 not_found | 何もしない |
 
@@ -110,7 +110,7 @@ JIT は接続ごとに個別に有効にし、メールのドメインの許可�
 - 管理者が `Active` の接続のトークンエンドポイントの認証方式だけを更新したとき、Authentication は、信頼の根拠の更新として扱わず、状態を変えない。
 - 管理者が SAML の署名の証明書を、PEM か、メタデータの `X509Certificate` と同じ見出しのない DER の base64 で送って接続を作成か更新したとき、Authentication は、同じ DER を正規の PEM で包んだ値を保存して返す。
 - 管理者が接続を有効化か無効化したとき、Authentication は、204 を返し、状態遷移表のとおりに状態を変える。
-- 設定が検証を通らない接続か `Active` の接続の有効化を受けた場合、Authentication は、400 と `invalid_state` で拒否する。
+- `Active` の接続の有効化を受けた場合、Authentication は、400 と `invalid_state` で拒否する。
 - 管理者が接続の検査を要求したとき、Authentication は、200 と、設定と上流の検査の失敗の一覧を返す。
 - 管理者がクレームの対応付けの試行を要求したとき、Authentication は、200 と正規化したクレームを返す。
 - API アクセストークンで接続の参照か変更を要求された場合、Authentication は、トークンのスコープにかかわらず 403 と `insufficient_scope` で拒否する。

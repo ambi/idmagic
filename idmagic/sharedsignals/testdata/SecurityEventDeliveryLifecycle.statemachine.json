@@ -42,7 +42,7 @@
       "event": "SecurityEventDeliveryDeadLettered",
       "guard": "`attempt_count = max_delivery_attempts`",
       "to": "dead_letter",
-      "effects": ""
+      "effects": "SecurityEventDeliveryFailed"
     },
     {
       "from": "failed",

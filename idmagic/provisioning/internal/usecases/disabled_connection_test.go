@@ -114,7 +114,7 @@ func TestDisabledTaskDoesNotCompleteFullResync(t *testing.T) {
 	f := newFullResyncFixture(t, rows.ID("user-1"))
 	task := f.start()[0]
 	ctx := t.Context()
-	if attached, err := f.taskRepo.AttachJob(ctx, testTenantID, task.ID, rows.ID("job-1"), nil); err != nil || !attached {
+	if attached, err := f.taskRepo.AttachJob(ctx, testTenantID, task.ID, f.jobID(task), nil); err != nil || !attached {
 		t.Fatalf("attach=%v error=%v", attached, err)
 	}
 	conn, err := f.admin.ConnectionRepo.Find(ctx, testTenantID, rows.ID("app-1"))
@@ -131,7 +131,7 @@ func TestDisabledTaskDoesNotCompleteFullResync(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := f.taskRepo.Find(ctx, testTenantID, task.ID)
-	if err != nil || stored.Status != provisioningdomain.TaskPending || stored.JobID == nil || *stored.JobID != rows.ID("job-1") {
+	if err != nil || stored.Status != provisioningdomain.TaskPending || stored.JobID == nil || *stored.JobID != f.jobID(task) {
 		t.Fatalf("held=%+v error=%v", stored, err)
 	}
 	if len(f.completed()) != 0 || len(f.events) != before || f.client.createCalls != 0 || f.client.updateCalls != 0 {

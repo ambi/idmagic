@@ -78,8 +78,8 @@ SAML 専用プロファイルのスコープでは、即時のローテーショ
 
 | State | ローテーション | 検証用の鍵の無効化 | 重複期間の経過 | アーカイブの実行 | 確認付きの有効化 |
 | --- | --- | --- | --- | --- | --- |
-| Active | → Verifying（共有 XML 以外）<br>拒否：400 invalid_request（共有 XML） | 拒否：400 invalid_request | 何もしない | 何もしない | 何もしない |
-| Prepared | 何もしない | → Archived | 何もしない | 何もしない | → Active |
+| Active | → Verifying（共有 XML 以外で、準備済みの鍵がない）<br>拒否：400 invalid_request（共有 XML）<br>拒否：400 invalid_request（準備済みの鍵がある） | 拒否：400 invalid_request | 何もしない | 何もしない | 何もしない |
+| Prepared | 拒否：400 invalid_request | → Archived | 何もしない | 何もしない | → Active |
 | Verifying | 何もしない | → Archived | → Retired | 何もしない | 拒否：400 invalid_request |
 | Retired | 何もしない | → Archived | 何もしない | → Archived | 拒否：400 invalid_request |
 | Archived | 何もしない | 何もしない | 何もしない | 何もしない | 拒否：400 invalid_request |

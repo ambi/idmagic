@@ -4,7 +4,7 @@
     {
       "name": "pending",
       "kind": "initial",
-      "meaning": "作成直後または再試行の後。ディスパッチャーが Job を関連付けるのを待つ"
+      "meaning": "作成直後または再試行の後。Job の関連付けを待つ"
     },
     {
       "name": "in_flight",
@@ -28,7 +28,7 @@
       "event": "ProvisioningTaskStarted",
       "guard": "—",
       "to": "in_flight",
-      "effects": ""
+      "effects": "job_id を設定する"
     },
     {
       "from": "in_flight",

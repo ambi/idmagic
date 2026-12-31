@@ -35,7 +35,7 @@
     {
       "from": "Disabled",
       "event": "IdentityProviderConnectionActivated",
-      "guard": "接続の設定が検証を通る",
+      "guard": "—",
       "to": "Active",
       "effects": ""
     },
@@ -72,13 +72,7 @@
       "接続の有効化": [
         {
           "kind": "transition",
-          "to": "Active",
-          "condition": "設定が検証を通る"
-        },
-        {
-          "kind": "refusal",
-          "response": "400 invalid_state",
-          "condition": "設定が検証を通らない"
+          "to": "Active"
         }
       ],
       "接続の無効化": [
