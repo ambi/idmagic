@@ -12,12 +12,11 @@ import (
 	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
-	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
-	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -29,14 +28,13 @@ var ErrAuthenticatorResetNotAllowed = errors.New("authenticator reset is not all
 // with no second factor. It reuses IssueMfaEnrollmentBypass's [1m, 1h] bound.
 const reenrollmentBypassTTL = time.Hour
 
-// AuthenticatorResetDeps は MfaEnrollmentDeps に recovery code repository を足した
-// もの。reset は factor 削除後に IssueMfaEnrollmentBypass をそのまま再利用するため
+// AuthenticatorResetDeps は、認証器のリセットの依存である。
+// reset は factor 削除後に IssueMfaEnrollmentBypass をそのまま再利用するため
 // MfaEnrollmentDeps を埋め込む。
 type AuthenticatorResetDeps struct {
 	MfaEnrollmentDeps
-	RecoveryCodeRepo recoveryports.RecoveryCodeRepository
-	// TrustedDevices はリセットの後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
-	TrustedDevices trusteddeviceports.UserDeviceRevoker
+	// FactorChanges は、要素の削除を、mfa_enrolled と記憶済みの端末の失効と一緒に確定する。
+	FactorChanges mfaports.FactorChangeStore
 	// RevokeUserAccess は、認証器を消す前に発行済みのトークンを失効させる (REQ-SHAREDSIGNALS-012)。
 	RevokeUserAccess sessionports.RevokeUserAccess
 }
@@ -54,9 +52,6 @@ func ResetUserAuthenticators(
 	targets []spec.AuthenticatorResetTarget,
 	now time.Time,
 ) (*AuthenticatorResetResult, error) {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return nil, err
-	}
 	if len(targets) == 0 {
 		return nil, ErrAuthenticatorResetNotAllowed
 	}
@@ -84,35 +79,19 @@ func ResetUserAuthenticators(
 		At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID, Targets: targets,
 	})
 
-	for _, target := range targets {
-		switch target {
-		case spec.AuthenticatorResetTotp:
-			if err := deps.MfaFactorRepo.Delete(ctx, userID, spec.MfaFactorTOTP); err != nil {
-				return nil, err
-			}
-		case spec.AuthenticatorResetWebauthn:
-			if deps.WebAuthnCredentialRepo == nil {
-				continue
-			}
-			if err := deps.WebAuthnCredentialRepo.DeleteAllForSub(ctx, userID); err != nil {
-				return nil, err
-			}
-		case spec.AuthenticatorResetRecoveryCode:
-			if deps.RecoveryCodeRepo == nil {
-				continue
-			}
-			if err := deps.RecoveryCodeRepo.DeleteAllForSub(ctx, userID); err != nil {
-				return nil, err
-			}
-		}
-	}
-
-	if err := authusecases.SyncMfaEnrolled(ctx, deps.UserRepo, deps.MfaFactorRepo, deps.WebAuthnCredentialRepo, user, now); err != nil {
+	// 管理者が認証器をリセットした以上、それ以前に成立した第二要素の証明も古くなる。
+	change, err := deps.FactorChanges.ApplyFactorChange(ctx, mfaports.FactorChange{
+		UserID: userID, Write: mfaports.ResetAuthenticators{Targets: targets}, Reason: spec.TrustedDeviceAdminRevoke, Now: now,
+	})
+	if err != nil {
 		return nil, err
 	}
+	if change == nil {
+		return nil, ErrAuthenticatorResetNotAllowed
+	}
 
-	result := &AuthenticatorResetResult{MfaEnrolled: user.MfaEnrolled}
-	if !user.MfaEnrolled {
+	result := &AuthenticatorResetResult{MfaEnrolled: change.User.MfaEnrolled}
+	if !change.User.MfaEnrolled {
 		bypass, err := IssueMfaEnrollmentBypass(ctx, deps.MfaEnrollmentDeps, actorID, userID, reenrollmentBypassTTL, now)
 		if err != nil && !errors.Is(err, ErrMfaEnrollmentAlreadyComplete) {
 			return nil, err
@@ -127,11 +106,7 @@ func ResetUserAuthenticators(
 		At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID,
 		Targets: targets, MfaEnrolled: result.MfaEnrolled, ReenrollmentRequired: result.ReenrollmentRequired,
 	})
-	// 管理者が認証器をリセットした以上、それ以前に成立した第二要素の証明も古くなる。
-	if err := trusteddeviceusecases.RevokeOnCredentialChange(
-		ctx, deps.TrustedDevices, trusteddeviceusecases.EmitWithoutError(deps.Emit),
-		user.TenantID, userID, spec.TrustedDeviceAdminRevoke, now,
-	); err != nil {
+	if err := trusteddeviceusecases.EmitRevoked(trusteddeviceusecases.EmitWithoutError(deps.Emit), change.RevokedDevices, now); err != nil {
 		return nil, err
 	}
 	return result, nil

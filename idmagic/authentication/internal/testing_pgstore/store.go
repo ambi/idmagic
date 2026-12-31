@@ -5,6 +5,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	federationpg "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_postgres"
 	mfapg "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/db_postgres"
 	securitynotificationpg "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_postgres"
@@ -15,6 +17,7 @@ import (
 	signinriskpg "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/db_postgres"
 	totppg "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_postgres"
 	trusteddevicepg "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_postgres"
+	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 )
@@ -47,6 +50,12 @@ func NewSignInRiskRepository(tb testing.TB) *signinriskpg.Repository {
 func NewMfaFactorRepository(tb testing.TB) *totppg.MfaFactorRepository {
 	tb.Helper()
 	return &totppg.MfaFactorRepository{Pool: DB(tb), Cipher: plaintextCipher{}}
+}
+
+// NewFactorChangeStore は、NewMfaFactorRepository と同じ形で要素を保存する FactorChangeStore を返す。
+func NewFactorChangeStore(tb testing.TB, usersInTx func(pgx.Tx) userports.UserWriter) *mfapg.FactorChangeStore {
+	tb.Helper()
+	return &mfapg.FactorChangeStore{Pool: DB(tb), Factors: NewMfaFactorRepository(tb), UsersInTx: usersInTx}
 }
 
 type plaintextCipher struct{}
@@ -123,4 +132,22 @@ func SeedUsers(tb testing.TB, tenantID string, userIDs ...string) {
 	if _, err := DB(tb).Exec(tb.Context(), seedUsers, tenantID, userIDs); err != nil {
 		tb.Fatalf("seed users: %v", err)
 	}
+}
+
+// RefuseWrites は、table への operation を DB の側で失敗させ、元に戻す関数を返す。
+func RefuseWrites(tb testing.TB, operation, table string) (restore func()) {
+	tb.Helper()
+	exec := func(statement string) {
+		tb.Helper()
+		//sql:raw トリガーの作成と削除は DDL であり、sqlc の問い合わせにできない。
+		if _, err := DB(tb).Exec(context.Background(), statement); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	name := "refuse_" + table
+	drop := "DROP TRIGGER IF EXISTS " + name + " ON " + table
+	exec("CREATE OR REPLACE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$")
+	exec("CREATE TRIGGER " + name + " BEFORE " + operation + " ON " + table + " FOR EACH ROW EXECUTE FUNCTION " + name + "()")
+	tb.Cleanup(func() { exec(drop) })
+	return func() { exec(drop) }
 }

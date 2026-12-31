@@ -144,6 +144,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 		SessionStore:        postgres.SessionStore,
 		TrustedDeviceRepo:   postgres.TrustedDeviceRepo,
 		MfaFactorRepo:       postgres.MfaFactorRepo,
+		FactorChanges:       postgres.FactorChanges,
 		PasswordHistoryRepo: postgres.PasswordHistoryRepo,
 		PasswordChanges:     postgres.PasswordChanges,
 		PasswordHasher:      hasher,

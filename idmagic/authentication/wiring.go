@@ -100,15 +100,17 @@ type AuthEventBucketStore = authnports.AuthEventBucketStore
 type FederatedClaims = federationdomain.NormalizedClaims
 
 // NewPostgresModule は Authentication が所有する保存先を PostgreSQL で作る。cipher は MFA と外部 IdP の
-// 秘密情報を暗号化し、usersInTx はパスワードの再設定と同じトランザクションで User を保存する。
+// 秘密情報を暗号化し、usersInTx は資格情報の変更と同じトランザクションで User を保存する。
 func NewPostgresModule(pool postgres.DB, cipher totpports.SecretCipher, usersInTx func(pgx.Tx) userports.UserWriter) Module {
+	factors := &totppostgres.MfaFactorRepository{Pool: pool, Cipher: cipher}
 	return Module{
 		FederationConnectionRepo: &federationpostgres.ConnectionRepository{Pool: pool, Cipher: cipher},
 		FederationIdentityRepo:   &federationpostgres.IdentityRepository{Pool: pool},
 		FederationAttemptStore:   &federationpostgres.AttemptStore{Pool: pool},
 		FederationReplayStore:    &federationpostgres.ReplayStore{Pool: pool},
 		FederationSecretResolver: federationsecrets.Resolver{},
-		MfaFactorRepo:            &totppostgres.MfaFactorRepository{Pool: pool, Cipher: cipher},
+		MfaFactorRepo:            factors,
+		FactorChanges:            &mfapostgres.FactorChangeStore{Pool: pool, Factors: factors, UsersInTx: usersInTx},
 		MfaEnrollmentBypassRepo:  &mfapostgres.MfaEnrollmentBypassRepository{Pool: pool},
 		PasswordHistoryRepo:      &passwordpostgres.PasswordHistoryRepository{Pool: pool},
 		PasswordChanges:          &passwordpostgres.PasswordChangeStore{Pool: pool, UsersInTx: usersInTx},
@@ -302,6 +304,7 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 		PasswordChanges:         m.PasswordChanges,
 		RevokeUserAccess:        d.RevokeUserAccess,
 		MfaFactorRepo:           m.MfaFactorRepo,
+		FactorChanges:           m.FactorChanges,
 		MfaEnrollmentBypassRepo: m.MfaEnrollmentBypassRepo,
 		AuthEventBucketStore:    m.AuthEventBucketStore,
 		TenantRepo:              d.TenantRepo,

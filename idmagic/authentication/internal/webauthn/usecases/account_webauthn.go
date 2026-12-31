@@ -15,6 +15,7 @@ import (
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
@@ -77,9 +78,6 @@ func FinishWebAuthnRegistration(
 	if deps.RP == nil {
 		return ErrWebAuthnNotConfigured
 	}
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return err
-	}
 	now = authusecases.NormalizedNow(now)
 	user, err := authusecases.LoadSelfUser(ctx, deps.UserRepo, sub)
 	if err != nil {
@@ -112,26 +110,31 @@ func FinishWebAuthnRegistration(
 	// 既存の credential ID は、持ち主を問わず登録の失敗にする（WebAuthn Level 3 の
 	// 登録手順）。none attestation は秘密鍵の所持を証明しないため、他人の credential ID を
 	// 名乗る応答も検証を通る。応答は検証の失敗と区別せず、登録済みかを知らせない。
-	if err := deps.CredentialRepo.Create(ctx, specCred); errors.Is(err, webauthnports.ErrWebAuthnCredentialExists) {
+	err = changeCredentials(ctx, deps, user, mfaports.RegisterWebAuthn{Credential: specCred}, now,
+		&authdomain.WebAuthnCredentialRegistered{At: now, TenantID: user.TenantID, UserID: user.ID})
+	if errors.Is(err, webauthnports.ErrWebAuthnCredentialExists) {
 		return errors.Join(ErrWebAuthnVerification, err)
-	} else if err != nil {
-		return err
 	}
-	if err := authusecases.SyncMfaEnrolled(ctx, deps.UserRepo, deps.MfaFactorRepo, deps.CredentialRepo, user, now); err != nil {
-		return err
-	}
-	if deps.Emit != nil {
-		deps.Emit(&authdomain.WebAuthnCredentialRegistered{At: now, TenantID: user.TenantID, UserID: user.ID})
-	}
-	return revokeOnCredentialChange(ctx, deps, user, now)
+	return err
 }
 
-// revokeOnCredentialChange は認証要素の集合が変わった User の記憶済みの端末をすべて失効させる。
-func revokeOnCredentialChange(ctx context.Context, deps WebAuthnDeps, user *userdomain.User, now time.Time) error {
-	return trusteddeviceusecases.RevokeOnCredentialChange(
-		ctx, deps.TrustedDevices, trusteddeviceusecases.EmitWithoutError(deps.Emit),
-		user.TenantID, user.ID, spec.TrustedDeviceMfaChange, now,
-	)
+// changeCredentials は write を確定してから、event と、一緒に失効した端末のイベントを発行する。
+func changeCredentials(
+	ctx context.Context, deps WebAuthnDeps, user *userdomain.User, write mfaports.FactorWrite, now time.Time, event spec.DomainEvent,
+) error {
+	result, err := deps.FactorChanges.ApplyFactorChange(ctx, mfaports.FactorChange{
+		UserID: user.ID, Write: write, Reason: spec.TrustedDeviceMfaChange, Now: now,
+	})
+	if err != nil {
+		return err
+	}
+	if result == nil {
+		return authusecases.ErrUserNotFound
+	}
+	if deps.Emit != nil {
+		deps.Emit(event)
+	}
+	return trusteddeviceusecases.EmitRevoked(trusteddeviceusecases.EmitWithoutError(deps.Emit), result.RevokedDevices, now)
 }
 
 // RemoveWebAuthnCredential は指定 credential を解除する。存在しない / 別ユーザーの場合は
@@ -143,9 +146,6 @@ func RemoveWebAuthnCredential(
 	credentialID string,
 	now time.Time,
 ) error {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return err
-	}
 	now = authusecases.NormalizedNow(now)
 	user, err := authusecases.LoadSelfUser(ctx, deps.UserRepo, sub)
 	if err != nil {
@@ -158,16 +158,8 @@ func RemoveWebAuthnCredential(
 	if existing == nil || existing.UserID != sub {
 		return ErrWebAuthnCredentialNotFound
 	}
-	if err := deps.CredentialRepo.Delete(ctx, sub, credentialID); err != nil {
-		return err
-	}
-	if err := authusecases.SyncMfaEnrolled(ctx, deps.UserRepo, deps.MfaFactorRepo, deps.CredentialRepo, user, now); err != nil {
-		return err
-	}
-	if deps.Emit != nil {
-		deps.Emit(&authdomain.WebAuthnCredentialRemoved{At: now, TenantID: user.TenantID, UserID: user.ID})
-	}
-	return revokeOnCredentialChange(ctx, deps, user, now)
+	return changeCredentials(ctx, deps, user, mfaports.RemoveWebAuthn{CredentialID: credentialID}, now,
+		&authdomain.WebAuthnCredentialRemoved{At: now, TenantID: user.TenantID, UserID: user.ID})
 }
 
 // sanitizeWebAuthnLabel は空白のみのラベルを nil に潰す。

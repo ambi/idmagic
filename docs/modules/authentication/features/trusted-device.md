@@ -101,7 +101,9 @@
 #### REQ-AUTHENTICATION-028 資格情報が変わると信頼済みデバイスはすべて失効する
 
 - 本人がパスワードを変更かリセットしたか、認証の要素を登録か解除したか、管理者が認証器をリセットしたか、User を無効化したか、User の削除を予約したか、本人か管理者が全セッションを失効させたとき、Authentication は、その User のすべての `Active` の信頼済みデバイスを `Revoked` にし、デバイスごとに `TrustedDeviceRevoked` を発行する。
-- **例**：EX-AUTHENTICATION-028-01、EX-AUTHENTICATION-028-02、EX-AUTHENTICATION-028-03、EX-AUTHENTICATION-028-04、EX-AUTHENTICATION-028-05、EX-AUTHENTICATION-028-06、EX-AUTHENTICATION-028-07
+- パスワードか認証の要素の変更と、信頼済みデバイスの失効、`mfa_enrolled` の更新をすべて保存できない場合、Authentication は、どれも変えずに要求を失敗させ、同じ要求のやり直しを受け付ける。
+- **判断**：資格情報の変更だけを確定すると、やり直しは現在のパスワードの不一致や登録済みとして拒否され、変更の前の端末が期限まで第二要素を省き続ける。
+- **例**：EX-AUTHENTICATION-028-01、EX-AUTHENTICATION-028-02、EX-AUTHENTICATION-028-03、EX-AUTHENTICATION-028-04、EX-AUTHENTICATION-028-05、EX-AUTHENTICATION-028-06、EX-AUTHENTICATION-028-07、EX-AUTHENTICATION-028-08
 
 ## セキュリティ上の考慮
 

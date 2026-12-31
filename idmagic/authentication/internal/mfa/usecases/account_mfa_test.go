@@ -11,8 +11,6 @@ import (
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
-
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -21,6 +19,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
+	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -38,8 +37,8 @@ func newMfaDeps(t *testing.T) (mfausecases.AccountMfaDeps, userports.UserReposit
 	}
 	var events []spec.DomainEvent
 	deps := mfausecases.AccountMfaDeps{
-		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
-		UserRepo:       userRepo, MfaFactorRepo: pgstore.NewMfaFactorRepository(t),
+		FactorChanges: pgstore.NewFactorChangeStore(t, idmanagement.UserWriterInTx),
+		UserRepo:      userRepo, MfaFactorRepo: pgstore.NewMfaFactorRepository(t),
 		Emit:   func(e spec.DomainEvent) { events = append(events, e) },
 		Issuer: "http://idp.test",
 	}
@@ -189,7 +188,8 @@ func TestRemoveTOTPFactorWhenNoneEnrolled(t *testing.T) {
 // 無効化する。MFA の状態の記録が、読んだ後に行われた無効化を書き戻さないことを観測する。
 type disableBeforeNextWrite struct {
 	userports.UserRepository
-	armed bool
+	changes mfaports.FactorChangeStore
+	armed   bool
 }
 
 func (u *disableBeforeNextWrite) disableFirst(ctx context.Context, sub string) {
@@ -207,25 +207,20 @@ func (u *disableBeforeNextWrite) disableFirst(ctx context.Context, sub string) {
 	}
 }
 
-func (u *disableBeforeNextWrite) Create(ctx context.Context, user *userdomain.User) error {
-	u.disableFirst(ctx, user.ID)
-	return u.UserRepository.Create(ctx, user)
+func (u *disableBeforeNextWrite) ApplyFactorChange(ctx context.Context, change mfaports.FactorChange) (*mfaports.FactorChangeResult, error) {
+	u.disableFirst(ctx, change.UserID)
+	return u.changes.ApplyFactorChange(ctx, change)
 }
 
-func (u *disableBeforeNextWrite) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {
-	u.disableFirst(ctx, sub)
-	return u.UserRepository.Update(ctx, sub, change)
-}
-
-// TOTP の登録と解除は、MFA の状態だけを記録する。登録は確定の処理が、解除は残る要素からの
-// 計算し直しが User を書くので、両方の経路で無効化を書き戻さないことを読む。
+// TOTP の登録と解除は、MFA の状態だけを記録する。どちらも User の行を固定して読み直してから
+// 書くので、両方の経路で無効化を書き戻さないことを読む。
 //
 //spec:covers REQ-IDMANAGEMENT-010: TOTP の登録と解除が MFA の状態を記録する直前に管理者が User を無効化しても、記録が無効化を書き戻さず、User が Disabled のまま MFA の状態だけが変わること。
 func TestTOTPEnrollmentAndRemovalKeepADisableMadeWhileTheyRecordTheFlag(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, userRepo, _ := newMfaDeps(t)
-	race := &disableBeforeNextWrite{UserRepository: userRepo}
-	deps.UserRepo = race
+	race := &disableBeforeNextWrite{UserRepository: userRepo, changes: deps.FactorChanges}
+	deps.FactorChanges = race
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 
 	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice"))

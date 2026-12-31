@@ -37,8 +37,8 @@ type PasswordResetTokenStore interface {
 	// 用途の判定は actiontoken.Verify が行う。
 	Find(ctx context.Context, digest actiontoken.Digest) (*actiontoken.Envelope, error)
 	// ConsumeAndApply はトークンを使用済みにし、同じトランザクションで
-	// User とパスワード履歴を確定する。未使用の行が無ければ
+	// PasswordChangeStore と同じ書き込みを確定する。未使用の行が無ければ
 	// actiontoken.ErrAlreadyConsumed を返し、作用が失敗すれば全体を巻き戻して
 	// トークンを未使用のまま残す。
-	ConsumeAndApply(ctx context.Context, commit PasswordResetCommit) error
+	ConsumeAndApply(ctx context.Context, commit PasswordResetCommit) (*PasswordChangeResult, error)
 }

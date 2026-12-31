@@ -18,13 +18,12 @@ import (
 	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
-	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
-	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -48,14 +47,11 @@ const totpFactorLabel = "Authenticator app"
 type AccountMfaDeps struct {
 	UserRepo      userports.UserRepository
 	MfaFactorRepo totpports.MfaFactorRepository
-	// CredentialRepo は TOTP 解除後の mfa_enrolled 再計算で WebAuthn の残存を見るために使う。
-	// nil の場合は WebAuthn を考慮しない (TOTP のみの旧経路との後方互換)。
-	CredentialRepo webauthnports.WebAuthnCredentialRepository
-	// TrustedDevices は登録と解除の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。
-	// 登録と解除では必須で、登録の開始は使わない。
-	TrustedDevices trusteddeviceports.UserDeviceRevoker
-	Emit           func(spec.DomainEvent)
-	Issuer         string
+	// FactorChanges は、要素の登録と解除を、mfa_enrolled と記憶済みの端末の失効と一緒に確定する。
+	// 登録の開始は使わない。
+	FactorChanges mfaports.FactorChangeStore
+	Emit          func(spec.DomainEvent)
+	Issuer        string
 }
 
 // TOTPEnrollmentStart は StartTOTPEnrollment の戻り値。secret はクライアントが confirm まで
@@ -105,11 +101,8 @@ type ConfirmTOTPEnrollmentInput struct {
 }
 
 // ConfirmTOTPEnrollment は secret に対するコードの所持証明を検証し、TOTP factor を
-// 永続化して user.MfaEnrolled を true にする。
+// 永続化する。
 func ConfirmTOTPEnrollment(ctx context.Context, deps AccountMfaDeps, in ConfirmTOTPEnrollmentInput) error {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return err
-	}
 	now := authusecases.NormalizedNow(in.Now)
 	user, err := authusecases.LoadSelfUser(ctx, deps.UserRepo, in.Sub)
 	if err != nil {
@@ -141,9 +134,6 @@ func ConfirmTOTPEnrollment(ctx context.Context, deps AccountMfaDeps, in ConfirmT
 
 // SeedTOTP は運用者が渡した初期資格情報を受け付け、登録後の作用を本人の操作と共有する。
 func SeedTOTP(ctx context.Context, deps AccountMfaDeps, factor *totpdomain.MfaFactor) error {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return err
-	}
 	user, err := authusecases.LoadSelfUser(ctx, deps.UserRepo, factor.UserID)
 	if err != nil {
 		return err
@@ -168,35 +158,32 @@ func enrollTOTP(ctx context.Context, deps AccountMfaDeps, user *userdomain.User,
 	if err := factor.Validate(); err != nil {
 		return err
 	}
-	if err := deps.MfaFactorRepo.Create(ctx, factor); errors.Is(err, totpports.ErrMfaFactorExists) {
+	err := changeTOTP(ctx, deps, user, mfaports.EnrollTOTP{Factor: factor}, now, &authdomain.MfaFactorEnrolled{
+		At: now, TenantID: user.TenantID, UserID: user.ID, FactorType: spec.MfaFactorTOTP,
+	})
+	if errors.Is(err, totpports.ErrMfaFactorExists) {
 		return ErrMfaAlreadyEnrolled
-	} else if err != nil {
-		return err
 	}
-	if _, err := deps.UserRepo.Update(ctx, user.ID, func(latest *userdomain.User) (bool, error) {
-		if latest.MfaEnrolled {
-			return false, nil
-		}
-		latest.MfaEnrolled = true
-		latest.UpdatedAt = now
-		return true, nil
-	}); err != nil {
-		return err
-	}
-	if deps.Emit != nil {
-		deps.Emit(&authdomain.MfaFactorEnrolled{
-			At: now, TenantID: user.TenantID, UserID: user.ID, FactorType: spec.MfaFactorTOTP,
-		})
-	}
-	return revokeOnFactorChange(ctx, deps, user, now)
+	return err
 }
 
-// revokeOnFactorChange は認証要素の集合が変わった User の記憶済みの端末をすべて失効させる。
-func revokeOnFactorChange(ctx context.Context, deps AccountMfaDeps, user *userdomain.User, now time.Time) error {
-	return trusteddeviceusecases.RevokeOnCredentialChange(
-		ctx, deps.TrustedDevices, trusteddeviceusecases.EmitWithoutError(deps.Emit),
-		user.TenantID, user.ID, spec.TrustedDeviceMfaChange, now,
-	)
+// changeTOTP は write を確定してから、event と、一緒に失効した端末のイベントを発行する。
+func changeTOTP(
+	ctx context.Context, deps AccountMfaDeps, user *userdomain.User, write mfaports.FactorWrite, now time.Time, event spec.DomainEvent,
+) error {
+	result, err := deps.FactorChanges.ApplyFactorChange(ctx, mfaports.FactorChange{
+		UserID: user.ID, Write: write, Reason: spec.TrustedDeviceMfaChange, Now: now,
+	})
+	if err != nil {
+		return err
+	}
+	if result == nil {
+		return authusecases.ErrUserNotFound
+	}
+	if deps.Emit != nil {
+		deps.Emit(event)
+	}
+	return trusteddeviceusecases.EmitRevoked(trusteddeviceusecases.EmitWithoutError(deps.Emit), result.RevokedDevices, now)
 }
 
 // RemoveTOTPFactorInput は TOTP 解除リクエスト。Code は所持証明としての現在の TOTP。
@@ -207,17 +194,14 @@ type RemoveTOTPFactorInput struct {
 }
 
 // RemoveTOTPFactor は所持証明 (有効な TOTP コード) を検証してから factor を削除し、
-// user.MfaEnrolled を false に戻す。factor が無ければ ErrMfaNotEnrolled。
+// 残った要素に mfa_enrolled を合わせる。factor が無ければ ErrMfaNotEnrolled。
 func RemoveTOTPFactor(ctx context.Context, deps AccountMfaDeps, in RemoveTOTPFactorInput) error {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return err
-	}
 	now := authusecases.NormalizedNow(in.Now)
 	user, err := authusecases.LoadSelfUser(ctx, deps.UserRepo, in.Sub)
 	if err != nil {
 		return err
 	}
-	result, err := totpusecases.VerifyTOTPFactor(ctx, deps.MfaFactorRepo, in.Sub, strings.TrimSpace(in.Code), now)
+	step, result, err := totpusecases.MatchTOTPFactor(ctx, deps.MfaFactorRepo, in.Sub, strings.TrimSpace(in.Code), now)
 	if err != nil {
 		return err
 	}
@@ -227,19 +211,13 @@ func RemoveTOTPFactor(ctx context.Context, deps AccountMfaDeps, in RemoveTOTPFac
 	if !result.OK {
 		return ErrInvalidTOTPCode
 	}
-	if err := deps.MfaFactorRepo.Delete(ctx, in.Sub, spec.MfaFactorTOTP); err != nil {
-		return err
+	err = changeTOTP(ctx, deps, user, mfaports.RemoveTOTP{AcceptedStep: step}, now, &authdomain.MfaFactorRemoved{
+		At: now, TenantID: user.TenantID, UserID: user.ID, FactorType: spec.MfaFactorTOTP,
+	})
+	if errors.Is(err, totpports.ErrTOTPStepConsumed) {
+		return ErrInvalidTOTPCode
 	}
-	// 残存する第二要素 (WebAuthn) に応じて mfa_enrolled を再計算する。
-	if err := authusecases.SyncMfaEnrolled(ctx, deps.UserRepo, deps.MfaFactorRepo, deps.CredentialRepo, user, now); err != nil {
-		return err
-	}
-	if deps.Emit != nil {
-		deps.Emit(&authdomain.MfaFactorRemoved{
-			At: now, TenantID: user.TenantID, UserID: user.ID, FactorType: spec.MfaFactorTOTP,
-		})
-	}
-	return revokeOnFactorChange(ctx, deps, user, now)
+	return err
 }
 
 // otpauthIssuerLabel は issuer URL から authenticator 表示用の簡潔なラベルを導く。

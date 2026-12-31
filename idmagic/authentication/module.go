@@ -42,16 +42,18 @@ type Module struct {
 	FederationReplayStore    federationports.ReplayStore
 	FederationSecretResolver federationports.SecretResolver
 	MfaFactorRepo            totpports.MfaFactorRepository
-	MfaEnrollmentBypassRepo  mfaports.MfaEnrollmentBypassRepository
-	PasswordHistoryRepo      passwordports.PasswordHistoryRepository
-	PasswordChanges          passwordports.PasswordChangeStore
-	PasswordResetTokenStore  passwordports.PasswordResetTokenStore
-	SessionStore             sessionports.SessionStore
-	WebAuthnCredentialRepo   webauthnports.WebAuthnCredentialRepository
-	WebAuthnSessionStore     webauthnports.WebAuthnSessionStore
-	WebAuthnRP               *WebAuthnRelyingParty
-	RecoveryCodeRepo         recoveryports.RecoveryCodeRepository
-	TrustedDeviceRepo        trusteddeviceports.TrustedDeviceRepository
+	// FactorChanges は、認証の要素の登録、解除、リセットを、mfa_enrolled と信頼済みデバイスの失効と一緒に確定する。
+	FactorChanges           mfaports.FactorChangeStore
+	MfaEnrollmentBypassRepo mfaports.MfaEnrollmentBypassRepository
+	PasswordHistoryRepo     passwordports.PasswordHistoryRepository
+	PasswordChanges         passwordports.PasswordChangeStore
+	PasswordResetTokenStore passwordports.PasswordResetTokenStore
+	SessionStore            sessionports.SessionStore
+	WebAuthnCredentialRepo  webauthnports.WebAuthnCredentialRepository
+	WebAuthnSessionStore    webauthnports.WebAuthnSessionStore
+	WebAuthnRP              *WebAuthnRelyingParty
+	RecoveryCodeRepo        recoveryports.RecoveryCodeRepository
+	TrustedDeviceRepo       trusteddeviceports.TrustedDeviceRepository
 	// NotificationPreferenceRepo / KnownSignInDeviceRepo はアカウントのセキュリティ
 	// 通知。どちらも nil なら「すべて有効・端末は記録しない」として振る舞い、
 	// 通知の配線が無い構成でも認証と資格情報の変更は変わらない。

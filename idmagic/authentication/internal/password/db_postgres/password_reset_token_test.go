@@ -74,7 +74,7 @@ func TestPasswordResetTokenStoreRollsBackWhenTheEffectFails(t *testing.T) {
 		latest.PreferredUsername = rival.PreferredUsername
 		return applyPassword(latest)
 	}
-	if err := store.ConsumeAndApply(ctx, commit); err == nil {
+	if _, err := store.ConsumeAndApply(ctx, commit); err == nil {
 		t.Fatal("the conflicting effect was accepted")
 	}
 
@@ -125,7 +125,7 @@ func TestPasswordResetTokenStoreRollsBackTheUserWhenALaterWriteFails(t *testing.
 	ctx := context.Background()
 
 	store := NewPasswordResetTokenStore(historyFailingDB{db}, idmanagement.UserWriterInTx)
-	if err := store.ConsumeAndApply(ctx, resetCommit(envelope.Digest, user, "encoded-rolled-back")); !errors.Is(err, errHistoryInsert) {
+	if _, err := store.ConsumeAndApply(ctx, resetCommit(envelope.Digest, user, "encoded-rolled-back")); !errors.Is(err, errHistoryInsert) {
 		t.Fatalf("consume error = %v, want the history failure", err)
 	}
 

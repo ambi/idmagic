@@ -8,7 +8,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 
@@ -50,7 +49,6 @@ func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 	*events = (*events)[:0]
 
 	updated, err := passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            idm.UserRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: history,

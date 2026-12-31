@@ -20,8 +20,7 @@ type resetAuthenticatorsRequest struct {
 func authenticatorResetDeps(d httpdeps.Deps) mfausecases.AuthenticatorResetDeps {
 	return mfausecases.AuthenticatorResetDeps{
 		MfaEnrollmentDeps: mfaEnrollmentDeps(d),
-		RecoveryCodeRepo:  d.RecoveryCodeRepo,
-		TrustedDevices:    d.TrustedDeviceRevoker(),
+		FactorChanges:     d.FactorChanges,
 		RevokeUserAccess:  d.RevokeUserAccess,
 	}
 }

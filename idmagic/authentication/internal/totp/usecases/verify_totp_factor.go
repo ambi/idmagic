@@ -21,7 +21,7 @@ const (
 	ReasonCodeReplayed = "code_replayed"
 )
 
-// VerifyTOTPFactor は、登録済みの要素でコードを受け付ける唯一の入口である。一致したステップを
+// VerifyTOTPFactor は、登録済みの要素でコードを受け付ける。一致したステップを
 // 使用済みにできたときだけ OK を返すので、同じコードは操作とレプリカを問わず二度は通らない
 // (REQ-AUTHENTICATION-059)。
 func VerifyTOTPFactor(
@@ -34,16 +34,9 @@ func VerifyTOTPFactor(
 	if now.IsZero() {
 		now = clock.Now()
 	}
-	factor, err := repo.Find(ctx, sub, spec.MfaFactorTOTP)
-	if err != nil {
-		return nil, err
-	}
-	if factor == nil || factor.Secret == nil || *factor.Secret == "" {
-		return &VerifyTOTPFactorResult{OK: false, Reason: ReasonNoFactor}, nil
-	}
-	step, ok := VerifyTOTP(*factor.Secret, code, now.Unix(), TOTPWindow)
-	if !ok {
-		return &VerifyTOTPFactorResult{OK: false, Reason: ReasonInvalidCode}, nil
+	step, result, err := MatchTOTPFactor(ctx, repo, sub, code, now)
+	if err != nil || !result.OK {
+		return result, err
 	}
 	consumed, err := repo.ConsumeTOTPStep(ctx, sub, step, now.UTC())
 	if err != nil {
@@ -52,5 +45,24 @@ func VerifyTOTPFactor(
 	if !consumed {
 		return &VerifyTOTPFactorResult{OK: false, Reason: ReasonCodeReplayed}, nil
 	}
-	return &VerifyTOTPFactorResult{OK: true}, nil
+	return result, nil
+}
+
+// MatchTOTPFactor は、コードを登録済みの要素と照合し、一致したステップを返す。ステップを使用済みに
+// しないので、呼び出し側は、ほかの書き込みと一緒にステップを受け付けるときだけ使う。
+func MatchTOTPFactor(
+	ctx context.Context, repo totpports.MfaFactorRepository, sub, code string, now time.Time,
+) (int64, *VerifyTOTPFactorResult, error) {
+	factor, err := repo.Find(ctx, sub, spec.MfaFactorTOTP)
+	if err != nil {
+		return 0, nil, err
+	}
+	if factor == nil || factor.Secret == nil || *factor.Secret == "" {
+		return 0, &VerifyTOTPFactorResult{OK: false, Reason: ReasonNoFactor}, nil
+	}
+	step, ok := VerifyTOTP(*factor.Secret, code, now.Unix(), TOTPWindow)
+	if !ok {
+		return 0, &VerifyTOTPFactorResult{OK: false, Reason: ReasonInvalidCode}, nil
+	}
+	return step, &VerifyTOTPFactorResult{OK: true}, nil
 }

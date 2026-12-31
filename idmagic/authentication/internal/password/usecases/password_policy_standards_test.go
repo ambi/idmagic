@@ -10,7 +10,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -63,7 +62,6 @@ func newStandardsFixture(t *testing.T, username string, policy PasswordPolicySna
 		historyRepo: historyRepo,
 		hasher:      hasher,
 		deps: ChangePasswordDeps{
-			TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 			UserRepo:            userRepo,
 			PasswordHasher:      hasher,
 			PasswordHistoryRepo: historyRepo,

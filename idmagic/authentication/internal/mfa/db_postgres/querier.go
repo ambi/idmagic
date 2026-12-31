@@ -13,6 +13,8 @@ type Querier interface {
 	CreateMfaEnrollmentBypass(ctx context.Context, arg CreateMfaEnrollmentBypassParams) error
 	ExpireOpenMfaEnrollmentBypass(ctx context.Context, arg ExpireOpenMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
 	FindActiveMfaEnrollmentBypass(ctx context.Context, arg FindActiveMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
+	// 復旧コードは、単独の第二要素として数えない。
+	HasSecondFactor(ctx context.Context, userID string) (bool, error)
 	RevokeActiveMfaEnrollmentBypass(ctx context.Context, arg RevokeActiveMfaEnrollmentBypassParams) (*MfaEnrollmentBypass, error)
 }
 

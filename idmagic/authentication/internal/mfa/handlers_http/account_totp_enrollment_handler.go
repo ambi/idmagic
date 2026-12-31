@@ -35,7 +35,7 @@ type mfaFactorRemoveRequest struct {
 
 func accountMfaDeps(d httpdeps.Deps) mfausecases.AccountMfaDeps {
 	return mfausecases.AccountMfaDeps{
-		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, TrustedDevices: d.TrustedDeviceRevoker(),
+		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, FactorChanges: d.FactorChanges,
 		Emit: d.Emit, Issuer: d.Issuer,
 	}
 }

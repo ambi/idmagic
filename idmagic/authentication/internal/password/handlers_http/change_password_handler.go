@@ -65,7 +65,6 @@ func ApplyChange(d httpdeps.Deps, c *echo.Context, authn *authdomain.Authenticat
 			PasswordHistoryRepo:     d.PasswordHistoryRepo,
 			Changes:                 d.PasswordChanges,
 			BreachedPasswordChecker: d.BreachedPasswordChecker,
-			TrustedDevices:          d.TrustedDeviceRevoker(),
 			UserRisk:                d.UserRiskDeps(),
 			Emit:                    d.LegacyEmit(),
 			Policy:                  passwordusecases.ResolveTenantPolicy(ctx),

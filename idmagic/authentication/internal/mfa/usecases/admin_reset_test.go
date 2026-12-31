@@ -10,8 +10,6 @@ import (
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
-
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
@@ -38,13 +36,12 @@ func newAuthenticatorResetDeps(t *testing.T) (mfausecases.AuthenticatorResetDeps
 	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("admin-1"))
 	var events []spec.DomainEvent
 	deps := mfausecases.AuthenticatorResetDeps{
-		TrustedDevices:         trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
+		FactorChanges:          pgstore.NewFactorChangeStore(t, idmanagement.UserWriterInTx),
 		UserRepo:               userRepo,
 		MfaFactorRepo:          pgstore.NewMfaFactorRepository(t),
 		WebAuthnCredentialRepo: pgstore.NewWebAuthnCredentialRepository(t),
 		BypassRepo:             pgstore.NewMfaEnrollmentBypassRepository(t),
 		Emit:                   func(e spec.DomainEvent) { events = append(events, e) },
-		RecoveryCodeRepo:       pgstore.NewRecoveryCodeRepository(t),
 	}
 	return deps, userRepo, &events
 }
@@ -79,7 +76,7 @@ func TestResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed totp factor: %v", err)
 	}
-	if err := deps.RecoveryCodeRepo.ReplaceAll(ctx, pgstore.ID("user-alice"), []*recoverydomain.RecoveryCode{
+	if err := pgstore.NewRecoveryCodeRepository(t).ReplaceAll(ctx, pgstore.ID("user-alice"), []*recoverydomain.RecoveryCode{
 		{UserID: pgstore.ID("user-alice"), CodeHash: "hash-1", GeneratedAt: now},
 	}); err != nil {
 		t.Fatalf("seed recovery code: %v", err)
@@ -108,7 +105,7 @@ func TestResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 	if factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP); factor != nil {
 		t.Fatal("TOTP factor was not deleted")
 	}
-	if codes, _ := deps.RecoveryCodeRepo.ListBySub(ctx, pgstore.ID("user-alice")); len(codes) != 0 {
+	if codes, _ := pgstore.NewRecoveryCodeRepository(t).ListBySub(ctx, pgstore.ID("user-alice")); len(codes) != 0 {
 		t.Fatal("recovery codes were not deleted")
 	}
 	stored, _ := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))

@@ -102,6 +102,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 		SessionStore:            postgres.SessionStore,
 		PasswordHasher:          hasher,
 		MfaFactorRepo:           postgres.MfaFactorRepo,
+		FactorChanges:           postgres.FactorChanges,
 		WebAuthnCredentialRepo:  postgres.WebAuthnCredentialRepo,
 		RecoveryCodeRepo:        postgres.RecoveryCodeRepo,
 		MfaEnrollmentBypassRepo: postgres.MfaEnrollmentBypassRepo,

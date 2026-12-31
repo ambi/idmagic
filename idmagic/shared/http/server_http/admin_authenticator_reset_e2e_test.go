@@ -221,6 +221,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		UserRepo: userRepo,
 		Authentication: authentication.Module{
 			MfaFactorRepo:           mfaFactorRepo,
+			FactorChanges:           pgAuthn(t).FactorChanges,
 			WebAuthnCredentialRepo:  webAuthnCredentialRepo,
 			RecoveryCodeRepo:        recoveryCodeRepo,
 			PasswordHistoryRepo:     passwordHistoryRepo,

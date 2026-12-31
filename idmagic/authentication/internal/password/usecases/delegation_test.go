@@ -25,8 +25,7 @@ func TestDelegationPreventsPasswordChangeAndResetWithoutConsumingTheToken(t *tes
 	f := newResetFixture(t)
 	authority := &externalPasswordAuthority{}
 	_, err := passwordusecases.ChangePassword(f.ctx, passwordusecases.ChangePasswordDeps{
-		TrustedDevices: f.devices,
-		UserRepo:       f.users, PasswordDelegation: authority,
+		UserRepo: f.users, PasswordDelegation: authority,
 	}, passwordusecases.ChangePasswordInput{Sub: resetUserID, CurrentPassword: "current-password-1", NewPassword: "changed-password-7", Now: f.now})
 	if !errors.Is(err, passwordports.ErrPasswordDelegated) {
 		t.Fatalf("change=%v", err)

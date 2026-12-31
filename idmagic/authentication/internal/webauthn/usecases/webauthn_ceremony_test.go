@@ -21,7 +21,6 @@ import (
 	"github.com/fxamacker/cbor/v2"
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -242,7 +241,6 @@ func TestWebAuthnRegistrationRevokesTrustedDevices(t *testing.T) {
 	now := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 	deps, _, events := newWebAuthnDeps(t, testRP(t))
 	devices := pgstore.NewTrustedDeviceRepository(t)
-	deps.TrustedDevices = trusteddeviceusecases.UserDeviceRevoker{Repo: devices}
 	bobID := pgstore.ID("user-bob")
 	pgstore.SeedUsers(t, pgstore.DefaultTenant, bobID)
 	for deviceID, userID := range map[string]string{"alice-1": aliceID, "alice-2": aliceID, "bob-1": bobID} {
@@ -402,5 +400,62 @@ func TestWebAuthnAuthenticationVerifiesTheOriginAndRelyingPartyScopedCredential(
 	}
 	if verified.SignCount != authenticator.signCount {
 		t.Fatalf("sign_count=%d, want the %d the authenticator reported", verified.SignCount, authenticator.signCount)
+	}
+}
+
+// 登録だけが確定すると、mfa_enrolled が偽のまま資格情報が残るか、以前の端末が第二要素を省き続ける。
+//
+//spec:covers REQ-AUTHENTICATION-038, REQ-AUTHENTICATION-028: 端末の失効か mfa_enrolled を保存できない登録は、資格情報を残さず、登録をやり直すと資格情報、mfa_enrolled、端末の失効がそろうこと。
+func TestWebAuthnRegistrationIsCommittedWithItsDeviceRevocation(t *testing.T) {
+	for _, refused := range []string{"trusted_devices", "users"} {
+		t.Run(refused+" を保存できない", func(t *testing.T) {
+			ctx := testing_tenant.Default(context.Background())
+			now := time.Now().UTC()
+			deps, users, events := newWebAuthnDeps(t, testRP(t))
+			if _, err := pgstore.DB(t).Exec(ctx, "UPDATE users SET mfa_enrolled = false WHERE id = $1", aliceID); err != nil {
+				t.Fatal(err)
+			}
+			devices := pgstore.NewTrustedDeviceRepository(t)
+			if err := devices.Create(ctx, &trusteddevicedomain.TrustedDevice{
+				ID: pgstore.ID("alice-1"), TenantID: tenancydomain.DefaultTenantID, UserID: aliceID, Selector: "alice-1",
+				VerifierHash: "hash", CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			state := func() (credentials, active int, enrolled bool) {
+				t.Helper()
+				stored, err := deps.CredentialRepo.ListBySub(ctx, aliceID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				remembered, err := devices.ListActiveByUser(ctx, tenancydomain.DefaultTenantID, aliceID, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				user, err := users.FindBySub(ctx, aliceID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(stored), len(remembered), user.MfaEnrolled
+			}
+
+			restore := pgstore.RefuseWrites(t, "UPDATE", refused)
+			body := newSoftwareAuthenticator(t).register(t, startRegistration(ctx, t, deps), testRPID, testOrigin)
+			if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, aliceID, body, nil, now); err == nil {
+				t.Fatal("端末を失効できない登録が成功した")
+			}
+			if credentials, active, enrolled := state(); credentials != 0 || active != 1 || enrolled {
+				t.Fatalf("失敗した登録の後: 資格情報=%d 端末=%d mfa_enrolled=%v", credentials, active, enrolled)
+			}
+			if len(*events) != 0 {
+				t.Fatalf("確定していない登録のイベント: %#v", *events)
+			}
+
+			restore()
+			registerCredential(ctx, t, deps, now)
+			if credentials, active, enrolled := state(); credentials != 1 || active != 0 || !enrolled {
+				t.Fatalf("やり直した登録の後: 資格情報=%d 端末=%d mfa_enrolled=%v", credentials, active, enrolled)
+			}
+		})
 	}
 }

@@ -42,7 +42,10 @@ func TestPasswordChangeRollsBackWhenAccessCannotBeRevoked(t *testing.T) {
 				return nil
 			}
 			resets := NewPasswordResetTokenStore(db, idmanagement.UserWriterInTx).WithAccessRevocation(revoke)
-			apply := func() error { return resets.ConsumeAndApply(ctx, commit) }
+			apply := func() error {
+				_, err := resets.ConsumeAndApply(ctx, commit)
+				return err
+			}
 			if name == "変更" {
 				changes := &PasswordChangeStore{Pool: db, UsersInTx: idmanagement.UserWriterInTx, RevokeInTx: revoke}
 				apply = func() error {

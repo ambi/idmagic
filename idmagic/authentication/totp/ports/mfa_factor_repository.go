@@ -12,6 +12,9 @@ import (
 // ErrMfaFactorExists は、同じ利用者と種類の要素がすでにあることを表す。
 var ErrMfaFactorExists = errors.New("the mfa factor already exists")
 
+// ErrTOTPStepConsumed は、コードのステップが受付済みか古いか、要素がすでにないことを表す。
+var ErrTOTPStepConsumed = errors.New("the totp step has already been accepted")
+
 type MfaFactorRepository interface {
 	ListBySub(ctx context.Context, sub string) ([]*totpdomain.MfaFactor, error)
 	Find(ctx context.Context, sub string, factorType spec.MfaFactorType) (*totpdomain.MfaFactor, error)

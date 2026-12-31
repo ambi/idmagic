@@ -85,37 +85,29 @@ func (s *PasswordResetTokenStore) Find(
 	}, nil
 }
 
-// ConsumeAndApply は使用済み化、User の保存、パスワード履歴の追加、以前のトークンの失効を一つの
+// ConsumeAndApply は使用済み化と、PasswordChangeStore と同じ書き込みを一つの
 // トランザクションで確定する。どれかが失敗すれば ROLLBACK が全体を戻すので、
 // トークンは未使用のまま残り、同じトークンで作用が二回成功する状態を作らない。
 func (s *PasswordResetTokenStore) ConsumeAndApply(
 	ctx context.Context,
 	commit passwordports.PasswordResetCommit,
-) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := New(tx)
-	// 未使用の行に限って使用済みにする。並行する二つの確定要求のうち、行を掴めた
-	// 一方だけが作用へ進む。
-	if _, err := q.MarkPasswordResetTokenUsed(ctx, MarkPasswordResetTokenUsedParams{
-		UsedAt: commit.Now, TokenHash: string(commit.Digest),
-	}); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return actiontoken.ErrAlreadyConsumed
+) (*passwordports.PasswordChangeResult, error) {
+	return sharedpg.InTransaction(ctx, s.pool, func(tx pgx.Tx) (*passwordports.PasswordChangeResult, error) {
+		// 未使用の行に限って使用済みにする。並行する二つの確定要求のうち、行を掴めた
+		// 一方だけが作用へ進む。
+		if _, err := New(tx).MarkPasswordResetTokenUsed(ctx, MarkPasswordResetTokenUsedParams{
+			UsedAt: commit.Now, TokenHash: string(commit.Digest),
+		}); errors.Is(err, pgx.ErrNoRows) {
+			return nil, actiontoken.ErrAlreadyConsumed
+		} else if err != nil {
+			return nil, err
 		}
-		return err
-	}
-	updated, err := s.changes.applyInTx(ctx, tx, passwordports.PasswordChange{
-		UserID: commit.UserID, Now: commit.Now, Apply: commit.Apply, PasswordEncoded: commit.PasswordEncoded,
+		result, err := s.changes.applyInTx(ctx, tx, passwordports.PasswordChange{
+			UserID: commit.UserID, Now: commit.Now, Apply: commit.Apply, PasswordEncoded: commit.PasswordEncoded,
+		})
+		if err == nil && result == nil {
+			return nil, passwordports.ErrResetUserMissing
+		}
+		return result, err
 	})
-	if err != nil {
-		return err
-	}
-	if updated == nil {
-		return passwordports.ErrResetUserMissing
-	}
-	return tx.Commit(ctx)
 }

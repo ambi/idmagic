@@ -13,7 +13,6 @@ import (
 
 	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
-	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -44,21 +43,16 @@ type ChangePasswordDeps struct {
 	PasswordDelegation  passwordports.PasswordDelegation
 	PasswordHasher      passwordports.PasswordHasher
 	PasswordHistoryRepo passwordports.PasswordHistoryRepository
-	// Changes は、新しいパスワードと、それより前のトークンの失効を一緒に確定する。
+	// Changes は、新しいパスワードと、それより前のトークンと記憶済みの端末の失効を一緒に確定する。
 	Changes                 passwordports.PasswordChangeStore
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
-	// TrustedDevices は変更の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
-	TrustedDevices trusteddeviceports.UserDeviceRevoker
-	UserRisk       userriskusecases.Deps
-	Emit           func(spec.DomainEvent) error
-	HistoryDepth   int                    // Deprecated: use Policy 指定。後方互換のためのフォールバック。
-	Policy         PasswordPolicySnapshot // テナント解決済みのしきい値。ゼロ値は global default。
+	UserRisk                userriskusecases.Deps
+	Emit                    func(spec.DomainEvent) error
+	HistoryDepth            int                    // Deprecated: use Policy 指定。後方互換のためのフォールバック。
+	Policy                  PasswordPolicySnapshot // テナント解決済みのしきい値。ゼロ値は global default。
 }
 
 func ChangePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePasswordInput) (*userdomain.User, error) {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return nil, err
-	}
 	if deps.PasswordDelegation == nil {
 		return changePassword(ctx, deps, in)
 	}
@@ -133,7 +127,7 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 
 	// 本人がパスワードを変更したので update_password の強制アクションは自動解除する。
 	clearedUpdatePassword := false
-	updated, err := deps.Changes.ApplyChange(ctx, passwordports.PasswordChange{
+	changed, err := deps.Changes.ApplyChange(ctx, passwordports.PasswordChange{
 		UserID: user.ID, Now: now, PasswordEncoded: encoded,
 		Apply: func(latest *userdomain.User) (bool, error) {
 			clearedUpdatePassword = applyNewPassword(latest, encoded, now)
@@ -143,7 +137,7 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 	if err != nil {
 		return nil, err
 	}
-	if updated == nil {
+	if changed == nil {
 		return nil, ErrUserNotFound
 	}
 	if deps.Emit != nil {
@@ -160,10 +154,7 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 			}
 		}
 	}
-	// パスワードが変わった以上、それ以前に成立した第二要素の証明も同時に古くなる。
-	if err := trusteddeviceusecases.RevokeOnCredentialChange(
-		ctx, deps.TrustedDevices, deps.Emit, user.TenantID, user.ID, spec.TrustedDevicePasswordChange, now,
-	); err != nil {
+	if err := trusteddeviceusecases.EmitRevoked(deps.Emit, changed.RevokedDevices, now); err != nil {
 		return nil, err
 	}
 	if in.SecondFactorVerified {
@@ -171,5 +162,5 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 			return nil, err
 		}
 	}
-	return updated, nil
+	return changed.User, nil
 }
