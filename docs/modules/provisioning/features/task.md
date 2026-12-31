@@ -19,7 +19,7 @@
 
 ### ProvisioningTaskLifecycle
 
-`ProvisioningTask.status` の状態遷移を表す。`pending` で作成し、ディスパッチャーが Jobs の `Job` を関連付けると `in_flight` に遷移する。Jobs 側で再試行している間は `in_flight` のまま保持し、`succeeded` または `dead_letter` で終了する。
+`ProvisioningTask.status` の状態遷移を表す。`pending` で作成し、ディスパッチャーが投入した Jobs の `Job` を関連付けると `in_flight` に遷移する。ディスパッチャーが関連付ける前に `Job` が始まった場合は、その `Job` が自身を関連付けて `in_flight` にしてから実行する。Jobs 側で再試行している間は `in_flight` のまま保持し、`succeeded` または `dead_letter` で終了する。
 
 実行開始時に隔離または無効を観測した場合は、前の `job_id` を保った `pending` に戻し、有効かつ非隔離へ戻った後の再投入を待つ。
 管理者が `dead_letter` のタスクを再試行すると、同じタスクを `job_id` のない `pending` に戻す。
@@ -30,14 +30,14 @@
 
 | State | Kind | Meaning |
 | --- | --- | --- |
-| pending | initial | 作成直後または再試行の後。ディスパッチャーが Job を関連付けるのを待つ |
+| pending | initial | 作成直後または再試行の後。Job の関連付けを待つ |
 | in_flight | — | Job を関連付け、Jobs 側の再試行を含めて実行中である |
 | succeeded | terminal | 下流への反映が完了した |
 | dead_letter | — | 実行できずに終了した。管理者が再試行できる |
 
 | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- |
-| pending | ProvisioningTaskStarted | — | in_flight |  |
+| pending | ProvisioningTaskStarted | — | in_flight | job_id を設定する |
 | in_flight | UserProvisioned | `source_type == 'user'` | succeeded |  |
 | in_flight | UserDeprovisioned | `source_type == 'user'` | succeeded |  |
 | in_flight | GroupPushed | `source_type == 'group'` | succeeded |  |
@@ -118,6 +118,11 @@
 ## 実現方式
 
 ### 信頼性
+
+ジョブは投入した時点で実行できるので、ディスパッチャーが関連付けるより先に始まることがある。
+始まったジョブは、自身の重複排除キーが `pending` のタスクの次の投入のキーと一致すれば、ディスパッチャーと同じ条件付きの更新で自身を関連付ける。
+関連付けは一方だけが成功するので、`ProvisioningTaskStarted` は一度だけ発行される。
+キーが一致しないジョブは古いジョブなので、何もせず完了する。
 
 保留は関連付けたジョブの一致を条件にタスクを pending に戻し、前の job_id を記録する。
 次の関連付けも、走査時に読んだ前の job_id と保存済みの値の一致を条件とし、遅れて関連付ける worker による古いジョブへの巻き戻しを防ぐ。

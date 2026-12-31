@@ -35,7 +35,7 @@ type JobHandlerDeps struct {
 	TaskRepo        provisioningports.ProvisioningTaskRepository
 	// Now returns the current time; defaults to clock.Now() when nil.
 	Now func() time.Time
-	// Emit はプロビジョニングタスクの終端遷移と接続の隔離を、それぞれの保存の後に発行する。
+	// Emit は先に始まったジョブの関連付け、プロビジョニングタスクの終端遷移、接続の隔離を、それぞれの保存の後に発行する。
 	Emit func(spec.DomainEvent)
 	// Notifier は接続を隔離したときに notification_email へメールを送る。nil なら送らない。
 	Notifier notificationports.Notifier
@@ -68,6 +68,7 @@ type provisioningTaskParams struct {
 //
 // プロビジョニングタスクを succeeded または dead_letter として保存した後、それが属するフル同期の完了を判定する。
 // 隔離中または無効ならタスクを pending に戻してからジョブだけを完了し、成功と失敗の記録を行わない。
+// 投入した側の関連付けより先に始まったジョブは、自身を関連付けてから実行する。
 // 保留済みか別のジョブへ関連付けたタスクの古いジョブは、保存も送信も行わず終了する。
 // 接続の削除で消えたタスクも正常終了し、Jobs の再試行と接続の失敗数には数えない。
 func ProvisioningTaskHandler(deps JobHandlerDeps) jobsports.Handler {
@@ -84,10 +85,17 @@ func ProvisioningTaskHandler(deps JobHandlerDeps) jobsports.Handler {
 		if err != nil {
 			return nil, err
 		}
-		if task == nil {
-			return nil, nil
+		if task != nil && task.Status == provisioningdomain.TaskPending && job.DedupKey != nil && *job.DedupKey == task.DispatchKey() {
+			// 投入した側の関連付けより先に始まった。ここで終えると、後から完了済みのジョブが関連付けられ、
+			// タスクが in_flight のまま残る。関連付けに負けても、読み直せば勝った側のジョブが分かる。
+			if _, err := attachJob(ctx, deps.TaskRepo, deps.Emit, task, job.ID, now()); err != nil {
+				return nil, err
+			}
+			if task, err = deps.TaskRepo.Find(ctx, job.TenantID, params.TaskID); err != nil {
+				return nil, err
+			}
 		}
-		if task.JobID != nil && (task.Status == provisioningdomain.TaskPending || *task.JobID != job.ID) {
+		if task == nil || task.Status == provisioningdomain.TaskPending || (task.JobID != nil && *task.JobID != job.ID) {
 			return nil, nil
 		}
 		event, execErr := ExecuteTask(ctx, deps.ExecuteTaskDeps, job.TenantID, params.TaskID, now())

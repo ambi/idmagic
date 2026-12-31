@@ -89,9 +89,17 @@ func (f *fullResyncFixture) start() []*provisioningdomain.ProvisioningTask {
 	return tasks
 }
 
+// jobID は、run が task のために実行するジョブの ID である。
+func (f *fullResyncFixture) jobID(task *provisioningdomain.ProvisioningTask) string {
+	return rows.ID("job-" + task.ID)
+}
+
 func (f *fullResyncFixture) run(task *provisioningdomain.ProvisioningTask, attempts int) error {
 	f.t.Helper()
-	_, err := provisioningusecases.ProvisioningTaskHandler(f.handler)(context.Background(), newTestJob(f.t, task.ID, attempts))
+	// 本番の投入と同じく、タスクごとに一つのジョブを、タスクの重複排除キーで投入したものとして実行する。
+	job := newTestJob(f.t, task.ID, attempts)
+	job.ID, job.DedupKey = f.jobID(task), new(task.DispatchKey())
+	_, err := provisioningusecases.ProvisioningTaskHandler(f.handler)(context.Background(), job)
 	return err
 }
 
