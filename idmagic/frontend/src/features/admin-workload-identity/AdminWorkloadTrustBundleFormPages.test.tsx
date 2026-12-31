@@ -1,5 +1,5 @@
 import type { WorkloadTrustBundleResponse } from '../../types'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -55,6 +55,7 @@ const bundle: WorkloadTrustBundleResponse = {
   has_inline_jwks: false,
   accepted_audiences: ['idmagic', 'https://idmagic.example'],
   max_subject_token_ttl_seconds: 900,
+  include_subject_in_tokens: false,
   status: 'enabled',
   created_at: '2026-08-16T00:00:00Z',
 }
@@ -91,6 +92,7 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
       jwks_uri: 'https://issuer.example/keys',
       accepted_audiences: ['idmagic', 'https://idmagic.example'],
       max_subject_token_ttl_seconds: 3600,
+      include_subject_in_tokens: false,
     })
   })
 
@@ -125,6 +127,7 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
       jwks_uri: 'https://token.actions.githubusercontent.com/.well-known/jwks',
       accepted_audiences: ['https://idp.example'],
       max_subject_token_ttl_seconds: 3600,
+      include_subject_in_tokens: false,
     })
   })
 
@@ -206,6 +209,7 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
       jwks_uri: 'https://spire.example/bundle',
       accepted_audiences: ['idmagic'],
       max_subject_token_ttl_seconds: 3600,
+      include_subject_in_tokens: false,
     })
   })
 
@@ -309,6 +313,32 @@ describe('AdminWorkloadTrustBundleEditPage', () => {
     expect(screen.getByLabelText(t.keySourcePaste)).toBeChecked()
     expect(screen.getByLabelText(t.jwksLabel)).toHaveValue('')
     expect(screen.getByText(t.jwksKeepHelp)).toBeInTheDocument()
+  })
+
+  //spec:covers REQ-WORKLOADIDENTITY-008: 編集は保存済みの主体の記載の選択から始まり、変えた値を送る。
+  it('starts from the stored choice to include the subject in tokens and sends the change', async () => {
+    const fetchMock = mock((_url: string, _init: RequestInit) =>
+      Promise.resolve(response(200, bundle)),
+    )
+    stubGlobal('fetch', fetchMock)
+    stubGlobal('location', { assign: mock(), pathname: '/', search: '' })
+    await renderWithRouter(
+      <AdminWorkloadTrustBundleEditPage
+        csrfToken="csrf"
+        trustBundle={{ ...bundle, include_subject_in_tokens: true }}
+      />,
+    )
+
+    const include = screen.getByRole('checkbox', { name: t.includeSubjectLabel })
+    expect(include).toBeChecked()
+    expect(include).toHaveAccessibleDescription(t.includeSubjectHelp)
+    fireEvent.click(include)
+    fireEvent.submit(include.closest('form')!)
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).include_subject_in_tokens).toBe(
+      false,
+    )
   })
 
   it('leaves an untouched JWKS URI out of the update, so an inline-only bundle keeps its keys', async () => {

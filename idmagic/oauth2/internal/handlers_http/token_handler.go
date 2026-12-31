@@ -283,6 +283,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		input := oauthports.AccessTokenInput{
 			Client: client, Sub: client.ClientID, Scopes: scopes,
 			SenderConstraint: sc, AuthTime: now.Unix(), AgentID: requestingAgentID,
+			Workload:           clientStub.Workload,
 			Audiences:          audiences,
 			MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 		}

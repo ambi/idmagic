@@ -61,7 +61,8 @@ func (d Deps) authenticateSpiffeClient(c *echo.Context) (authedClient, error) {
 		if !fresh {
 			d.emit(&workloaddomain.WorkloadAttestationRejected{
 				At: now, TenantID: tenantID, Reason: "replayed", TrustBundleID: result.TrustBundleID,
-				Usage: workloaddomain.AttestationUsageClientAuthentication,
+				Usage:   workloaddomain.AttestationUsageClientAuthentication,
+				Subject: result.Subject, Issuer: result.Issuer,
 			})
 			return authedClient{}, invalidClientError()
 		}
@@ -69,9 +70,9 @@ func (d Deps) authenticateSpiffeClient(c *echo.Context) (authedClient, error) {
 	d.emit(&workloaddomain.WorkloadClientAuthenticated{
 		At: now, TenantID: tenantID, TrustBundleID: result.TrustBundleID, BindingID: result.BindingID,
 		AgentID: result.AgentID, ClientID: clientID,
-		AuthMethod: string(oauthdomain.AuthMethodSpiffeJwt), Subject: result.Subject,
+		AuthMethod: string(oauthdomain.AuthMethodSpiffeJwt), Subject: result.Subject, Issuer: result.Issuer,
 	})
-	return authedClient{ID: clientID}, nil
+	return authedWorkloadClient(clientID, result), nil
 }
 
 // recordSpiffeJTI は jti を有効期限まで記録し、初めての jti なら true を返す (SPIFFECA03-JTI)。

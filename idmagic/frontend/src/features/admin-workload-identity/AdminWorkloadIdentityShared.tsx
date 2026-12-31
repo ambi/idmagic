@@ -38,6 +38,7 @@ export type BundleFormState = {
   jwks: string
   acceptedAudiences: string
   maxTtlSeconds: string
+  includeSubjectInTokens: boolean
 }
 
 export const emptyBundleForm: BundleFormState = {
@@ -51,6 +52,7 @@ export const emptyBundleForm: BundleFormState = {
   jwks: '',
   acceptedAudiences: '',
   maxTtlSeconds: '3600',
+  includeSubjectInTokens: false,
 }
 
 // toBundleForm は既存の信頼バンドルを編集フォームへ写す。inline JWKS の本体は API が
@@ -68,6 +70,7 @@ export function toBundleForm(bundle: WorkloadTrustBundleResponse): BundleFormSta
     jwks: '',
     acceptedAudiences: bundle.accepted_audiences.join(' '),
     maxTtlSeconds: String(bundle.max_subject_token_ttl_seconds),
+    includeSubjectInTokens: bundle.include_subject_in_tokens,
   }
 }
 
@@ -319,6 +322,22 @@ export function TrustBundleFormFields({
       ) : (
         maxTtl
       )}
+      <div className="flex flex-col gap-1.5 md:col-span-2">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={form.includeSubjectInTokens}
+            aria-describedby="include_subject_help"
+            onChange={(event) =>
+              onChange({ ...form, includeSubjectInTokens: event.target.checked })
+            }
+          />
+          {t.includeSubjectLabel}
+        </label>
+        <p id="include_subject_help" className="text-xs leading-5 text-slate-500">
+          {t.includeSubjectHelp}
+        </p>
+      </div>
     </>
   )
 }

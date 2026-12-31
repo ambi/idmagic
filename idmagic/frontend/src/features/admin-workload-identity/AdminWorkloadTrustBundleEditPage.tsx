@@ -55,6 +55,7 @@ export function AdminWorkloadTrustBundleEditPage({
         ...(jwks.ok && jwks.value ? { jwks: jwks.value } : {}),
         accepted_audiences: data.acceptedAudiences,
         max_subject_token_ttl_seconds: data.maxTtlSeconds,
+        include_subject_in_tokens: form.includeSubjectInTokens,
       })
       window.location.assign(workloadIdentityDetailURL(trustBundle.id))
     } catch (cause) {

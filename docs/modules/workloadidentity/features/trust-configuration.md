@@ -85,7 +85,8 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - 管理者が信頼設定を登録したとき、WorkloadIdentity は、名前、トラストドメイン、発行者を前後の空白を除いて保存し、種別を保存し、`enabled` の信頼設定を作り、201 と信頼設定を返し、`WorkloadTrustBundleConfigured` を発行する。
 - 管理者が種別を指定せずに信頼設定を登録したとき、WorkloadIdentity は、種別を `oidc` にする。
 - 管理者が最大 TTL を指定せずに信頼設定を登録したとき、WorkloadIdentity は、最大 TTL を 3,600 秒にする。
-- 管理者が信頼設定の名前、`jwks_uri`、`jwks`、受理する audience、最大 TTL を更新したとき、WorkloadIdentity は、指定した項目だけを保存し、200 と信頼設定を返し、`WorkloadTrustBundleUpdated` を発行する。
+- 管理者が `include_subject_in_tokens` を指定せずに信頼設定を登録したとき、WorkloadIdentity は、`include_subject_in_tokens` を `false` にする。
+- 管理者が信頼設定の名前、`jwks_uri`、`jwks`、受理する audience、最大 TTL、`include_subject_in_tokens` を更新したとき、WorkloadIdentity は、指定した項目だけを保存し、200 と信頼設定を返し、`WorkloadTrustBundleUpdated` を発行する。
 - 管理者が `jwks_uri` を指定して信頼設定を更新したとき、WorkloadIdentity は、インラインの `jwks` を消す。
 - 管理者が `jwks` を指定して信頼設定を更新したとき、WorkloadIdentity は、`jwks_uri` を消す。
 - 管理者が信頼設定を更新したとき、WorkloadIdentity は、種別、発行者、トラストドメインを変えない。

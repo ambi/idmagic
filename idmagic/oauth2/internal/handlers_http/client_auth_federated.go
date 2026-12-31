@@ -34,7 +34,7 @@ func (d Deps) authenticateFederatedClient(c *echo.Context, client *oauthdomain.O
 	d.emit(&workloaddomain.WorkloadClientAuthenticated{
 		At: now, TenantID: tenantID, TrustBundleID: result.TrustBundleID, BindingID: result.BindingID,
 		AgentID: result.AgentID, ClientID: client.ClientID,
-		AuthMethod: string(oauthdomain.AuthMethodFederatedJwt), Subject: result.Subject,
+		AuthMethod: string(oauthdomain.AuthMethodFederatedJwt), Subject: result.Subject, Issuer: result.Issuer,
 	})
-	return authedClient{ID: client.ClientID}, nil
+	return authedWorkloadClient(client.ClientID, result), nil
 }

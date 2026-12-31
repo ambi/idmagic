@@ -33,6 +33,7 @@ type WorkloadTrustBundle struct {
 	Jwks                      []byte
 	AcceptedAudiences         []byte
 	MaxSubjectTokenTtlSeconds int32
+	IncludeSubjectInTokens    bool
 	Status                    string
 	CreatedAt                 time.Time
 	UpdatedAt                 time.Time

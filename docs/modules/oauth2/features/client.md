@@ -138,17 +138,17 @@
 - `client_assertion_type` が `urn:ietf:params:oauth:client-assertion-type:jwt-spiffe` の要求を受けたとき、OAuth2 は、`client_id` のクライアントを探す。
 - `client_assertion_type` が `jwt-spiffe` で `client_id` のない要求を受けたとき、OAuth2 は、JWT-SVID の `sub` の SPIFFE ID と等しい `client_id` のクライアントを探す。
 - 探したクライアントの認証方式が `spiffe_jwt` の間、OAuth2 は、JWT-SVID の検証と対応付けを WorkloadIdentity に求める（REQ-WORKLOADIDENTITY-017）。
-- WorkloadIdentity が検証を通し、JWT-SVID が `jti` を持たないか、`jti` を初めて使うとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、主体の SPIFFE ID、認証方式を載せた `WorkloadClientAuthenticated` を発行する。
+- WorkloadIdentity が検証を通し、JWT-SVID が `jti` を持たないか、`jti` を初めて使うとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、[検証した主体](../../workloadidentity/features/attestation-exchange.md#検証した主体)、認証方式を載せた `WorkloadClientAuthenticated` を発行する。
 - トークン、PAR、イントロスペクション、失効、デバイス認可のエンドポイントで `spiffe_jwt` のクライアントが認証するとき、OAuth2 は、同じ規則でクライアントを認証する。
 - クライアントが見つからないか、その認証方式が `spiffe_jwt` でない場合、OAuth2 は、401 と `invalid_client` で拒否する。
 - WorkloadIdentity が検証を拒否した場合、OAuth2 は、401 と `invalid_client` で拒否する。
-- 有効期限内に同じ `jti` を再び受けた場合、OAuth2 は、401 と `invalid_client` で拒否し、理由 `replayed` と用途 `client_authentication` の `WorkloadAttestationRejected` を発行する。
+- 有効期限内に同じ `jti` を再び受けた場合、OAuth2 は、401 と `invalid_client` で拒否し、理由 `replayed`、用途 `client_authentication`、検証した主体を載せた `WorkloadAttestationRejected` を発行する。
 - **判断**：対応付けは [SPIFFECA03-CLIENT-ID](../standards.md#oauth-spiffe-client-authentication) のとおり Agent の関連付けだけで登録する。IdMagic の `client_id` は SPIFFE ID ではないため、`client_id` を省いた要求は通常は拒否になる。
 
 #### REQ-OAUTH2-108 `federated_jwt` のクライアントは、関連付けで対応する Agent の OIDC のワークロードのトークンで認証する
 
 - `client_assertion_type` が `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` で `client_id` を持つ要求を受け、`client_id` のクライアントの認証方式が `federated_jwt` の間、OAuth2 は、`client_assertion` の検証と対応付けを WorkloadIdentity に求める（REQ-WORKLOADIDENTITY-019）。
-- WorkloadIdentity が検証を通したとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、主体、認証方式を載せた `WorkloadClientAuthenticated` を発行する。
+- WorkloadIdentity が検証を通したとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、[検証した主体](../../workloadidentity/features/attestation-exchange.md#検証した主体)、認証方式を載せた `WorkloadClientAuthenticated` を発行する。
 - トークン、PAR、イントロスペクション、失効、デバイス認可のエンドポイントで `federated_jwt` のクライアントが認証するとき、OAuth2 は、同じ規則でクライアントを認証する。
 - 有効期限内に同じ `client_assertion` を再び受けたとき、OAuth2 は、`jti` の有無によらず、初めての要求と同じ規則でクライアントを認証する。
 - `client_id` のない要求を受けた場合、OAuth2 は、アサーションの `sub` と等しい `client_id` のクライアントの認証方式が `federated_jwt` であっても、401 と `invalid_client` で拒否する。

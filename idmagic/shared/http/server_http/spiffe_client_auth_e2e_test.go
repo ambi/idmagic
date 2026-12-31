@@ -39,9 +39,9 @@ type spiffeClientAuthFixture struct {
 // newSpiffeClientAuthFixture は、`spiffe_jwt` のクライアントを束縛した Agent と、その Agent へ
 // ワークロードを対応付けた `spiffe` の信頼設定を公開 API で作る。もう一つの `spiffe_jwt` の
 // クライアントは別の Agent に束縛し、対応付けの先と異なるクライアントとして使う。
-func newSpiffeClientAuthFixture(t *testing.T) *spiffeClientAuthFixture {
+func newSpiffeClientAuthFixture(t *testing.T, extra ...stack.Option) *spiffeClientAuthFixture {
 	t.Helper()
-	f := &spiffeClientAuthFixture{publicSetupPath: newPublicSetupPath(t)}
+	f := &spiffeClientAuthFixture{publicSetupPath: newPublicSetupPath(t, extra...)}
 	owner := f.user(t, "spiffe-client-owner")
 	f.clientID = f.spiffeClient(t)
 	agentID := f.agent(t, owner, f.clientID, "autonomous")

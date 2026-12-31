@@ -57,6 +57,7 @@ type RegisterWorkloadTrustBundleInput struct {
 	JWKS                      map[string]any
 	AcceptedAudiences         []string
 	MaxSubjectTokenTTLSeconds *int
+	IncludeSubjectInTokens    bool
 }
 
 func RegisterWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDeps, in RegisterWorkloadTrustBundleInput, now time.Time) (*workloaddomain.WorkloadTrustBundle, error) {
@@ -113,7 +114,8 @@ func RegisterWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentity
 	bundle := &workloaddomain.WorkloadTrustBundle{
 		ID: id, TenantID: tenantID, Name: name, Profile: profile, TrustDomain: trustDomain,
 		Issuer: issuer, JWKSURI: in.JWKSURI, JWKS: in.JWKS, AcceptedAudiences: in.AcceptedAudiences,
-		MaxSubjectTokenTTLSeconds: ttl, Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: now,
+		MaxSubjectTokenTTLSeconds: ttl, IncludeSubjectInTokens: in.IncludeSubjectInTokens,
+		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: now,
 	}
 	if err := bundle.Validate(); err != nil {
 		return nil, err
@@ -131,10 +133,11 @@ type UpdateWorkloadTrustBundleInput struct {
 	JWKS                      map[string]any
 	AcceptedAudiences         []string
 	MaxSubjectTokenTTLSeconds *int
+	IncludeSubjectInTokens    *bool
 }
 
 // UpdateWorkloadTrustBundle は name / jwks_uri / jwks / accepted_audiences /
-// max_subject_token_ttl_seconds を更新する。profile / issuer / trust_domain は不変。
+// max_subject_token_ttl_seconds / include_subject_in_tokens を更新する。profile / issuer / trust_domain は不変。
 func UpdateWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDeps, id string, in UpdateWorkloadTrustBundleInput, now time.Time) (*workloaddomain.WorkloadTrustBundle, error) {
 	tenantID := tenantports.TenantID(ctx)
 	bundle, err := deps.TrustBundleRepo.FindByID(ctx, tenantID, id)
@@ -201,6 +204,9 @@ func applyTrustBundleUpdate(bundle *workloaddomain.WorkloadTrustBundle, in Updat
 	}
 	if in.MaxSubjectTokenTTLSeconds != nil {
 		bundle.MaxSubjectTokenTTLSeconds, changed = *in.MaxSubjectTokenTTLSeconds, true
+	}
+	if in.IncludeSubjectInTokens != nil && *in.IncludeSubjectInTokens != bundle.IncludeSubjectInTokens {
+		bundle.IncludeSubjectInTokens, changed = *in.IncludeSubjectInTokens, true
 	}
 	if !changed {
 		return false

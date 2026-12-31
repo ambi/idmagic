@@ -1160,6 +1160,7 @@ CREATE TABLE workload_trust_bundles (
     jwks JSONB,
     accepted_audiences JSONB NOT NULL,
     max_subject_token_ttl_seconds INTEGER NOT NULL DEFAULT 3600,
+    include_subject_in_tokens BOOLEAN NOT NULL DEFAULT FALSE,
     status TEXT NOT NULL DEFAULT 'enabled'
         CHECK (status IN ('enabled', 'disabled')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

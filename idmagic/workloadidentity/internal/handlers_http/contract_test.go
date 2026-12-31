@@ -107,6 +107,22 @@ func TestWorkloadTrustBundleHTTPContracts(t *testing.T) {
 	if assertWorkloadBundle(t, updated, "renamed", "enabled") != id {
 		t.Fatal("PATCH changed bundle identifier")
 	}
+	// 主体の記載は登録のデフォルトでは無効で、指定した更新だけが変え、省いた更新は保つ。
+	for _, step := range []struct {
+		body string
+		want bool
+	}{{`{"name":"renamed"}`, false}, {`{"include_subject_in_tokens":true}`, true}, {`{"name":"renamed"}`, true}, {`{"include_subject_in_tokens":false}`, false}} {
+		patched := workloadContractJSON(t, send("admin", http.MethodPatch, path, step.body), http.StatusOK)
+		if patched["include_subject_in_tokens"] != step.want {
+			t.Fatalf("PATCH %s: include_subject_in_tokens=%v, want %v", step.body, patched["include_subject_in_tokens"], step.want)
+		}
+	}
+	optedIn := workloadContractJSON(t, send("admin", http.MethodPost, workloadBundlesPath,
+		`{"name":"opted-in","trust_domain":"opted.example","issuer":"https://opted.example","accepted_audiences":["idmagic"],"jwks":{"keys":[]},"include_subject_in_tokens":true}`), http.StatusCreated)
+	if optedIn["include_subject_in_tokens"] != true {
+		t.Fatalf("registered include_subject_in_tokens=%v, want true", optedIn["include_subject_in_tokens"])
+	}
+	assertWorkloadNoContent(t, send("admin", http.MethodDelete, workloadBundlesPath+"/"+optedIn["id"].(string), ""))
 	assertWorkloadNoContent(t, send("admin", http.MethodPost, path+"/disable", ""))
 	assertWorkloadBundle(t, workloadContractJSON(t, send("admin", http.MethodGet, path, ""), http.StatusOK), "renamed", "disabled")
 	assertWorkloadNoContent(t, send("admin", http.MethodPost, path+"/enable", ""))

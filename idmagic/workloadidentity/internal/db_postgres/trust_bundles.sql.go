@@ -14,8 +14,8 @@ import (
 
 const createWorkloadTrustBundle = `-- name: CreateWorkloadTrustBundle :exec
 INSERT INTO workload_trust_bundles (id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,
- accepted_audiences,max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+ accepted_audiences,max_subject_token_ttl_seconds,include_subject_in_tokens,status,created_at,updated_at,jwks_cached_at,jwks_cached)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 `
 
 type CreateWorkloadTrustBundleParams struct {
@@ -29,6 +29,7 @@ type CreateWorkloadTrustBundleParams struct {
 	Jwks                      []byte
 	AcceptedAudiences         []byte
 	MaxSubjectTokenTtlSeconds int32
+	IncludeSubjectInTokens    bool
 	Status                    string
 	CreatedAt                 time.Time
 	UpdatedAt                 time.Time
@@ -48,6 +49,7 @@ func (q *Queries) CreateWorkloadTrustBundle(ctx context.Context, arg CreateWorkl
 		arg.Jwks,
 		arg.AcceptedAudiences,
 		arg.MaxSubjectTokenTtlSeconds,
+		arg.IncludeSubjectInTokens,
 		arg.Status,
 		arg.CreatedAt,
 		arg.UpdatedAt,
@@ -73,7 +75,7 @@ func (q *Queries) DeleteWorkloadTrustBundle(ctx context.Context, arg DeleteWorkl
 
 const findSPIFFEWorkloadTrustBundleByTrustDomain = `-- name: FindSPIFFEWorkloadTrustBundleByTrustDomain :one
 SELECT id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,accepted_audiences,
-max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached
+max_subject_token_ttl_seconds,include_subject_in_tokens,status,created_at,updated_at,jwks_cached_at,jwks_cached
 FROM workload_trust_bundles WHERE tenant_id=$1 AND profile='spiffe' AND trust_domain=$2
 `
 
@@ -96,6 +98,7 @@ func (q *Queries) FindSPIFFEWorkloadTrustBundleByTrustDomain(ctx context.Context
 		&i.Jwks,
 		&i.AcceptedAudiences,
 		&i.MaxSubjectTokenTtlSeconds,
+		&i.IncludeSubjectInTokens,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -107,7 +110,7 @@ func (q *Queries) FindSPIFFEWorkloadTrustBundleByTrustDomain(ctx context.Context
 
 const findWorkloadTrustBundleByID = `-- name: FindWorkloadTrustBundleByID :one
 SELECT id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,accepted_audiences,
-max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached
+max_subject_token_ttl_seconds,include_subject_in_tokens,status,created_at,updated_at,jwks_cached_at,jwks_cached
 FROM workload_trust_bundles WHERE tenant_id=$1 AND id=$2
 `
 
@@ -130,6 +133,7 @@ func (q *Queries) FindWorkloadTrustBundleByID(ctx context.Context, arg FindWorkl
 		&i.Jwks,
 		&i.AcceptedAudiences,
 		&i.MaxSubjectTokenTtlSeconds,
+		&i.IncludeSubjectInTokens,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -141,7 +145,7 @@ func (q *Queries) FindWorkloadTrustBundleByID(ctx context.Context, arg FindWorkl
 
 const findWorkloadTrustBundleByIssuer = `-- name: FindWorkloadTrustBundleByIssuer :one
 SELECT id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,accepted_audiences,
-max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached
+max_subject_token_ttl_seconds,include_subject_in_tokens,status,created_at,updated_at,jwks_cached_at,jwks_cached
 FROM workload_trust_bundles WHERE tenant_id=$1 AND issuer=$2
 `
 
@@ -164,6 +168,7 @@ func (q *Queries) FindWorkloadTrustBundleByIssuer(ctx context.Context, arg FindW
 		&i.Jwks,
 		&i.AcceptedAudiences,
 		&i.MaxSubjectTokenTtlSeconds,
+		&i.IncludeSubjectInTokens,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -175,7 +180,7 @@ func (q *Queries) FindWorkloadTrustBundleByIssuer(ctx context.Context, arg FindW
 
 const listWorkloadTrustBundlesByTenant = `-- name: ListWorkloadTrustBundlesByTenant :many
 SELECT id,tenant_id,name,profile,trust_domain,issuer,jwks_uri,jwks,accepted_audiences,
-max_subject_token_ttl_seconds,status,created_at,updated_at,jwks_cached_at,jwks_cached
+max_subject_token_ttl_seconds,include_subject_in_tokens,status,created_at,updated_at,jwks_cached_at,jwks_cached
 FROM workload_trust_bundles WHERE tenant_id=$1 ORDER BY name
 `
 
@@ -199,6 +204,7 @@ func (q *Queries) ListWorkloadTrustBundlesByTenant(ctx context.Context, tenantID
 			&i.Jwks,
 			&i.AcceptedAudiences,
 			&i.MaxSubjectTokenTtlSeconds,
+			&i.IncludeSubjectInTokens,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -261,8 +267,8 @@ func (q *Queries) RecordWorkloadTrustBundleJWKSFetched(ctx context.Context, arg 
 const updateWorkloadTrustBundle = `-- name: UpdateWorkloadTrustBundle :exec
 UPDATE workload_trust_bundles SET name = $1,jwks_uri = $2,jwks = $3,
  accepted_audiences = $4,max_subject_token_ttl_seconds = $5,
- status = $6,updated_at = $7,jwks_cached_at = $8,jwks_cached = $9
-WHERE tenant_id = $10 AND id = $11
+ include_subject_in_tokens = $6,status = $7,updated_at = $8,jwks_cached_at = $9,jwks_cached = $10
+WHERE tenant_id = $11 AND id = $12
 `
 
 type UpdateWorkloadTrustBundleParams struct {
@@ -271,6 +277,7 @@ type UpdateWorkloadTrustBundleParams struct {
 	Jwks                      []byte
 	AcceptedAudiences         []byte
 	MaxSubjectTokenTtlSeconds int32
+	IncludeSubjectInTokens    bool
 	Status                    string
 	UpdatedAt                 time.Time
 	JwksCachedAt              pgtype.Timestamptz
@@ -287,6 +294,7 @@ func (q *Queries) UpdateWorkloadTrustBundle(ctx context.Context, arg UpdateWorkl
 		arg.Jwks,
 		arg.AcceptedAudiences,
 		arg.MaxSubjectTokenTtlSeconds,
+		arg.IncludeSubjectInTokens,
 		arg.Status,
 		arg.UpdatedAt,
 		arg.JwksCachedAt,

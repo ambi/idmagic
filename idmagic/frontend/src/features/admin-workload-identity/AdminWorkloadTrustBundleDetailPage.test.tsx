@@ -30,6 +30,7 @@ const bundle: WorkloadTrustBundleResponse = {
   has_inline_jwks: false,
   accepted_audiences: ['idmagic'],
   max_subject_token_ttl_seconds: 3600,
+  include_subject_in_tokens: false,
   status: 'enabled',
   created_at: '2026-08-16T00:00:00Z',
 }
@@ -72,6 +73,18 @@ function renderDetail(
 
 describe('AdminWorkloadTrustBundleDetailPage', () => {
   afterEach(() => restoreGlobals())
+
+  //spec:covers REQ-WORKLOADIDENTITY-008: 詳細は、検証した主体をトークンに載せるかを示す。
+  it('shows whether tokens include the verified subject', async () => {
+    await renderDetail({})
+    expect(screen.getByText(t.includeSubjectDetailLabel).nextElementSibling).toHaveTextContent(
+      t.includeSubjectOff,
+    )
+    await renderDetail({ trustBundle: { ...bundle, include_subject_in_tokens: true } })
+    expect(
+      screen.getAllByText(t.includeSubjectDetailLabel).at(-1)?.nextElementSibling?.textContent,
+    ).toBe(t.includeSubjectOn)
+  })
 
   it('links the subject pattern to the mapped agent credentials', async () => {
     await renderDetail({})

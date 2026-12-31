@@ -23,9 +23,12 @@ type WorkloadTrustBundle struct {
 	JWKS                      map[string]any
 	AcceptedAudiences         []string
 	MaxSubjectTokenTTLSeconds int
-	Status                    WorkloadTrustBundleStatus
-	CreatedAt                 time.Time
-	UpdatedAt                 *time.Time
+	// IncludeSubjectInTokens は、検証した主体を発行するトークンに載せるかである。主体の名前は
+	// 内部の構成を含みうるので、管理者が選ぶまで載せない (REQ-OAUTH2-148)。
+	IncludeSubjectInTokens bool
+	Status                 WorkloadTrustBundleStatus
+	CreatedAt              time.Time
+	UpdatedAt              *time.Time
 	// JWKSCached と JWKSCachedAt は、現在の JWKSURI から最後に取得できた鍵の集合と取得の
 	// 時刻である。取得元に届かない間の検証に使う (REQ-WORKLOADIDENTITY-018)。
 	JWKSCached   []map[string]any

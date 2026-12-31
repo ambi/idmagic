@@ -258,6 +258,8 @@ model WorkloadTrustBundle {
   accepted_audiences: string[];
   @doc("外部のアテステーションのトークン自身の `exp - iat` の上限。超えるとフェイルクローズで拒否する。")
   max_subject_token_ttl_seconds: int64 = 3600;
+  @doc("検証した主体を、発行するアクセストークンの `workload` のクレームに載せるか（REQ-OAUTH2-148）。載せると、宛先のリソースサーバーがワークロードの名前を読める。")
+  include_subject_in_tokens: boolean = false;
   status: WorkloadTrustBundleStatus = WorkloadTrustBundleStatus.enabled;
   created_at: utcDateTime;
   updated_at?: utcDateTime;
@@ -305,10 +307,12 @@ model WorkloadTrustBundleRegisterRequest {
   jwks?: JWKS;
   accepted_audiences: string[];
   max_subject_token_ttl_seconds?: int64;
+  @doc("検証した主体を、発行するアクセストークンの `workload` のクレームに載せるか。省くと `false` になる。")
+  include_subject_in_tokens?: boolean;
 }
 
 
-@doc("管理者が、WorkloadTrustBundle の `name`、`jwks_uri`、`jwks`、`accepted_audiences`、`max_subject_token_ttl_seconds` を更新するために送る JSON のリクエスト。省いたフィールドは現在の値を保つ。`profile`、`issuer`、`trust_domain` は変えられず、変えるには登録し直す。")
+@doc("管理者が、WorkloadTrustBundle の `name`、`jwks_uri`、`jwks`、`accepted_audiences`、`max_subject_token_ttl_seconds`、`include_subject_in_tokens` を更新するために送る JSON のリクエスト。省いたフィールドは現在の値を保つ。`profile`、`issuer`、`trust_domain` は変えられず、変えるには登録し直す。")
 model WorkloadTrustBundleUpdateRequest {
   @minLength(1)
   @maxLength(100)
@@ -317,6 +321,7 @@ model WorkloadTrustBundleUpdateRequest {
   jwks?: JWKS;
   accepted_audiences?: string[];
   max_subject_token_ttl_seconds?: int64;
+  include_subject_in_tokens?: boolean;
 }
 
 
@@ -334,6 +339,7 @@ model WorkloadTrustBundleResponse {
   has_inline_jwks: boolean;
   accepted_audiences: string[];
   max_subject_token_ttl_seconds: int64;
+  include_subject_in_tokens: boolean;
   status: WorkloadTrustBundleStatus;
   created_at: utcDateTime;
   updated_at?: utcDateTime;
@@ -466,6 +472,12 @@ model WorkloadIdentityGrant {
   client_id: string;
   trust_bundle_id: string;
   binding_id: string;
+  @doc("検証したトークンの `sub`。")
+  subject: string;
+  @doc("一致を確かめた発行者。発行者を登録していない `spiffe` の信頼設定では持たない。")
+  issuer?: string;
+  @doc("検証した主体を、発行するアクセストークンの `workload` のクレームに載せるか。")
+  include_subject_in_tokens: boolean;
 }
 
 
@@ -561,6 +573,10 @@ model WorkloadTokenExchanged {
   bindingId: string;
   agentId: string;
   audience: string;
+  @doc("検証したトークンの `sub`。`spiffe` の信頼設定では SPIFFE ID である。")
+  subject: string;
+  @doc("一致を確かめた発行者。発行者を登録していない `spiffe` の信頼設定では持たない。")
+  issuer?: string;
 }
 
 
@@ -574,6 +590,10 @@ model WorkloadAttestationRejected {
   trustBundleId?: string;
   @doc("token_exchange（Token Exchange の `subject_token`）か client_authentication（`spiffe_jwt` と `federated_jwt` のクライアントアサーション）。")
   usage: string;
+  @doc("署名を検証できたトークンの `sub`。署名を検証できなければ持たない。")
+  subject?: string;
+  @doc("署名を検証できたトークンの、一致を確かめた発行者。")
+  issuer?: string;
 }
 
 
@@ -589,6 +609,8 @@ model WorkloadClientAuthenticated {
   authMethod: string;
   @doc("検証したトークンの `sub`。`spiffe_jwt` では SPIFFE ID である。")
   subject: string;
+  @doc("一致を確かめた発行者。発行者を登録していない `spiffe` の信頼設定では持たない。")
+  issuer?: string;
 }
 
 }

@@ -32,14 +32,14 @@ func Run(t *testing.T, newFixture NewFixture) {
 	bundle := &workloaddomain.WorkloadTrustBundle{
 		ID: f.BundleID, TenantID: f.TenantA, Name: "Production", Profile: workloaddomain.WorkloadTrustBundleProfileOIDC, TrustDomain: "example.test",
 		Issuer: "https://issuer.example.test", JWKS: map[string]any{"keys": []any{}},
-		AcceptedAudiences: []string{"idmagic"}, MaxSubjectTokenTTLSeconds: 300,
+		AcceptedAudiences: []string{"idmagic"}, MaxSubjectTokenTTLSeconds: 300, IncludeSubjectInTokens: true,
 		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: f.Now,
 	}
 	if err := f.TrustBundles.Create(ctx, bundle); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	found, err := f.TrustBundles.FindByID(ctx, f.TenantA, f.BundleID)
-	if err != nil || found == nil || found.Issuer != bundle.Issuer || len(found.AcceptedAudiences) != 1 {
+	if err != nil || found == nil || found.Issuer != bundle.Issuer || len(found.AcceptedAudiences) != 1 || !found.IncludeSubjectInTokens {
 		t.Fatalf("FindByID = (%+v, %v)", found, err)
 	}
 	create := func(b *workloaddomain.WorkloadTrustBundle) error { return f.TrustBundles.Create(ctx, b) }
@@ -163,8 +163,8 @@ func runJWKSStoreConditions(t *testing.T, f Fixture, stored *workloaddomain.Work
 			t.Fatalf("Update = (%+v, %v)", saved, err)
 		}
 	}
-	update(func(b *workloaddomain.WorkloadTrustBundle) { b.Name = "Renamed" })
-	if got := reload(); got.Name != "Renamed" || got.JWKSCachedAt == nil || !got.JWKSCachedAt.Equal(newer.FetchedAt) || !reflect.DeepEqual(got.JWKSCached, newer.Keys) {
+	update(func(b *workloaddomain.WorkloadTrustBundle) { b.Name, b.IncludeSubjectInTokens = "Renamed", false })
+	if got := reload(); got.Name != "Renamed" || got.IncludeSubjectInTokens || got.JWKSCachedAt == nil || !got.JWKSCachedAt.Equal(newer.FetchedAt) || !reflect.DeepEqual(got.JWKSCached, newer.Keys) {
 		t.Fatalf("Update without a source change = %+v, want the newer stored keys kept", got)
 	}
 

@@ -57,7 +57,7 @@ func TestVerifyWorkloadClientAssertion_OIDCSuccess(t *testing.T) {
 	}
 	want := workloaddomain.WorkloadClientAuthentication{
 		AgentID: rows.ID("agent_1"), ClientID: "agent_1-client", TrustBundleID: bundle.ID, BindingID: got.BindingID,
-		Subject: k8sSubject, JTI: "k8s-1", ExpiresAt: time.Unix(f.now.Add(5*time.Minute).Unix(), 0).UTC(),
+		Subject: k8sSubject, Issuer: testIssuer, JTI: "k8s-1", ExpiresAt: time.Unix(f.now.Add(5*time.Minute).Unix(), 0).UTC(),
 	}
 	if got.BindingID == "" || *got != want {
 		t.Fatalf("result = %+v, want %+v", *got, want)

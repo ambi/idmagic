@@ -6,7 +6,7 @@
 
 | Aggregate | 境界の内側にあるもの | 他の Aggregate との関係 |
 | --- | --- | --- |
-| `WorkloadTrustBundle` | 名前、検証の種別、トラストドメイン、発行者、JWKS の取得元またはインラインの JWKS、受理する audience、外部のトークンの最大 TTL、状態 | `Tenant` を `tenant_id` で参照する。発行者はテナントの中で一意である。`spiffe` の信頼設定のトラストドメインは、テナントの `spiffe` の信頼設定の間で一意である |
+| `WorkloadTrustBundle` | 名前、検証の種別、トラストドメイン、発行者、JWKS の取得元またはインラインの JWKS、受理する audience、外部のトークンの最大 TTL、発行するトークンに主体を載せるか、状態 | `Tenant` を `tenant_id` で参照する。発行者はテナントの中で一意である。`spiffe` の信頼設定のトラストドメインは、テナントの `spiffe` の信頼設定の間で一意である |
 | `AgentWorkloadBinding` | 外部の主体の glob パターン、対応先の `Agent`、状態 | `WorkloadTrustBundle` の配下にあり、同じテナントの `Agent` を参照する。主体のパターンは信頼設定の中で一意である |
 | `WAGProvider` | 発行者、検証プロファイル、顧客を区別するクレーム、インラインの JWKS または外部の取得先、識別クレームと状態 | `Tenant` を `tenant_id` で参照する。発行元の区別に使う条件が同じテナントで重ならない |
 | `WAGAgentLink` | 外部主体の値か、署名済みクレームの条件、対応先の `Agent`、状態 | `WAGProvider` の配下にあり、同じテナントの `Agent` を参照する。外部主体の値と、正規化した条件は、それぞれ発行元の中で一意である |
@@ -31,6 +31,7 @@
 
 - `profile`：検証の種別。デフォルト値により、既存の行は `oidc` とみなす。`spiffe` では発行者を省ける。
 - `jwks_cached`：現在の `jwks_uri` から最後に取得できた鍵の集合（JWK の配列）。取得時刻は `jwks_cached_at` である。
+- `include_subject_in_tokens`：検証した主体を、発行するアクセストークンの `workload` のクレームに載せるか。デフォルト値により、既存の行は載せない。
 
 ### `workload_wag_providers`
 

@@ -85,6 +85,18 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 - 公開のクライアントが `client_credentials` でトークンを要求した場合、OAuth2 は、400 と `unauthorized_client` で拒否し、トークンを発行しない。
 - **例**：EX-OAUTH2-026-01
 
+#### REQ-OAUTH2-148 検証したワークロードの主体は、信頼設定が許すときだけ `workload` のクレームでリソースサーバーに示す
+
+- `include_subject_in_tokens` が `true` の信頼設定で検証したワークロードのトークンを、トークン交換の `subject_token` として受けて発行するとき、OAuth2 は、[検証した主体](../../workloadidentity/features/attestation-exchange.md#検証した主体)をアクセストークンの `workload` のクレームに載せる。
+- `include_subject_in_tokens` が `true` の信頼設定による `spiffe_jwt` か `federated_jwt` の認証で `client_credentials` のトークンを発行するとき、OAuth2 は、検証した主体をアクセストークンの `workload` のクレームに載せる。
+- `include_subject_in_tokens` が `false` の信頼設定で検証したとき、OAuth2 は、`workload` のクレームを載せずにアクセストークンを発行する。
+- `client_credentials` 以外のグラントで発行するとき、OAuth2 は、クライアントの認証で検証した主体を `workload` のクレームに載せない。
+- `workload` のクレームを持つ `subject_token` を交換したとき、OAuth2 は、同じ値の `workload` のクレームを交換後のアクセストークンに載せる。
+- `actor_token` が `workload` のクレームを持つとき、OAuth2 は、その値を交換後のアクセストークンに載せない。
+- `workload` のクレームを持つ有効なアクセストークンをイントロスペクトされたとき、OAuth2 は、同じ値の `workload` を返す。
+- **判断**：クレームの形と、信頼設定で選ばせる理由は、[検証したワークロードの主体は、監査に常に残し、トークンには信頼設定が許すときだけ載せる](../../workloadidentity/decisions.md#adr-workloadidentity-006)。
+- **判断**：`workload` はトークンの主体を得たワークロードを示す。利用者を主体とするグラントと `actor_token` のワークロードを載せると、主体ではなく行為者を示すことになるので載せない。
+
 #### REQ-OAUTH2-010 DPoP 証明付き要求はセンダー制約付きトークンを発行する
 
 - 有効な DPoP 証明を付けて接続先を指定せずトークンを要求されたとき、OAuth2 は、アクセストークンの `cnf` に DPoP の鍵のサムプリントを結び付け、`token_type` を `DPoP` にし、リフレッシュトークンのセンダー制約を `Dpop` にする。

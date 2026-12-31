@@ -222,6 +222,9 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		workloadGrant = grant
 		// 接続先のスコープはクライアントの登録の外でも要求でき、割当で絞る (REQ-OAUTH2-124)。
 		subject = &oauthports.IntrospectionResult{Active: true, Sub: workloadClient.ClientID, Scope: strings.Join(resourceScopes, " ")}
+		if grant.IncludeSubjectInTokens {
+			subject.Workload = &oauthdomain.WorkloadSubject{Issuer: grant.Issuer, Subject: grant.Subject}
+		}
 	default:
 		return reject("", NewOAuthError("invalid_request", "unsupported subject_token_type"))
 	}
@@ -428,6 +431,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		SenderConstraint: sc, AuthTime: now.Unix(),
 		Audiences: []string{resource}, Act: act,
 		AuthorizationDetails: grantedDetails, AgentID: agentID, AgentChain: agentChain,
+		Workload: subject.Workload,
 	}
 	// 接続先のスコープを主体と行為者の割当に絞る (REQ-OAUTH2-124)。
 	// 上流の宛先のスコープは、管理者が登録した宛先が決めるので絞らない。
@@ -492,6 +496,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		emit(deps.Emit, &workloaddomain.WorkloadTokenExchanged{
 			At: now, TenantID: tenantID, TrustBundleID: workloadGrant.TrustBundleID,
 			BindingID: workloadGrant.BindingID, AgentID: workloadGrant.AgentID, Audience: resource,
+			Subject: workloadGrant.Subject, Issuer: workloadGrant.Issuer,
 		})
 	}
 

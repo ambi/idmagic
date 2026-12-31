@@ -28,6 +28,9 @@ type AccessTokenInput struct {
 	// 束縛された Agent と、トークン交換の入力が持っていた Agent である。非空のとき
 	// agent_chain claim を付与する。principal_type は変えない。
 	AgentChain []string
+	// Workload は Sub を得たワークロードである。非 nil のとき workload claim を付与する。信頼設定が
+	// 許さない主体を、呼び出し側はここへ渡さない (REQ-OAUTH2-148)。
+	Workload *oauthdomain.WorkloadSubject
 	// ApprovalRequestID は CIBA の承認から発行するときの承認リクエスト。交換の派生へ継承しない
 	// (REQ-OAUTH2-065)。
 	ApprovalRequestID string

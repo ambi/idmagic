@@ -9,6 +9,7 @@
 | [ADR-WORKLOADIDENTITY-003](#adr-workloadidentity-003) | SPIFFE の規則は信頼設定の種別で選び、トークンの内容で選ばない |
 | [ADR-WORKLOADIDENTITY-004](#adr-workloadidentity-004) | SPIFFE バンドルの鍵は取得した文書の形式で選び、Bundle Endpoint は `https_web` だけに対応する |
 | [ADR-WORKLOADIDENTITY-005](#adr-workloadidentity-005) | WAG の外部主体を独立した信頼登録で扱う |
+| [ADR-WORKLOADIDENTITY-006](#adr-workloadidentity-006) | 検証したワークロードの主体は、監査に常に残し、トークンには信頼設定が許すときだけ載せる |
 
 <a id="adr-workloadidentity-001"></a>
 
@@ -219,3 +220,52 @@ Agent の停止、所有者の無効化、ガードレール、割り当てが�
 - [WAG の発行元の信頼とエージェントへの対応付け](features/workload-authorization-grant.md)：REQ-WORKLOADIDENTITY-020、REQ-WORKLOADIDENTITY-021、REQ-WORKLOADIDENTITY-028、REQ-WORKLOADIDENTITY-029
 - [WAG によるアクセストークンの発行](../oauth2/features/workload-authorization-grant.md)：REQ-OAUTH2-110、REQ-OAUTH2-111、REQ-OAUTH2-114、REQ-OAUTH2-146
 - [リソースアクセスの評価](../oauth2/features/resource-access.md)：REQ-OAUTH2-115
+
+<a id="adr-workloadidentity-006"></a>
+
+## 検証したワークロードの主体は、監査に常に残し、トークンには信頼設定が許すときだけ載せる
+
+### 背景
+
+関連付けはパターンで多くのワークロードを一つの Agent にまとめるので、Agent の識別子だけでは、どのワークロードが要求したかを後から辿れない。
+リソースサーバーも、ワークロードごとに扱いを変えられない。
+
+一方、SPIFFE ID や Kubernetes の ServiceAccount の名前は、名前空間やサービスの名前など、内部の構成を含むことが多い。
+トークンの宛先には、社外の事業者が運用するリソースサーバーもある。
+WIMSE の [Workload Identifier](https://datatracker.ietf.org/doc/draft-ietf-wimse-identifier/) の草案も、外から見える識別子に内部の命名を出さないよう求める。
+
+AWS と Google Cloud は、外部の主体を監査ログに残す。
+Entra ID のアクセストークンのクレームの一覧には、外部の主体を載せるものがない。
+
+### 決定
+
+監査イベントには、信頼設定の選択によらず、署名を検証した主体を載せる。
+
+アクセストークンとイントロスペクションには、信頼設定の `include_subject_in_tokens` が `true` のときだけ、`workload` のクレームで `sub` と `iss` を載せる。
+デフォルトは `false` とする。
+`iss` は、登録した発行者との一致を確かめた場合だけ載せる。
+
+### 検討した代替案
+
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| 常にトークンに載せる | 設定が要らない | 内部の構成が社外のリソースサーバーにも渡り、管理者が止められない |
+| RFC 8693 の `act` に入れる | 登録済みのクレームを使える | `act` は現在の行為者の連鎖であり、トークンの主体を得たワークロードという意味と食い違う |
+| [Transaction Tokens](https://datatracker.ietf.org/doc/draft-ietf-oauth-transaction-tokens/) の草案の `req_wl` に合わせる | 草案と名前がそろう | 値が文字列一つなので、発行者ごとに意味が変わる OIDC の `sub` を、発行者と組にして表せない |
+| `trust_domain` も載せる | リソースサーバーが SPIFFE ID を解析せずに済む | SPIFFE ID と重複する。`oidc` の信頼設定のトラストドメインは管理者が付けるラベルで、検証した値ではない |
+
+### 結果と再検討の条件
+
+どのワークロードが交換し、認証し、拒否されたかを、監査だけで辿れる。
+リソースサーバーに主体を渡すには、管理者が信頼設定ごとに有効にする必要がある。
+
+設定は信頼設定に付くので、同じ信頼設定のワークロードについて、宛先ごとに載せるかを変えられない。
+設定を `false` に戻しても、発行済みのトークンとその交換で得たトークンは、有効期限までクレームを保つ。
+
+宛先ごとに選ぶ要求が生じるか、アクセストークンでワークロードを表す標準のクレームが定まったら見直す。
+
+### 関連する要件
+
+- [アテステーションの交換](features/attestation-exchange.md)：REQ-WORKLOADIDENTITY-001、REQ-WORKLOADIDENTITY-017、REQ-WORKLOADIDENTITY-019
+- [信頼設定と関連付けの管理](features/trust-configuration.md)：REQ-WORKLOADIDENTITY-008
+- [トークン](../oauth2/features/token.md)：REQ-OAUTH2-148

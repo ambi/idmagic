@@ -42,19 +42,23 @@ func (v *Verifier) Verify(
 	if bundle.IsSPIFFE() {
 		profile = tokens_jose.WorkloadSVIDProfileSPIFFE
 	}
-	claims, err := tokens_jose.VerifyWorkloadSVID(subjectToken, keys, tokens_jose.WorkloadSVIDExpectation{
+	verified, err := tokens_jose.VerifyWorkloadSVID(subjectToken, keys, tokens_jose.WorkloadSVIDExpectation{
 		Profile:           profile,
 		Issuer:            bundle.Issuer,
 		AcceptedAudiences: bundle.AcceptedAudiences,
 		MaxTTL:            time.Duration(bundle.MaxSubjectTokenTTLSeconds) * time.Second,
 	}, now)
-	if err != nil {
-		return nil, translateError(err)
+	var claims *workloaddomain.WorkloadSVIDClaims
+	if verified != nil {
+		claims = &workloaddomain.WorkloadSVIDClaims{
+			Issuer: verified.Issuer, Subject: verified.Subject, Audience: verified.Audience, JTI: verified.JTI,
+			ExpiresAt: verified.ExpiresAt, IssuedAt: verified.IssuedAt,
+		}
 	}
-	return &workloaddomain.WorkloadSVIDClaims{
-		Issuer: claims.Issuer, Subject: claims.Subject, Audience: claims.Audience, JTI: claims.JTI,
-		ExpiresAt: claims.ExpiresAt, IssuedAt: claims.IssuedAt,
-	}, nil
+	if err != nil {
+		return claims, translateError(err)
+	}
+	return claims, nil
 }
 
 // jwksCacheKey は、メモリの鍵を信頼設定と取得元の組ごとに分ける。jwks_uri を変えた後に、

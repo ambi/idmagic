@@ -14,6 +14,7 @@ import (
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	certificatesMTLS "github.com/ambi/idmagic/idmagic/shared/security/certificates_mtls"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
+	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -27,6 +28,18 @@ var dummyClientSecretHash = oauthdomain.HashClientSecret("idmagic-invalid-client
 type authedClient struct {
 	ID                 string
 	MTLSThumbprintS256 string
+	// Workload は、ワークロードのトークンで認証した主体のうち、信頼設定がトークンに載せることを許した
+	// ものである。クライアント自身が主体になる client_credentials だけがトークンに載せる (REQ-OAUTH2-148)。
+	Workload *oauthdomain.WorkloadSubject
+}
+
+// authedWorkloadClient は、ワークロードのトークンで認証したクライアントを返す。
+func authedWorkloadClient(clientID string, result *workloaddomain.WorkloadClientAuthentication) authedClient {
+	client := authedClient{ID: clientID}
+	if result.IncludeSubjectInTokens {
+		client.Workload = &oauthdomain.WorkloadSubject{Issuer: result.Issuer, Subject: result.Subject}
+	}
+	return client
 }
 
 // basicCredentials は Authorization ヘッダーが Basic 方式なら、方式名の後の資格情報を返す。

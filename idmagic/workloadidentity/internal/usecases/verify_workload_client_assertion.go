@@ -39,8 +39,10 @@ func VerifyWorkloadClientAssertion(
 	in VerifyWorkloadClientAssertionInput,
 	now time.Time,
 ) (*workloaddomain.WorkloadClientAuthentication, error) {
+	// verified は署名を検証するまで空なので、それより前の拒否は主体を記録しない。
+	var verified workloaddomain.VerifiedWorkloadSubject
 	reject := func(reason, trustBundleID string) (*workloaddomain.WorkloadClientAuthentication, error) {
-		emitRejected(deps, tenantID, reason, trustBundleID, workloaddomain.AttestationUsageClientAuthentication, now)
+		emitRejected(deps, tenantID, reason, trustBundleID, workloaddomain.AttestationUsageClientAuthentication, verified, now)
 		return nil, errWorkloadAttestationRejected(reason)
 	}
 
@@ -64,6 +66,7 @@ func VerifyWorkloadClientAssertion(
 	expectation := *bundle
 	expectation.AcceptedAudiences = []string{in.ExpectedAudience}
 	claims, err := deps.SVIDVerifier.Verify(ctx, &expectation, in.Assertion, fetchAndStoreJWKS(deps, bundle, now), now)
+	verified = bundle.VerifiedSubject(claims)
 	if err != nil {
 		return reject(workloadSVIDRejectReason(err), bundle.ID)
 	}
@@ -94,13 +97,15 @@ func VerifyWorkloadClientAssertion(
 	}
 
 	return &workloaddomain.WorkloadClientAuthentication{
-		AgentID:       agent,
-		ClientID:      in.ClientID,
-		TrustBundleID: bundle.ID,
-		BindingID:     binding,
-		Subject:       claims.Subject,
-		JTI:           claims.JTI,
-		ExpiresAt:     claims.ExpiresAt,
+		AgentID:                agent,
+		ClientID:               in.ClientID,
+		TrustBundleID:          bundle.ID,
+		BindingID:              binding,
+		Subject:                verified.Subject,
+		Issuer:                 verified.Issuer,
+		IncludeSubjectInTokens: bundle.IncludeSubjectInTokens,
+		JTI:                    claims.JTI,
+		ExpiresAt:              claims.ExpiresAt,
 	}, nil
 }
 
@@ -170,11 +175,13 @@ func resolveBoundAgent(
 }
 
 func emitRejected(
-	deps VerifyWorkloadAttestationDeps, tenantID, reason, trustBundleID string, usage workloaddomain.AttestationUsage, now time.Time,
+	deps VerifyWorkloadAttestationDeps, tenantID, reason, trustBundleID string, usage workloaddomain.AttestationUsage,
+	verified workloaddomain.VerifiedWorkloadSubject, now time.Time,
 ) {
 	if deps.Emit != nil {
 		deps.Emit(&workloaddomain.WorkloadAttestationRejected{
 			At: now, TenantID: tenantID, Reason: reason, TrustBundleID: trustBundleID, Usage: usage,
+			Subject: verified.Subject, Issuer: verified.Issuer,
 		})
 	}
 }

@@ -119,6 +119,9 @@ type WorkloadTokenExchanged struct {
 	BindingID     string    `json:"bindingId"`
 	AgentID       string    `json:"agentId"`
 	Audience      string    `json:"audience"`
+	// Subject と Issuer は検証した主体である (VerifiedWorkloadSubject)。
+	Subject string `json:"subject"`
+	Issuer  string `json:"issuer,omitempty"`
 }
 
 func (e *WorkloadTokenExchanged) EventType() string     { return "WorkloadTokenExchanged" }
@@ -142,6 +145,10 @@ type WorkloadAttestationRejected struct {
 	Reason        string           `json:"reason"`
 	TrustBundleID string           `json:"trustBundleId,omitempty"`
 	Usage         AttestationUsage `json:"usage"`
+	// Subject と Issuer は検証した主体である (VerifiedWorkloadSubject)。署名を検証できなければ、
+	// 誰でも書ける値なので空にする。
+	Subject string `json:"subject,omitempty"`
+	Issuer  string `json:"issuer,omitempty"`
 }
 
 func (e *WorkloadAttestationRejected) EventType() string     { return "WorkloadAttestationRejected" }
@@ -161,6 +168,8 @@ type WorkloadClientAuthenticated struct {
 	AuthMethod string `json:"authMethod"`
 	// Subject は検証したトークンの sub である。spiffe_jwt では SPIFFE ID である。
 	Subject string `json:"subject"`
+	// Issuer は一致を確かめた発行者である (VerifiedWorkloadSubject)。
+	Issuer string `json:"issuer,omitempty"`
 }
 
 func (e *WorkloadClientAuthenticated) EventType() string     { return "WorkloadClientAuthenticated" }
