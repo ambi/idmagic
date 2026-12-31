@@ -10,7 +10,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
@@ -53,7 +52,6 @@ func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 	var events []spec.DomainEvent
 
 	updated, err := ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
@@ -124,7 +122,6 @@ func TestChangePasswordRejectsCurrentPasswordMismatch(t *testing.T) {
 	}
 
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
@@ -157,7 +154,6 @@ func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
 
 	strict := PasswordPolicySnapshot{MinLength: 24, MaxLength: 128, HistoryDepth: 5}
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
@@ -198,7 +194,6 @@ func TestChangePasswordRejectsBreachedPassword(t *testing.T) {
 	}
 
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:          trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:                userRepo,
 		PasswordHasher:          hasher,
 		PasswordHistoryRepo:     historyRepo,
@@ -248,7 +243,6 @@ func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
 	}
 
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,

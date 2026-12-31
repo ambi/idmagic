@@ -306,6 +306,7 @@ func WithAuthorizationCodeFlow() Option {
 		authn := b.authnStores()
 		b.stack.MfaFactors = authn.MfaFactorRepo
 		b.deps.Authentication.MfaFactorRepo = authn.MfaFactorRepo
+		b.deps.Authentication.FactorChanges = authn.FactorChanges
 		b.deps.Authentication.UserRiskRepo = authn.UserRiskRepo
 		b.deps.Authentication.TrustedDeviceRepo = authn.TrustedDeviceRepo
 		b.deps.Authentication.PasswordHistoryRepo = authn.PasswordHistoryRepo

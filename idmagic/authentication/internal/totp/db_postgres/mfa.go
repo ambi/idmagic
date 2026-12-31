@@ -65,8 +65,18 @@ func (r *MfaFactorRepository) Find(
 }
 
 func (r *MfaFactorRepository) Create(ctx context.Context, factor *totpdomain.MfaFactor) error {
-	if err := factor.Validate(); err != nil {
+	create, err := r.PrepareCreate(ctx, factor)
+	if err != nil {
 		return err
+	}
+	return create(ctx, r.Pool)
+}
+
+// PrepareCreate は、シークレットを暗号化し、factor を登録する書き込みを返す。暗号化は鍵の取得と作成を
+// 伴うので、トランザクションで登録する呼び出し側は、始める前にこれを呼ぶ。
+func (r *MfaFactorRepository) PrepareCreate(ctx context.Context, factor *totpdomain.MfaFactor) (func(context.Context, DBTX) error, error) {
+	if err := factor.Validate(); err != nil {
+		return nil, err
 	}
 	params := CreateMfaFactorParams{
 		UserID:     factor.UserID,
@@ -84,16 +94,18 @@ func (r *MfaFactorRepository) Create(ctx context.Context, factor *totpdomain.Mfa
 			mfaFactorRecordID(factor.UserID, factor.Type), mfaFactorSecretField, *factor.Secret,
 		)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		params.SecretKeyVersion = pgtype.Int4{Int32: int32(version), Valid: true} //nolint:gosec // G115: DEK version is a small monotonic counter, well under int32 max
 		params.SecretCiphertext = ciphertext
 	}
-	err := r.queries().CreateMfaFactor(ctx, params)
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
-		return totpports.ErrMfaFactorExists
-	}
-	return err
+	return func(ctx context.Context, db DBTX) error {
+		err := New(db).CreateMfaFactor(ctx, params)
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+			return totpports.ErrMfaFactorExists
+		}
+		return err
+	}, nil
 }
 
 func (r *MfaFactorRepository) ConsumeTOTPStep(ctx context.Context, sub string, step int64, now time.Time) (bool, error) {

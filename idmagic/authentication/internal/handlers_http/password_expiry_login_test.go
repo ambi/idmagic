@@ -336,7 +336,7 @@ type disableBeforePasswordChange struct {
 	race *disableBeforeNextWrite
 }
 
-func (c disableBeforePasswordChange) ApplyChange(ctx context.Context, change passwordports.PasswordChange) (*userdomain.User, error) {
+func (c disableBeforePasswordChange) ApplyChange(ctx context.Context, change passwordports.PasswordChange) (*passwordports.PasswordChangeResult, error) {
 	c.race.disableFirst(ctx, change.UserID)
 	return c.PasswordChangeStore.ApplyChange(ctx, change)
 }

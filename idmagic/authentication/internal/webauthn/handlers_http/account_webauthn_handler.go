@@ -32,9 +32,8 @@ func WebAuthnAccountDeps(d httpdeps.Deps, c *echo.Context) webauthnusecases.WebA
 		RP:             ResolveRPForRequest(c, d.Deps, d.WebAuthnRP),
 		UserRepo:       d.UserRepo,
 		CredentialRepo: d.WebAuthnCredentialRepo,
-		MfaFactorRepo:  d.MfaFactorRepo,
 		SessionStore:   d.WebAuthnSessionStore,
-		TrustedDevices: d.TrustedDeviceRevoker(),
+		FactorChanges:  d.FactorChanges,
 		Emit:           d.Emit,
 	}
 }

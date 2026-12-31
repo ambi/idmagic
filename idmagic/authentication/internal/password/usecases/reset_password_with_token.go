@@ -13,7 +13,6 @@ import (
 
 	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
-	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -35,8 +34,6 @@ type ResetPasswordWithTokenDeps struct {
 	PasswordHasher          passwordports.PasswordHasher
 	PasswordHistoryRepo     passwordports.PasswordHistoryRepository
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
-	// TrustedDevices は再設定の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
-	TrustedDevices trusteddeviceports.UserDeviceRevoker
 	// UserRisk は再設定の後に利用者のリスクを解消する (REQ-AUTHENTICATION-053)。
 	UserRisk     userriskusecases.Deps
 	Emit         func(spec.DomainEvent)
@@ -61,9 +58,6 @@ func ResetPasswordWithToken(
 	deps ResetPasswordWithTokenDeps,
 	in ResetPasswordWithTokenInput,
 ) (*userdomain.User, error) {
-	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return nil, err
-	}
 	if deps.PasswordDelegation == nil {
 		return resetPasswordWithToken(ctx, deps, in)
 	}
@@ -165,15 +159,14 @@ func resetPasswordWithToken(ctx context.Context, deps ResetPasswordWithTokenDeps
 	// リセットで新パスワードを設定したので update_password 強制アクションを自動解除する。
 	// トークンの使用済み化と同じトランザクションで、行を固定して読み直した最新の User に当てる。
 	clearedUpdatePassword := false
-	var updated userdomain.User
-	if err := deps.TokenStore.ConsumeAndApply(ctx, passwordports.PasswordResetCommit{
+	changed, err := deps.TokenStore.ConsumeAndApply(ctx, passwordports.PasswordResetCommit{
 		Digest: envelope.Digest, Now: now, UserID: user.ID, PasswordEncoded: encoded,
 		Apply: func(latest *userdomain.User) (bool, error) {
 			clearedUpdatePassword = applyNewPassword(latest, encoded, now)
-			updated = *latest
 			return true, nil
 		},
-	}); err != nil {
+	})
+	if err != nil {
 		if errors.Is(err, actiontoken.ErrAlreadyConsumed) || errors.Is(err, passwordports.ErrResetUserMissing) {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidResetToken, err)
 		}
@@ -189,15 +182,11 @@ func resetPasswordWithToken(ctx context.Context, deps ResetPasswordWithTokenDeps
 			})
 		}
 	}
-	// 再設定も変更と同じく、それ以前に成立した第二要素の証明を古くする。
-	if err := trusteddeviceusecases.RevokeOnCredentialChange(
-		ctx, deps.TrustedDevices, trusteddeviceusecases.EmitWithoutError(deps.Emit),
-		user.TenantID, user.ID, spec.TrustedDevicePasswordChange, now,
-	); err != nil {
+	if err := trusteddeviceusecases.EmitRevoked(trusteddeviceusecases.EmitWithoutError(deps.Emit), changed.RevokedDevices, now); err != nil {
 		return nil, err
 	}
 	if err := deps.UserRisk.Clear(ctx, user.TenantID, user.ID, user.ID, userriskusecases.RemediatedByPasswordReset, now); err != nil {
 		return nil, err
 	}
-	return &updated, nil
+	return changed.User, nil
 }

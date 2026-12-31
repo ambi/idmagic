@@ -11,7 +11,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -44,11 +43,10 @@ func newWebAuthnDeps(t *testing.T, rp *webauthnusecases.RelyingParty) (webauthnu
 	}
 	var events []spec.DomainEvent
 	deps := webauthnusecases.WebAuthnDeps{
-		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
+		FactorChanges:  pgstore.NewFactorChangeStore(t, idmanagement.UserWriterInTx),
 		RP:             rp,
 		UserRepo:       userRepo,
 		CredentialRepo: pgstore.NewWebAuthnCredentialRepository(t),
-		MfaFactorRepo:  pgstore.NewMfaFactorRepository(t),
 		SessionStore:   &webauthnpg.WebAuthnSessionStore{Pool: db},
 		Emit:           func(e spec.DomainEvent) { events = append(events, e) },
 	}
@@ -91,7 +89,7 @@ func TestRemoveWebAuthnCredentialKeepsMfaWhenTotpRemains(t *testing.T) {
 	deps, userRepo, events := newWebAuthnDeps(t, nil)
 	seedCredential(t, deps, "cred-1")
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := deps.MfaFactorRepo.Create(ctx, &totpdomain.MfaFactor{
+	if err := pgstore.NewMfaFactorRepository(t).Create(ctx, &totpdomain.MfaFactor{
 		UserID: aliceID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)

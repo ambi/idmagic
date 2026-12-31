@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 )
@@ -18,8 +19,17 @@ type PasswordChange struct {
 	PasswordEncoded string
 }
 
-// PasswordChangeStore は、User、パスワード履歴、変更前のトークンの失効を一つのトランザクションで確定する境界である。
+// PasswordChangeResult は、確定した変更の結果である。
+type PasswordChangeResult struct {
+	// User は、新しいパスワードで保存した User である。
+	User *userdomain.User
+	// RevokedDevices は、この変更が失効させた信頼済みデバイスである。
+	RevokedDevices []*trusteddevicedomain.TrustedDevice
+}
+
+// PasswordChangeStore は、User、パスワード履歴、変更前のトークンと信頼済みデバイスの失効を
+// 一つのトランザクションで確定する境界である。
 type PasswordChangeStore interface {
-	// ApplyChange は保存した User を返す。User がなければ何も変えずに nil を返す。
-	ApplyChange(ctx context.Context, change PasswordChange) (*userdomain.User, error)
+	// ApplyChange は、User がなければ何も変えずに nil を返す。
+	ApplyChange(ctx context.Context, change PasswordChange) (*PasswordChangeResult, error)
 }

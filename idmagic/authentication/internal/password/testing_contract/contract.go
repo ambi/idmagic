@@ -171,7 +171,7 @@ func resetLatestOnly(t *testing.T, f Fixture) {
 	if got := findEnvelope(t, f, second.Digest); got == nil {
 		t.Fatal("最新のトークンを読めない")
 	}
-	if err := f.Reset.ConsumeAndApply(context.Background(), commitFor(f, first.Digest, "hash-first")); !errors.Is(err, actiontoken.ErrAlreadyConsumed) {
+	if _, err := f.Reset.ConsumeAndApply(context.Background(), commitFor(f, first.Digest, "hash-first")); !errors.Is(err, actiontoken.ErrAlreadyConsumed) {
 		t.Fatalf("置き換えたトークンの ConsumeAndApply = %v、ErrAlreadyConsumed のはず", err)
 	}
 }
@@ -190,7 +190,7 @@ func resetApplyToLatest(t *testing.T, f Fixture) {
 	if err := testing_put.User(ctx, f.Users, disabled); err != nil {
 		t.Fatalf("Users.Save: %v", err)
 	}
-	if err := f.Reset.ConsumeAndApply(ctx, commitFor(f, envelope.Digest, "hash-reset")); err != nil {
+	if _, err := f.Reset.ConsumeAndApply(ctx, commitFor(f, envelope.Digest, "hash-reset")); err != nil {
 		t.Fatalf("Reset.ConsumeAndApply: %v", err)
 	}
 	if got := findEnvelope(t, f, envelope.Digest); got != nil {
@@ -217,7 +217,7 @@ func resetOnce(t *testing.T, f Fixture) {
 	errs := make([]error, callers)
 	var wg sync.WaitGroup
 	for i := range callers {
-		wg.Go(func() { errs[i] = f.Reset.ConsumeAndApply(ctx, commitFor(f, envelope.Digest, "hash-once")) })
+		wg.Go(func() { _, errs[i] = f.Reset.ConsumeAndApply(ctx, commitFor(f, envelope.Digest, "hash-once")) })
 	}
 	wg.Wait()
 	succeeded := 0
@@ -235,7 +235,7 @@ func resetOnce(t *testing.T, f Fixture) {
 	if recent, err := f.History.Recent(ctx, f.User.ID, callers); err != nil || len(recent) != 1 {
 		t.Fatalf("確定の後の履歴 = (%+v, %v)、1 件のはず", recent, err)
 	}
-	if err := f.Reset.ConsumeAndApply(ctx, commitFor(f, "digest-unknown", "hash-unknown")); !errors.Is(err, actiontoken.ErrAlreadyConsumed) {
+	if _, err := f.Reset.ConsumeAndApply(ctx, commitFor(f, "digest-unknown", "hash-unknown")); !errors.Is(err, actiontoken.ErrAlreadyConsumed) {
 		t.Fatalf("知らない digest の ConsumeAndApply = %v、ErrAlreadyConsumed のはず", err)
 	}
 }
@@ -254,7 +254,7 @@ func resetEffectFails(t *testing.T, f Fixture) {
 	before := storedUser(t, f).PasswordHash
 	commit := commitFor(f, envelope.Digest, "hash-failed")
 	commit.Apply = func(*userdomain.User) (bool, error) { return false, errEffect }
-	if err := f.Reset.ConsumeAndApply(ctx, commit); !errors.Is(err, errEffect) {
+	if _, err := f.Reset.ConsumeAndApply(ctx, commit); !errors.Is(err, errEffect) {
 		t.Fatalf("失敗する ConsumeAndApply = %v", err)
 	}
 	if got := findEnvelope(t, f, envelope.Digest); got == nil {

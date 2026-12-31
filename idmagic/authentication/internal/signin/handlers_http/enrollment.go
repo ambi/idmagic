@@ -149,7 +149,7 @@ func (d Deps) handleConfirmMfaEnrollmentAPI(c *echo.Context) error {
 	now := d.enrollmentNow()
 	// 登録の迂回で到達する経路でも、アカウントの登録と同じく記憶済みの端末を失効させる。
 	if err := mfausecases.ConfirmTOTPEnrollment(c.Request().Context(), mfausecases.AccountMfaDeps{
-		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, TrustedDevices: d.TrustedDeviceRevoker(),
+		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, FactorChanges: d.FactorChanges,
 		Emit: d.Emit, Issuer: d.Issuer,
 	}, mfausecases.ConfirmTOTPEnrollmentInput{Sub: authn.UserID, Secret: input.Secret, Code: input.Code, Now: now}); err != nil {
 		if body, ok := enrollmentRefused(err); ok {

@@ -61,6 +61,7 @@ func newEnrolledServer(t *testing.T) *echo.Echo {
 		Module: authentication.Module{
 			TrustedDeviceRepo: postgres.TrustedDeviceRepo,
 			MfaFactorRepo:     postgres.MfaFactorRepo,
+			FactorChanges:     postgres.FactorChanges,
 			AuthnResolver: fixedSession{&authdomain.AuthenticationContext{
 				UserID: pgstore.ID("user_alice"), SessionID: "sess-enroll", AuthTime: now.Unix(), AMR: []string{"pwd"},
 				AuthenticationPending: true,

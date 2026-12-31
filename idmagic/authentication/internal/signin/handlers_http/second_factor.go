@@ -51,7 +51,6 @@ func (d Deps) webAuthnLoginDeps(c *echo.Context) webauthnusecases.WebAuthnDeps {
 		RP:             webauthnhttp.ResolveRPForRequest(c, d.Deps.Deps, d.WebAuthnRP),
 		UserRepo:       d.UserRepo,
 		CredentialRepo: d.WebAuthnCredentialRepo,
-		MfaFactorRepo:  d.MfaFactorRepo,
 		SessionStore:   d.WebAuthnSessionStore,
 		Emit:           d.Emit,
 	}

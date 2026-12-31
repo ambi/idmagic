@@ -20,6 +20,7 @@ func newPostgresAuthentication(t *testing.T) authentication.Module {
 	t.Helper()
 	module := authentication.NewPostgresModule(pgstore.DB(t), nil, idmanagement.UserWriterInTx)
 	module.MfaFactorRepo = pgstore.NewMfaFactorRepository(t)
+	module.FactorChanges = pgstore.NewFactorChangeStore(t, idmanagement.UserWriterInTx)
 	return module
 }
 

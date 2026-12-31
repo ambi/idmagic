@@ -41,7 +41,7 @@ func (m Module) EnsureSeedPasswordHistory(ctx context.Context, users userports.U
 
 func (m Module) CreateSeedTOTP(ctx context.Context, users userports.UserRepository, factor *totpdomain.MfaFactor, emit func(spec.DomainEvent)) error {
 	return mfausecases.SeedTOTP(ctx, mfausecases.AccountMfaDeps{
-		UserRepo: users, MfaFactorRepo: m.MfaFactorRepo, CredentialRepo: m.WebAuthnCredentialRepo,
-		TrustedDevices: m.UserDeviceRevoker(), Emit: emit,
+		UserRepo: users, MfaFactorRepo: m.MfaFactorRepo,
+		FactorChanges: m.FactorChanges, Emit: emit,
 	}, factor)
 }

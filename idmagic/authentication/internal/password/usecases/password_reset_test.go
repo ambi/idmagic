@@ -155,8 +155,7 @@ func newResetFixture(t *testing.T) *resetFixture {
 
 func (f *resetFixture) deps(emit func(spec.DomainEvent)) passwordusecases.ResetPasswordWithTokenDeps {
 	return passwordusecases.ResetPasswordWithTokenDeps{
-		TrustedDevices: f.devices,
-		UserRepo:       f.users, TokenStore: f.tokenStore, PasswordHasher: f.hasher,
+		UserRepo: f.users, TokenStore: f.tokenStore, PasswordHasher: f.hasher,
 		PasswordHistoryRepo: f.history, Emit: emit,
 	}
 }
@@ -286,10 +285,10 @@ func (s *purposeBlindStore) Find(
 
 func (s *purposeBlindStore) ConsumeAndApply(
 	ctx context.Context, commit passwordports.PasswordResetCommit,
-) error {
+) (*passwordports.PasswordChangeResult, error) {
 	if commit.Digest == s.extra.Digest {
 		s.consumed = true
-		return nil
+		return &passwordports.PasswordChangeResult{}, nil
 	}
 	return s.PasswordResetTokenStore.ConsumeAndApply(ctx, commit)
 }

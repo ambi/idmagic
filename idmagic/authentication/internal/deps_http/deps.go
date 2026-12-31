@@ -54,8 +54,10 @@ type Deps struct {
 	PasswordHistoryRepo passwordports.PasswordHistoryRepository
 	PasswordChanges     passwordports.PasswordChangeStore
 	// RevokeUserAccess は、管理者が User のアクセスを止める操作で、発行済みのトークンを先に失効させる。
-	RevokeUserAccess        sessionports.RevokeUserAccess
-	MfaFactorRepo           totpports.MfaFactorRepository
+	RevokeUserAccess sessionports.RevokeUserAccess
+	MfaFactorRepo    totpports.MfaFactorRepository
+	// FactorChanges は、認証の要素の登録、解除、リセットを、mfa_enrolled と信頼済みデバイスの失効と一緒に確定する。
+	FactorChanges           mfaports.FactorChangeStore
 	MfaEnrollmentBypassRepo mfaports.MfaEnrollmentBypassRepository
 	AuthEventBucketStore    authnports.AuthEventBucketStore
 	TenantRepo              tenantports.TenantRepository
@@ -165,7 +167,7 @@ func (d Deps) TrustedDeviceDeps() trusteddeviceusecases.Deps {
 	return trusteddeviceusecases.Deps{Repo: d.TrustedDeviceRepo, Emit: d.Emit}
 }
 
-// TrustedDeviceRevoker は、資格情報を変えるユースケース (REQ-AUTHENTICATION-028 の契機) へ渡す
+// TrustedDeviceRevoker は、全セッションを失効させるユースケース へ渡す
 // 失効の契約を返す。保存先が未配線なら nil を返し、ユースケースが最初の作用より前に拒否する。
 func (d Deps) TrustedDeviceRevoker() trusteddeviceports.UserDeviceRevoker {
 	if d.TrustedDeviceRepo == nil {

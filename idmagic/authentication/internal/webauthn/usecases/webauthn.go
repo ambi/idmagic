@@ -15,8 +15,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
 
-	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
-	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
+	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	webauthndomain "github.com/ambi/idmagic/idmagic/authentication/webauthn/domain"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -76,12 +75,11 @@ type WebAuthnDeps struct {
 	RP             *RelyingParty
 	UserRepo       userports.UserRepository
 	CredentialRepo webauthnports.WebAuthnCredentialRepository
-	MfaFactorRepo  totpports.MfaFactorRepository
 	SessionStore   webauthnports.WebAuthnSessionStore
-	// TrustedDevices は資格情報の登録と解除の後に記憶済みの端末をすべて失効させる
-	// (REQ-AUTHENTICATION-028)。登録の完了と解除では必須で、ログインとステップアップの儀式は使わない。
-	TrustedDevices trusteddeviceports.UserDeviceRevoker
-	Emit           func(spec.DomainEvent)
+	// FactorChanges は、資格情報の登録と解除を、mfa_enrolled と記憶済みの端末の失効と一緒に確定する。
+	// ログインとステップアップの儀式は使わない。
+	FactorChanges mfaports.FactorChangeStore
+	Emit          func(spec.DomainEvent)
 }
 
 // saveCeremonySession は go-webauthn の SessionData を JSON にして保存する。この JSON の形は

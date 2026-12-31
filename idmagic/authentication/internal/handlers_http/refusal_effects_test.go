@@ -237,6 +237,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 		Module: authentication.Module{
 			SessionStore: fixture.sessions, SessionManager: sessionManager, AuthnResolver: sessionManager,
 			TrustedDeviceRepo: fixture.devices,
+			FactorChanges:     pgstore.NewFactorChangeStore(t, idmanagement.UserWriterInTx),
 			MfaFactorRepo:     fixture.factors, RecoveryCodeRepo: fixture.recovery,
 			MfaEnrollmentBypassRepo:  pgstore.NewMfaEnrollmentBypassRepository(t),
 			WebAuthnRP:               relyingParty,
@@ -1322,17 +1323,15 @@ func (f *authRefusalFixture) activeTrustedDevices(t *testing.T, userID string) i
 	return len(devices)
 }
 
-// 資格情報が変わる操作は、どの入口から来ても記憶済みの端末をすべて失効させる。
-//
-// 端末を残すかどうかは応答に現れない。失効を配線し忘れた入口は、応答だけを読むテストを
-// 素通りしたまま、変更前の資格情報で成立した記憶を生かし続ける。入口ごとに保存層を
-// 読み直す。表は REQ-AUTHENTICATION-028 の契機のうち Authentication の経路が受けるものを並べる。
-// WebAuthn の登録はソフトウェア認証器を持つ webauthn_ceremony_test.go が、正当な登録の完了と
-// 端末の失効を観測する。IdManagement の経路が受ける無効化と削除の予約は、組み立て地点の
-// TestUserLifecycleRevokesEveryTrustedDevice が観測する。
-//
-//spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-02, EX-AUTHENTICATION-028-03, EX-AUTHENTICATION-028-04, EX-AUTHENTICATION-028-06: パスワードの変更と再設定、TOTP の登録（アカウントとサインイン中の登録の両方）と解除、WebAuthn の解除、管理者による認証器のリセット、本人と管理者による全セッションの失効のいずれでも、記憶済みの端末がすべて失効することを固定する。
-func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
+// deviceRevokingEntry は、記憶済みの端末をすべて失効させる契機のうち、Authentication の経路が受けるものである。
+type deviceRevokingEntry struct {
+	name string
+	// keepsCredentials は、資格情報を変えずに端末を失効させることを表す。
+	keepsCredentials bool
+	arrange          func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest
+}
+
+func deviceRevokingEntries() []deviceRevokingEntry {
 	const totpSecret = "JBSWY3DPEHPK3PXP"
 	currentCode := func(t *testing.T) string {
 		t.Helper()
@@ -1342,10 +1341,7 @@ func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 		}
 		return code
 	}
-	for _, entry := range []struct {
-		name    string
-		arrange func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest
-	}{
+	return []deviceRevokingEntry{
 		{
 			name: "本人がパスワードを変更する",
 			arrange: func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest {
@@ -1399,7 +1395,7 @@ func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 			},
 		},
 		{
-			name: "管理者が全セッションを失効させる",
+			name: "管理者が全セッションを失効させる", keepsCredentials: true,
 			arrange: func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest {
 				t.Helper()
 				fixture.seedSession(t, "sess-alice", tenancydomain.DefaultTenantID, authRefusalAlice)
@@ -1454,7 +1450,7 @@ func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 			},
 		},
 		{
-			name: "本人が他のセッションを一括失効させる",
+			name: "本人が他のセッションを一括失効させる", keepsCredentials: true,
 			arrange: func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest {
 				t.Helper()
 				fixture.seedSession(t, "sess-other", tenancydomain.DefaultTenantID, authRefusalAlice)
@@ -1468,7 +1464,21 @@ func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 				}
 			},
 		},
-	} {
+	}
+}
+
+// 資格情報が変わる操作は、どの入口から来ても記憶済みの端末をすべて失効させる。
+//
+// 端末を残すかどうかは応答に現れない。失効を配線し忘れた入口は、応答だけを読むテストを
+// 素通りしたまま、変更前の資格情報で成立した記憶を生かし続ける。入口ごとに保存層を
+// 読み直す。表は REQ-AUTHENTICATION-028 の契機のうち Authentication の経路が受けるものを並べる。
+// WebAuthn の登録はソフトウェア認証器を持つ webauthn_ceremony_test.go が、正当な登録の完了と
+// 端末の失効を観測する。IdManagement の経路が受ける無効化と削除の予約は、組み立て地点の
+// TestUserLifecycleRevokesEveryTrustedDevice が観測する。
+//
+//spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-02, EX-AUTHENTICATION-028-03, EX-AUTHENTICATION-028-04, EX-AUTHENTICATION-028-06: パスワードの変更と再設定、TOTP の登録（アカウントとサインイン中の登録の両方）と解除、WebAuthn の解除、管理者による認証器のリセット、本人と管理者による全セッションの失効のいずれでも、記憶済みの端末がすべて失効することを固定する。
+func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
+	for _, entry := range deviceRevokingEntries() {
 		t.Run(entry.name, func(t *testing.T) {
 			fixture := newAuthRefusalServer(t)
 			deviceIDs := map[string]bool{
