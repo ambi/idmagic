@@ -206,7 +206,7 @@ import {
 // 既定値 (50件) に事故で切り詰められないよう明示する上限。200 件を超えるテナントでは
 // picker が一部の候補を表示できなくなるが、これは Design が許容する「capped query」の範囲
 // (全件を検索可能にする UI は issue #30 の対象)。
-const PICKER_LIST_LIMIT = 200
+export const PICKER_LIST_LIMIT = 200
 
 function pageQueryString(params?: {
   cursor?: string
@@ -226,7 +226,7 @@ function pageQueryString(params?: {
   return qs ? `?${qs}` : ''
 }
 
-type PaginationPageMetadata = {
+export type PaginationPageMetadata = {
   hasFirst: boolean
   previousCursor: string | null
   nextCursor: string | null
@@ -1755,45 +1755,6 @@ export async function deleteSamlIDPProfile(csrfToken: string, profileID: string)
   )
 }
 
-export async function listAdminApplications(): Promise<AdminApplicationResponse[]> {
-  return (
-    await request<AdminApplicationListResponse>(
-      `/api/admin/v1/applications?limit=${PICKER_LIST_LIMIT}`,
-    )
-  ).applications
-}
-
-export type AdminApplicationPage = PaginationPageMetadata & {
-  applications: AdminApplicationResponse[]
-}
-
-// listAdminApplicationsPage はアプリケーション一覧画面専用の addressable cursor pagination 専用の関数である。
-export async function listAdminApplicationsPage(params?: {
-  cursor?: string
-  limit?: number
-}): Promise<AdminApplicationPage> {
-  const page = await requestPage<AdminApplicationListResponse>(
-    `/api/admin/v1/applications${pageQueryString(params)}`,
-  )
-  return {
-    applications: page.body.applications,
-    hasFirst: page.hasFirst,
-    previousCursor: page.previousCursor,
-    nextCursor: page.nextCursor,
-    lastCursor: page.lastCursor,
-    totalItems: page.totalItems,
-    totalPages: page.totalPages,
-    currentPage: page.currentPage,
-    pageSize: page.pageSize,
-  }
-}
-
-export async function getAdminApplication(id: string): Promise<AdminApplicationDetailResponse> {
-  return request<AdminApplicationDetailResponse>(
-    `/api/admin/v1/applications/${encodeURIComponent(id)}`,
-  )
-}
-
 export async function listApplicationTemplates(): Promise<ApplicationTemplate[]> {
   return (await request<ApplicationTemplateListResponse>('/api/admin/v1/application-templates'))
     .templates
@@ -1878,18 +1839,6 @@ export async function updateApplicationSamlConfig(
   await request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/saml`,
     adminRequest(csrfToken, 'PATCH', input),
-  )
-}
-
-export async function updateAdminApplication(
-  csrfToken: string,
-  id: string,
-  input: AdminApplicationUpdateRequest,
-  snapshot?: object,
-): Promise<AdminApplicationResponse> {
-  return request(
-    `/api/admin/v1/applications/${encodeURIComponent(id)}`,
-    conditionalAdminRequest(csrfToken, 'PATCH', input, snapshot),
   )
 }
 

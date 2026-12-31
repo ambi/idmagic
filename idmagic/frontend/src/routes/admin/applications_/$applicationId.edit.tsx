@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import {
-  getAdminApplication,
   getAppSignInPolicy,
   getTenantUserAttributeSchema,
   listDirectoryConnectors,
@@ -8,6 +7,7 @@ import {
   listSamlIDPProfiles,
 } from '../../../api/admin'
 import { AdminApplicationEditPage } from '../../../features/admin-applications/AdminApplicationEditPage'
+import { getAdminApplication } from '../../../features/admin-applications/applicationApi'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 

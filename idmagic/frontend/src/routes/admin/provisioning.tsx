@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listAdminApplications, listAdminTenantProvisioningConnections } from '../../api'
+import { listAdminTenantProvisioningConnections } from '../../api'
+import { listAdminApplications } from '../../features/admin-applications/applicationApi'
 import { AdminProvisioningOverviewPage } from '../../features/admin-provisioning/AdminProvisioningOverviewPage'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'

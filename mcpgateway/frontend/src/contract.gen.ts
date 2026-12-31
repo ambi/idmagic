@@ -212,7 +212,7 @@ export type Upstream = {
   rest?: RESTSelection
 }
 
-/** 操作ごとの、経路の値、要求の本文、成功の応答の本文。 */
+/** 操作ごとの、経路と検索の値、要求の本文、成功の応答の本文。paged は総件数つきのページ分割、conditional は If-Match を受けることを表す。 */
 export type Operations = {
   'GET connections': {
     response: ConnectionList

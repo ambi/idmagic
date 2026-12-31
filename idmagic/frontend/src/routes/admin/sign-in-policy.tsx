@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getAppSignInPolicy, getTenantDefaultSignInPolicy, listAdminApplications } from '../../api'
+import { getAppSignInPolicy, getTenantDefaultSignInPolicy } from '../../api'
+import { listAdminApplications } from '../../features/admin-applications/applicationApi'
 import {
   AdminSignInPolicyPage,
   type SignInPolicyAppRow,

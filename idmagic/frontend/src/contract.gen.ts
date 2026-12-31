@@ -3296,3 +3296,22 @@ export type ListWsFedRelyingPartiesHttpResponse = {
 export type RecordEntraFederationObservationHttpResponse = {
   verification: EntraFederationVerification
 }
+
+/** 操作ごとの、経路と検索の値、要求の本文、成功の応答の本文。paged は総件数つきのページ分割、conditional は If-Match を受けることを表す。 */
+export type Operations = {
+  'GET /api/admin/v1/applications': {
+    query?: { cursor?: string; limit?: number }
+    response: AdminApplicationListResponse
+    paged: true
+  }
+  'GET /api/admin/v1/applications/{id}': {
+    params: { id: string }
+    response: AdminApplicationDetailResponse
+  }
+  'PATCH /api/admin/v1/applications/{id}': {
+    params: { id: string }
+    body: AdminApplicationUpdateRequest
+    response: AdminApplicationResponse
+    conditional: true
+  }
+}

@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { AuthenticationAPIError } from '../../api'
-import { listAdminApplicationsPage } from '../../api/admin'
 import { AdminApplicationsPage } from '../../features/admin-applications/AdminApplicationsListPage'
+import { listAdminApplicationsPage } from '../../features/admin-applications/applicationApi'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 

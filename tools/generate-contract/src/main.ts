@@ -9,7 +9,12 @@ import {
   renderResponses,
   type OpenAPIDocument,
 } from './contract.ts'
-import { renderModels, renderTypes, type TypedOpenAPIDocument } from './typescript.ts'
+import {
+  renderModels,
+  renderOperations,
+  renderTypes,
+  type TypedOpenAPIDocument,
+} from './typescript.ts'
 
 const root = resolve(import.meta.dir, '../../..')
 const valueAfter = (flag: string): string | undefined => {
@@ -28,6 +33,13 @@ const consoleTypes =
   valueAfter('--console-types-output') ?? resolve(root, 'idmagic/frontend/src/contract.gen.ts')
 const check = process.argv.includes('--check')
 
+// 画面が api/operations.ts から呼ぶ操作。呼び出しを移すときに足す。
+const consoleOperations = [
+  'GET /api/admin/v1/applications',
+  'GET /api/admin/v1/applications/{id}',
+  'PATCH /api/admin/v1/applications/{id}',
+]
+
 const document = JSON.parse(await readFile(input, 'utf8')) as OpenAPIDocument & TypedOpenAPIDocument
 const operations = collectOperations(document)
 const gateway = JSON.parse(await readFile(gatewayInput, 'utf8')) as TypedOpenAPIDocument
@@ -35,7 +47,10 @@ const outputs: Array<[string, string]> = [
   [output, renderContract(operations)],
   [responsesOutput, renderResponses(operations)],
   [gatewayTypes, renderTypes(gateway, '/t/{tenant}/admin/api/')],
-  [consoleTypes, renderModels(document, (path) => path.startsWith('/api/'))],
+  [
+    consoleTypes,
+    `${renderModels(document, (path) => path.startsWith('/api/'))}\n${renderOperations(document, consoleOperations)}`,
+  ],
 ]
 
 if (check) {
