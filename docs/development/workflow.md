@@ -4,7 +4,7 @@
 振る舞いを変えないリファクタリングなどは、[既存コードの変更](existing-code.md)に従う。
 
 作業の単位は issue、完了の記録は Pull Request の説明（Pull Request なしで取り込むときはマージコミットの本文）である。
-起票、着手、取り込みの手順は skill（`new-issue`、`work-on-issue`、`end-work`）が、規則と理由は開発文書が定める。
+起票、issue の見直しと次に着手するものの選択、着手、取り込みの手順は skill（`new-issue`、`triage-issues`、`work-on-issue`、`end-work`）が、規則と理由は開発文書が定める。
 
 ## 開発サイクル
 

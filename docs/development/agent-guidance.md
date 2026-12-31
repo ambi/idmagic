@@ -72,8 +72,8 @@ IdMagic だけの規則は、別の文書に書く。
 - 規則とその理由は開発文書と設計文書に置き、skill へ写さない。
 - 呼び出す `mise run` のタスクは `mise.toml` に宣言する。`mise run check-docs` が検査する。
 
-`new-issue`、`work-on-issue`、`end-work` も、ambi/skills と同じ文面で使う。
-この三つには、どのリポジトリでも行う手順と動作のデフォルトだけを書く。
+`new-issue`、`triage-issues`、`work-on-issue`、`end-work` も、ambi/skills と同じ文面で使う。
+この四つには、どのリポジトリでも行う手順と動作のデフォルトだけを書く。
 
 - リポジトリによって有無や内容が変わること（従う文書、コマンド、ラベルの語彙）は、AGENTS.md に書く。`docs/` のパスと `mise` のタスクを skill に書かない。
 - デフォルトと違う動作は、AGENTS.md の「skill のデフォルトと違うところ」に書く。デフォルトのままの項目は書かない。
