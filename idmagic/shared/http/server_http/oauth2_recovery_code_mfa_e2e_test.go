@@ -99,11 +99,11 @@ func newRecoveryCodeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore,
 		func(deps *httpadapter.Deps) {
 			// 実物のセッション解決を使う。fake の resolver では CompleteFactor が書いた
 			// 内容が次の要求へ届かず、観測したいことが観測できない。
-			deps.AuthnResolver = nil
-			deps.SessionManager = manager
-			deps.RecoveryCodeRepo = codes
-			deps.PasswordHasher = hasher
-			deps.MfaFactorRepo = factors
+			deps.Authentication.AuthnResolver = manager
+			deps.Authentication.SessionManager = manager
+			deps.Authentication.RecoveryCodeRepo = codes
+			deps.Authentication.PasswordHasher = hasher
+			deps.Authentication.MfaFactorRepo = factors
 			deps.SignInPolicy.DefaultRepo = mfaEveryTimePolicy(t)
 		},
 	)

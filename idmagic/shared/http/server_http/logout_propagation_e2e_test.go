@@ -93,7 +93,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	signer := oauth2.NewJWTSigner(logoutE2EIssuer, keyStore)
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, func(spec.DomainEvent) {})}})
+	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager, AuthnResolver: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, func(spec.DomainEvent) {})}})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return logoutE2EFixture{server: server, sessionID: authn.SessionID, clientID: client.ClientID, notifications: notifications, jobs: jobRepo, signer: signer, sessions: sessionStore, refresh: refreshStore}

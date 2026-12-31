@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -57,9 +59,9 @@ func newTenancyWiringServer(t *testing.T, role string, keys signingkeys.Module) 
 	Register(e, Deps{
 		Issuer: systemConsoleOrigin, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, UserRepo: users.UserRepo, GroupRepo: users.GroupRepo,
-		AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")},
-		SigningKeys:   keys,
-		Tenancy:       tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
+		Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")}},
+		SigningKeys:    keys,
+		Tenancy:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
 	})
 	return &tenancyWiringServer{e: e, quotas: quotas}
 }

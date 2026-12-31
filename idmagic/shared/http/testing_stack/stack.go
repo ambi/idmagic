@@ -314,9 +314,9 @@ func WithAuthorizationCodeFlow() Option {
 		b.deps.OAuth2.CodeStore = b.stack.Codes
 		b.stack.PAR = stores.PARStore
 		b.deps.OAuth2.PARStore = b.stack.PAR
-		b.deps.SessionManager = b.stack.Sessions
-		b.deps.AuthnResolver = b.stack.Sessions
-		b.deps.PasswordHasher = testingpasswords.NewHasher()
+		b.deps.Authentication.SessionManager = b.stack.Sessions
+		b.deps.Authentication.AuthnResolver = b.stack.Sessions
+		b.deps.Authentication.PasswordHasher = testingpasswords.NewHasher()
 	}
 }
 
@@ -843,7 +843,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 			DeviceCodeStore: b.deps.OAuth2.DeviceCodeStore, ApprovalRequestStore: b.deps.OAuth2.ApprovalRequestStore,
 			UserCredentials: b.deps.Authentication.UserCredentials(), TrustedDevices: b.deps.Authentication.UserDeviceRevoker(),
 			ValidateInitialPassword: authentication.ValidateInitialPassword,
-			PasswordHasher:          b.deps.PasswordHasher, PasswordHistoryRepo: b.deps.Authentication.PasswordHistoryRepo,
+			PasswordHasher:          b.deps.Authentication.PasswordHasher, PasswordHistoryRepo: b.deps.Authentication.PasswordHistoryRepo,
 		}
 		if b.stack.Sessions != nil {
 			lifecycle.SessionStore = b.stack.Sessions.Store

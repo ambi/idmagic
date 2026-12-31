@@ -16,12 +16,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/applicationcatalog"
 	"github.com/ambi/idmagic/idmagic/audit"
 	"github.com/ambi/idmagic/idmagic/authentication"
-	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
-	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
-	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
-	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
-	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	"github.com/ambi/idmagic/idmagic/datakeys"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
@@ -82,21 +76,10 @@ type Deps struct {
 	AgentRepo      agentports.AgentRepository
 	Authentication authentication.Module
 	Notification   notificationports.Module
-	// Deprecated: Authentication.Module への移行中のテスト用互換入力。bootstrap は Authentication.Module のみを設定する。
-	MfaFactorRepo           totpports.MfaFactorRepository
-	PasswordHistoryRepo     passwordports.PasswordHistoryRepository
-	EmailChangeTokenStore   userports.EmailChangeTokenStore
-	AuthEventBucketStore    authentication.AuthEventBucketStore
-	PasswordHasher          passwordports.PasswordHasher
-	EmailSender             notificationports.EmailSender
-	BreachedPasswordChecker passwordports.BreachedPasswordChecker
-	SentinelPasswordHash    string
-	SessionManager          *authentication.SessionManager
-	AuthnResolver           authdomain.AuthenticationContextResolver
-	WebAuthnCredentialRepo  webauthnports.WebAuthnCredentialRepository
-	RecoveryCodeRepo        recoveryports.RecoveryCodeRepository
-	TrustedDeviceRepo       trusteddeviceports.TrustedDeviceRepository
-	OAuth2                  oauth2.Module
+	// Deprecated: テスト用の互換入力。bootstrap は IdManagement.Module の保存先と Notification.Module の送信器を設定する。
+	EmailChangeTokenStore userports.EmailChangeTokenStore
+	EmailSender           notificationports.EmailSender
+	OAuth2                oauth2.Module
 	// Deprecated: 移行中のテスト用互換入力。bootstrap は OAuth2.Module のみを設定する。
 	TokenIssuer       oauthports.TokenIssuer
 	TokenIntrospector oauthports.TokenIntrospector
@@ -128,7 +111,6 @@ func Register(e *echo.Echo, d Deps) {
 		Metrics: d.Metrics, Contract: d.Contract,
 	})
 	d.OAuth2 = mergeLegacyOAuth2Deps(d.OAuth2, d)
-	d.Authentication = mergeLegacyAuthenticationDeps(d.Authentication, d)
 	d.IdManagement = mergeLegacyIdManagementDeps(d.IdManagement, d)
 	d.Notification = mergeLegacyNotificationDeps(d.Notification, d)
 	if d.ProvisioningTargetClientFactory == nil {
@@ -158,46 +140,6 @@ func Register(e *echo.Echo, d Deps) {
 	e.GET("/readyz", d.handleReadyz)
 	e.GET("/startupz", d.handleStartupz)
 	e.GET("/metrics", d.handleMetrics)
-}
-
-func mergeLegacyAuthenticationDeps(module authentication.Module, d Deps) authentication.Module {
-	if module.MfaFactorRepo == nil {
-		module.MfaFactorRepo = d.MfaFactorRepo
-	}
-	if module.PasswordHistoryRepo == nil {
-		module.PasswordHistoryRepo = d.PasswordHistoryRepo
-	}
-	if module.AuthEventBucketStore == nil {
-		module.AuthEventBucketStore = d.AuthEventBucketStore
-	}
-	if module.PasswordHasher == nil {
-		module.PasswordHasher = d.PasswordHasher
-	}
-	if module.BreachedPasswordChecker == nil {
-		module.BreachedPasswordChecker = d.BreachedPasswordChecker
-	}
-	if module.SentinelPasswordHash == "" {
-		module.SentinelPasswordHash = d.SentinelPasswordHash
-	}
-	if module.SessionManager == nil {
-		module.SessionManager = d.SessionManager
-	}
-	if module.AuthnResolver == nil {
-		module.AuthnResolver = d.AuthnResolver
-	}
-	if module.WebAuthnCredentialRepo == nil {
-		module.WebAuthnCredentialRepo = d.WebAuthnCredentialRepo
-	}
-	if module.RecoveryCodeRepo == nil {
-		module.RecoveryCodeRepo = d.RecoveryCodeRepo
-	}
-	if module.TrustedDeviceRepo == nil {
-		module.TrustedDeviceRepo = d.TrustedDeviceRepo
-	}
-	if module.AuthnResolver == nil {
-		module.AuthnResolver = module.SessionManager
-	}
-	return module
 }
 
 func mergeLegacyOAuth2Deps(module oauth2.Module, d Deps) oauth2.Module {

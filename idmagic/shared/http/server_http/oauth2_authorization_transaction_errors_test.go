@@ -150,7 +150,9 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	f.policies = signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	f.e, f.events = newAuthorizeTestServer(t, nil, nil, func(d *httpadapter.Deps) {
 		d.SignInPolicy.DefaultRepo = f.policies
-		d.UserRepo, d.Authentication, d.SessionManager = users, auth, manager
+		module := auth
+		module.SessionManager, module.AuthnResolver = manager, manager
+		d.UserRepo, d.Authentication = users, module
 		d.OAuth2.RequestStore, d.OAuth2.CodeStore = f.requests, f.codes
 	})
 	f.e.HTTPErrorHandler = support.ErrorHandler(logging.New(&f.logs, slog.LevelError, "test", ""), nil)

@@ -175,6 +175,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 	sessions := authentication.Module{SessionStore: pgAuthn(t).SessionStore}
 
 	e := echo.New()
+	sessionManager := sessions.NewSessionManager()
 	Register(e, Deps{
 		Issuer: apiTokenIssuer, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, TenantBaseDomain: apiTokenBaseDomain, UserRepo: users,
@@ -188,7 +189,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		ApiTokens:        apitoken.Module{Repo: repo, TokenIssuer: signer, TokenIntrospector: signer},
 		Saml:             saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
-		Authentication:   authentication.Module{SessionStore: sessions.SessionStore, SessionManager: sessions.NewSessionManager()},
+		Authentication:   authentication.Module{SessionStore: sessions.SessionStore, SessionManager: sessionManager, AuthnResolver: sessionManager},
 	})
 	return &apiTokenStack{
 		e: e, repo: repo, users: users, keyStore: keyStore, signer: signer, tenants: tenants,

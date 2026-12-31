@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -94,7 +96,8 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 	e := echo.New()
 	Register(e, Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenants, UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: actor.ID}, Emit: emit,
+		TenantRepo: tenants, UserRepo: users, Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: actor.ID}},
+		Emit:  emit,
 		Jobs:  jobs.Module{Repo: jobStore, Canceler: jobs.NewCanceler(jobStore, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, emit)},
 		Audit: audit.Module{AuditEventRepo: auditStore},
 	})

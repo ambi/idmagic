@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -108,7 +110,8 @@ func newMicrosoft365Server(t *testing.T, adminID string, users ...microsoft365Us
 		Tenancy: tenants, TenantRepo: tenants.TenantRepo, SigningKeys: keys,
 		IdManagement: identity, Application: apps, SignInPolicy: policies, WsFederation: ws,
 		FederationSigner: keys.FederationSigner(),
-		AuthnResolver:    resolver, Emit: func(spec.DomainEvent) {},
+		Authentication:   authentication.Module{AuthnResolver: resolver},
+		Emit:             func(spec.DomainEvent) {},
 	})
 	s := &microsoft365Server{
 		t: t, e: e, apps: apps, ws: ws, identity: identity, policies: policies, resolver: resolver, adminID: adminID,
