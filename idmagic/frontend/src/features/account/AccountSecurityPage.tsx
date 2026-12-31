@@ -61,6 +61,10 @@ function errorMessage(cause: unknown, fallback: string, locale: Locale): string 
     : fallback
 }
 
+function isInvalidTotpCode(cause: unknown): boolean {
+  return cause instanceof AuthenticationAPIError && cause.code === 'invalid_totp'
+}
+
 export function AccountSecurityPage({
   csrfToken,
   username,
@@ -84,6 +88,9 @@ export function AccountSecurityPage({
   const [enrollment, setEnrollment] = useState<TOTPEnrollmentStart | null>(null)
   const [enrollCode, setEnrollCode] = useState('')
   const [removeCode, setRemoveCode] = useState('')
+  // サーバーが拒否した確認コードのエラー。コード以外の失敗は error に入れ、欄を不正と示さない。
+  const [enrollCodeError, setEnrollCodeError] = useState('')
+  const [removeCodeError, setRemoveCodeError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -244,6 +251,7 @@ export function AccountSecurityPage({
     try {
       setEnrollment(await startTotpEnrollment(csrfToken))
       setEnrollCode('')
+      setEnrollCodeError('')
     } catch (cause) {
       setError(errorMessage(cause, t.totpStartFailed, locale))
     } finally {
@@ -256,6 +264,7 @@ export function AccountSecurityPage({
     if (!enrollment) return
     setBusy(true)
     setError('')
+    setEnrollCodeError('')
     try {
       await confirmTotpEnrollment(csrfToken, enrollment.secret, enrollCode.trim())
       setEnrolled(true)
@@ -263,7 +272,8 @@ export function AccountSecurityPage({
       setEnrollCode('')
       setNotice(t.totpEnrolled)
     } catch (cause) {
-      setError(errorMessage(cause, t.totpEnrollFailed, locale))
+      if (isInvalidTotpCode(cause)) setEnrollCodeError(t.totpCodeInvalid)
+      else setError(errorMessage(cause, t.totpEnrollFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -273,6 +283,7 @@ export function AccountSecurityPage({
     event.preventDefault()
     setBusy(true)
     setError('')
+    setRemoveCodeError('')
     try {
       await guard(() => removeTotpFactor(csrfToken, removeCode.trim()))
       setEnrolled(false)
@@ -280,7 +291,8 @@ export function AccountSecurityPage({
       setNotice(t.totpRemoved)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.totpRemoveFailed, locale))
+      if (isInvalidTotpCode(cause)) setRemoveCodeError(t.totpCodeInvalid)
+      else setError(errorMessage(cause, t.totpRemoveFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -310,16 +322,25 @@ export function AccountSecurityPage({
         enrollment={enrollment}
         enrollCode={enrollCode}
         removeCode={removeCode}
+        enrollCodeError={enrollCodeError}
+        removeCodeError={removeCodeError}
         busy={busy}
         onStart={handleStart}
         onConfirm={handleConfirm}
         onCancel={() => {
           setEnrollment(null)
           setEnrollCode('')
+          setEnrollCodeError('')
           setError('')
         }}
-        onEnrollCodeChange={setEnrollCode}
-        onRemoveCodeChange={setRemoveCode}
+        onEnrollCodeChange={(value) => {
+          setEnrollCode(value)
+          setEnrollCodeError('')
+        }}
+        onRemoveCodeChange={(value) => {
+          setRemoveCode(value)
+          setRemoveCodeError('')
+        }}
         onRemove={handleRemove}
       />
 
@@ -418,9 +439,20 @@ function PasswordCard({ passwordChangedAt }: { passwordChangedAt?: string }) {
   )
 }
 
+// 送信の結果として一度だけ現れるので、入力中の検証の FieldError と違い role="alert" で通知する。
+function TotpCodeError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null
+  return (
+    <p id={id} role="alert" className="text-xs leading-5 text-destructive">
+      {message}
+    </p>
+  )
+}
+
 export function TotpEnrollmentForm({
   enrollment,
   enrollCode,
+  codeError,
   busy,
   onConfirm,
   onCancel,
@@ -428,6 +460,7 @@ export function TotpEnrollmentForm({
 }: {
   enrollment: TOTPEnrollmentStart
   enrollCode: string
+  codeError?: string
   busy: boolean
   onConfirm: (event: FormEvent<HTMLFormElement>) => void
   onCancel: () => void
@@ -474,9 +507,12 @@ export function TotpEnrollmentForm({
           required
           placeholder="123456"
           value={enrollCode}
+          aria-invalid={codeError ? true : undefined}
+          aria-describedby={codeError ? 'totp-code-error' : undefined}
           className="font-mono tracking-[0.3em]"
           onChange={(event) => onEnrollCodeChange(event.target.value.replace(/\D/g, ''))}
         />
+        <TotpCodeError id="totp-code-error" message={codeError} />
       </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy || enrollCode.trim().length !== 6}>
@@ -492,11 +528,13 @@ export function TotpEnrollmentForm({
 
 export function TotpRemovalForm({
   removeCode,
+  codeError,
   busy,
   onSubmit,
   onRemoveCodeChange,
 }: {
   removeCode: string
+  codeError?: string
   busy: boolean
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onRemoveCodeChange: (value: string) => void
@@ -515,9 +553,12 @@ export function TotpRemovalForm({
           required
           placeholder="123456"
           value={removeCode}
+          aria-invalid={codeError ? true : undefined}
+          aria-describedby={codeError ? 'remove-code-error' : undefined}
           className="font-mono tracking-[0.3em]"
           onChange={(event) => onRemoveCodeChange(event.target.value.replace(/\D/g, ''))}
         />
+        <TotpCodeError id="remove-code-error" message={codeError} />
         <p className="text-xs text-slate-500">{t.removalHelp}</p>
       </div>
       <div>
@@ -538,6 +579,8 @@ function TotpCard({
   enrollment,
   enrollCode,
   removeCode,
+  enrollCodeError,
+  removeCodeError,
   busy,
   onStart,
   onConfirm,
@@ -550,6 +593,8 @@ function TotpCard({
   enrollment: TOTPEnrollmentStart | null
   enrollCode: string
   removeCode: string
+  enrollCodeError: string
+  removeCodeError: string
   busy: boolean
   onStart: () => void
   onConfirm: (event: FormEvent<HTMLFormElement>) => void
@@ -591,6 +636,7 @@ function TotpCard({
         <TotpEnrollmentForm
           enrollment={enrollment}
           enrollCode={enrollCode}
+          codeError={enrollCodeError}
           busy={busy}
           onConfirm={onConfirm}
           onCancel={onCancel}
@@ -601,6 +647,7 @@ function TotpCard({
       {enrolled ? (
         <TotpRemovalForm
           removeCode={removeCode}
+          codeError={removeCodeError}
           busy={busy}
           onSubmit={onRemove}
           onRemoveCodeChange={onRemoveCodeChange}

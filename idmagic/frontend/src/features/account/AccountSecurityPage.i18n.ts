@@ -41,6 +41,8 @@ export const accountSecurityDictionary = defineDictionary(
     setupKey: 'セットアップキー',
     setupHelp: '認証アプリに手動でこのキーを入力してください（時間ベース / 6 桁 / 30 秒）。',
     totpCode: '認証アプリに表示された 6 桁コード',
+    totpCodeInvalid:
+      'コードが正しくないか、使用済みです。認証アプリに表示されている新しいコードを入力してください。',
     enrolling: '登録中…',
     completeEnrollment: '登録を完了',
     cancel: 'キャンセル',
@@ -153,6 +155,8 @@ export const accountSecurityDictionary = defineDictionary(
     setupHelp:
       'Enter this key manually in your authenticator app (time-based, 6 digits, 30 seconds).',
     totpCode: '6-digit code shown in your authenticator app',
+    totpCodeInvalid:
+      'The code is incorrect or already used. Enter a new code from your authenticator app.',
     enrolling: 'Enrolling…',
     completeEnrollment: 'Complete enrollment',
     cancel: 'Cancel',
