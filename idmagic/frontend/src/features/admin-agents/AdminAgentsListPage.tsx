@@ -3,6 +3,7 @@ import { IconListSearch, IconPlus, IconRobot } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { AuthenticationAPIError, listAdminAgentsPage, tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -145,10 +146,17 @@ export function AdminAgentsPage({
                   }`}
                 >
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{agent.name}</div>
-                    {agent.description ? (
-                      <div className="truncate text-xs text-slate-500">{agent.description}</div>
-                    ) : null}
+                    <RowSelectButton
+                      selected={selectedID === agent.id}
+                      onSelect={() => setSelectedID(agent.id)}
+                    >
+                      <span className="block font-semibold text-slate-900">{agent.name}</span>
+                      {agent.description ? (
+                        <span className="block truncate text-xs text-slate-500">
+                          {agent.description}
+                        </span>
+                      ) : null}
+                    </RowSelectButton>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">
                     {approvalText(agent.kind, t)}

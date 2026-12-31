@@ -1,8 +1,9 @@
 import type { AdminAgentDelegationResponse, AdminConsentResponse } from '../../types'
 import { IconBan } from '@tabler/icons-react'
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { AuthenticationAPIError, listAdminConsents, revokeAdminConsent } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
@@ -50,6 +51,7 @@ export function AdminConsentsPage({
   const [confirmTarget, setConfirmTarget] = useState<AdminConsentResponse | null>(null)
   const t = useDictionary(adminConsentsDictionary)
   const { locale } = useLocale()
+  const rowID = useId()
 
   const filtered = useMemo(() => filterAdminConsents(consents, query), [consents, query])
 
@@ -79,7 +81,7 @@ export function AdminConsentsPage({
   async function handleRevoke(target: AdminConsentResponse) {
     await run(async () => {
       await revokeAdminConsent(csrfToken, target.user_id, target.client_id)
-      await refresh(target)
+      await refresh(selected ?? undefined)
     }, t.revokedNotice)
     setConfirmTarget(null)
   }
@@ -124,7 +126,7 @@ export function AdminConsentsPage({
                   </td>
                 </tr>
               ) : null}
-              {filtered.map((c) => (
+              {filtered.map((c, index) => (
                 <tr
                   key={`${c.user_id}:${c.client_id}`}
                   onClick={() => setSelected(c)}
@@ -135,9 +137,19 @@ export function AdminConsentsPage({
                   }`}
                 >
                   <td className="px-4 py-3">
-                    <NameWithId name={c.preferred_username ?? c.user_id} id={c.user_id} />
+                    {/* 一人が複数のアプリケーションへ同意するので、名前にアプリケーションも含める。 */}
+                    <RowSelectButton
+                      id={`${rowID}-user-${index}`}
+                      aria-labelledby={`${rowID}-user-${index} ${rowID}-client-${index}`}
+                      selected={
+                        selected?.user_id === c.user_id && selected.client_id === c.client_id
+                      }
+                      onSelect={() => setSelected(c)}
+                    >
+                      <NameWithId name={c.preferred_username ?? c.user_id} id={c.user_id} />
+                    </RowSelectButton>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3" id={`${rowID}-client-${index}`}>
                     <NameWithId name={c.client_name} id={c.client_id} />
                   </td>
                   <td className="px-4 py-3">
@@ -240,7 +252,7 @@ export function AdminConsentsPage({
 // name が id と一致する場合 (解決名なしのフォールバック) は id 行を重複表示しない。
 export function NameWithId({ name, id }: { name: string; id: string }) {
   return (
-    <div className="min-w-0">
+    <span className="block min-w-0">
       <span className="block truncate text-sm text-slate-800" title={id}>
         {name}
       </span>
@@ -249,7 +261,7 @@ export function NameWithId({ name, id }: { name: string; id: string }) {
           {id}
         </span>
       )}
-    </div>
+    </span>
   )
 }
 

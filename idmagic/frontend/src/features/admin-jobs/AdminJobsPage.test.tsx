@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminJobsPage } from './AdminJobsPage'
+import { SystemJobsPage } from './SystemJobsPage'
 import { adminJobsDictionary } from './AdminJobsPage.i18n'
 
 const t = adminJobsDictionary.en
@@ -60,6 +61,43 @@ describe('AdminJobsPage', () => {
     expect(rows[0]).toHaveTextContent('0/3')
     expect(rows[1]).toHaveTextContent(t.statusFailed)
     expect(rows[1]).toHaveTextContent('3/3')
+  })
+
+  //spec:covers WCAG22-KEYBOARD: 同じ種類のジョブを、作成日時も名前に持つボタンから選び分けられ、選択状態と詳細が選んだ行に一致する。
+  it('selects a job through a button named by its kind and creation time', async () => {
+    await renderPage([job(), job({ id: 'job-2', created_at: '2025-03-01T00:00:00Z' })])
+    const table = within(screen.getByRole('table'))
+    const first = table.getByRole('button', { name: /user_import_apply.*2026/ })
+    const second = table.getByRole('button', { name: /user_import_apply.*2025/ })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(second)
+
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('job-2')).toBeInTheDocument()
+    expect(screen.queryByText('job-1')).not.toBeInTheDocument()
+  })
+
+  //spec:covers WCAG22-KEYBOARD: テナントを横断する一覧では、同じ時刻の同じ種類のジョブを、テナントも名前に持つボタンから選び分けられる。
+  it('includes the tenant in the button name on the system page', async () => {
+    const jobs = [job(), job({ id: 'job-2', tenant_id: 'globex' })]
+    await renderWithRouter(
+      <SystemJobsPage
+        actorUsername="root"
+        jobs={jobs}
+        kinds={['user_import_apply']}
+        csrfToken="csrf"
+      />,
+    )
+    const table = within(screen.getByRole('table'))
+    expect(table.getByRole('button', { name: /acme/ })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(table.getByRole('button', { name: /globex/ }))
+
+    expect(table.getByRole('button', { name: /globex/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('job-2')).toBeInTheDocument()
   })
 
   it('shows an empty state when nothing matches', async () => {

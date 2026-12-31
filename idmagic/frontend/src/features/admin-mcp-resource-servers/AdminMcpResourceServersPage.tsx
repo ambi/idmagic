@@ -5,6 +5,7 @@ import { AuthenticationAPIError, deleteMcpResourceServer, listMcpResourceServers
 import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -93,15 +94,14 @@ export function AdminMcpResourceServersPage({
                   className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${selected?.id === item.id ? 'bg-accent' : ''}`}
                 >
                   <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      className="text-left font-semibold text-slate-900"
+                    <RowSelectButton
+                      selected={selected?.id === item.id}
+                      onSelect={() => setSelectedID(item.id)}
+                      className="font-semibold text-slate-900"
                       aria-label={dict.selectServer.replace('{name}', item.name)}
-                      aria-pressed={selected?.id === item.id}
-                      onClick={() => setSelectedID(item.id)}
                     >
                       {item.name}
-                    </button>
+                    </RowSelectButton>
                   </td>
                   <td className="break-all px-4 py-3 font-mono text-xs text-slate-500">
                     {item.resource}

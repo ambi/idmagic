@@ -26,6 +26,7 @@ import {
 } from '../../api'
 import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { AdminShell } from '../../components/AdminShell'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -313,14 +314,9 @@ export function AdminUsersPage({
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <UserAvatar user={user} />
-                          <button
-                            type="button"
-                            aria-pressed={selectedUserId === user.id}
-                            className="min-w-0 rounded-sm text-left"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              selectUser(user)
-                            }}
+                          <RowSelectButton
+                            selected={selectedUserId === user.id}
+                            onSelect={() => selectUser(user)}
                           >
                             <span className="block truncate font-semibold text-slate-900">
                               {user.name || user.preferred_username}
@@ -328,7 +324,7 @@ export function AdminUsersPage({
                             <span className="block truncate text-xs text-slate-500">
                               {user.email || `@${user.preferred_username}`}
                             </span>
-                          </button>
+                          </RowSelectButton>
                         </div>
                       </td>
                       <td className="px-5 py-4">

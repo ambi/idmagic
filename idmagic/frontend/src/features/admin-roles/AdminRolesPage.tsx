@@ -23,6 +23,7 @@ import { AdminShell } from '../../components/AdminShell'
 import { useAdminThemeProps } from '../../components/AdminTheme'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { FieldError } from '../../components/FieldError'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -181,10 +182,17 @@ export function AdminRolesPage({
                     )}
                   >
                     <td className="px-5 py-4">
-                      <p className="font-mono font-semibold text-slate-900">{definition.name}</p>
-                      <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">
-                        {definition.description}
-                      </p>
+                      <RowSelectButton
+                        selected={definition.name === selected?.name}
+                        onSelect={() => setSelectedName(definition.name)}
+                      >
+                        <span className="block font-mono font-semibold text-slate-900">
+                          {definition.name}
+                        </span>
+                        <span className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">
+                          {definition.description}
+                        </span>
+                      </RowSelectButton>
                     </td>
                     <td className="px-5 py-4">
                       <span

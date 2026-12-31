@@ -1,7 +1,7 @@
 import type { GroupSummaryResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminGroupsPage } from './AdminGroupsListPage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
@@ -66,6 +66,39 @@ describe('locale', () => {
 
 describe('AdminGroupsPage', () => {
   afterEach(() => restoreGlobals())
+
+  //spec:covers WCAG22-KEYBOARD: 表のグループを名前のあるボタンから選択でき、選択状態と詳細が選んだ行に一致する。
+  it('selects a group through a named button in the table', async () => {
+    const other = { ...group, id: 'group-2', name: 'Support', description: 'Support team' }
+    stubGlobal(
+      'fetch',
+      mock((url: string) => {
+        if (url.includes('/members')) return Promise.resolve(response(200, { members: [] }))
+        if (url.includes('/api/admin/v1/groups/group-2')) {
+          return Promise.resolve(response(200, { group: other, members: [] }))
+        }
+        if (url.includes('/api/admin/v1/groups/group-1')) {
+          return Promise.resolve(response(200, { group, members: [] }))
+        }
+        return Promise.resolve(response(200, { users: [] }))
+      }),
+    )
+    await renderWithRouter(
+      <AdminGroupsPage csrfToken="csrf" groups={[group, other]} nextCursor={null} />,
+    )
+    const table = within(screen.getByRole('table'))
+    const first = table.getByRole('button', { name: /Engineering/ })
+    const second = table.getByRole('button', { name: /Support/ })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(second)
+
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('heading', { name: 'Support' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Engineering' })).not.toBeInTheDocument()
+  })
 
   it('deletes a group and refreshes the list on success', async () => {
     stubGlobal(

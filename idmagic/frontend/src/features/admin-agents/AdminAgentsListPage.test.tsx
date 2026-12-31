@@ -1,7 +1,7 @@
 import type { AgentSummaryResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminAgentsPage } from './AdminAgentsListPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
@@ -65,6 +65,32 @@ describe('locale', () => {
 
 describe('AdminAgentsPage', () => {
   afterEach(() => restoreGlobals())
+
+  //spec:covers WCAG22-KEYBOARD: 表のエージェントを名前のあるボタンから選択でき、選択状態と詳細が選んだ行に一致する。
+  it('selects an agent through a named button in the table', async () => {
+    stubGlobal(
+      'fetch',
+      mock(() => Promise.resolve(response(200, { agents: [] }))),
+    )
+    const other = { ...agent, id: 'agent-2', name: 'report-bot' }
+    await renderWithRouter(
+      <AdminAgentsPage csrfToken="csrf" agents={[agent, other]} nextCursor={null} />,
+    )
+    const table = within(screen.getByRole('table'))
+    const first = table.getByRole('button', { name: /invoice-bot/ })
+    const second = table.getByRole('button', { name: /report-bot/ })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(second)
+
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: new RegExp(t.edit) })).toHaveAttribute(
+      'href',
+      '/admin/agents/agent-2/edit',
+    )
+  })
 
   it('links "add agent" to the dedicated create route instead of a modal', async () => {
     stubGlobal(

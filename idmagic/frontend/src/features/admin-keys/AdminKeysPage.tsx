@@ -8,6 +8,7 @@ import {
   rotateTenantSigningKey,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
@@ -81,7 +82,11 @@ export function AdminKeysPage({
         await disableTenantKey(csrfToken, target.kid)
         const next = keys.filter((key) => key.kid !== target.kid)
         setKeys(next)
-        setSelected(next.find((key) => key.active) ?? next[0] ?? null)
+        setSelected((current) =>
+          current && current.kid !== target.kid
+            ? current
+            : (next.find((key) => key.active) ?? next[0] ?? null),
+        )
       },
       t.disabledNotice.replace('{kid}', target.kid),
     )
@@ -211,7 +216,11 @@ export function SigningKeyTable({
               onClick={() => onSelect(key)}
               className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${selectedKid === key.kid ? 'bg-accent' : ''}`}
             >
-              <td className="px-4 py-3 font-mono text-xs">{key.kid}</td>
+              <td className="px-4 py-3 font-mono text-xs">
+                <RowSelectButton selected={selectedKid === key.kid} onSelect={() => onSelect(key)}>
+                  {key.kid}
+                </RowSelectButton>
+              </td>
               <td className="px-4 py-3">{key.alg}</td>
               <td className="px-4 py-3">
                 <span

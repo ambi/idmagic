@@ -3,6 +3,7 @@ import { IconFileExport, IconFileImport, IconUsersGroup, IconUsersPlus } from '@
 import { useEffect, useState } from 'react'
 import { AuthenticationAPIError, listAdminGroupsPage, tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -149,10 +150,17 @@ export function AdminGroupsPage({
                   }`}
                 >
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{group.name}</div>
-                    {group.description ? (
-                      <div className="truncate text-xs text-slate-500">{group.description}</div>
-                    ) : null}
+                    <RowSelectButton
+                      selected={selectedID === group.id}
+                      onSelect={() => setSelectedID(group.id)}
+                    >
+                      <span className="block font-semibold text-slate-900">{group.name}</span>
+                      {group.description ? (
+                        <span className="block truncate text-xs text-slate-500">
+                          {group.description}
+                        </span>
+                      ) : null}
+                    </RowSelectButton>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">
                     {t.rolesCount.replace('{count}', String(group.roles?.length ?? 0))}

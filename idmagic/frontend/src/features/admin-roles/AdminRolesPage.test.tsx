@@ -102,6 +102,29 @@ describe('AdminRolesPage', () => {
     expect(screen.getAllByText('read').length).toBeGreaterThan(0)
   })
 
+  //spec:covers WCAG22-KEYBOARD: 表のロールを名前のあるボタンから選択でき、選択状態と詳細が選んだ行に一致する。行の編集の操作を始めても選択は変わらない。
+  it('selects a role through a named button and leaves the selection when a row action starts', async () => {
+    await renderPage()
+    const table = within(screen.getByRole('table'))
+    const first = table.getByRole('button', { name: /admin/ })
+    const second = table.getByRole('button', { name: /billing/ })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(table.getByRole('button', { name: t.edit }))
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.cancel }))
+
+    fireEvent.click(second)
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      document.querySelector('a[href="/admin/roles/billing"], [href="/admin/roles/billing"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[href="/admin/roles/admin"]')).toBeNull()
+  })
+
   //spec:covers REQ-IDMANAGEMENT-113: 作成ダイアログが名前と説明を API へ送る。
   it('creates a role definition from the dialog', async () => {
     const created = definition('receipts', 'Reads receipts')

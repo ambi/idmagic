@@ -1,8 +1,9 @@
 import type { AdminAuditEventResponse, AuditEventSearchOptionsResponse } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
 import { ResourceListToolbar } from '../../components/ResourceListToolbar'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import {
   type AdminAuditEventCategory,
   type AdminAuditEventPage,
@@ -258,6 +259,7 @@ export function AuditEventsBrowser({
   // ページ内のエラー表示に留める。
   initialError?: string
 }) {
+  const rowID = useId()
   const [events, setEvents] = useState(initial)
   const [page, setPage] = useState(pagination)
   const [selected, setSelected] = useState<AdminAuditEventResponse | null>(initial[0] ?? null)
@@ -566,7 +568,7 @@ export function AuditEventsBrowser({
                   </td>
                 </tr>
               ) : null}
-              {events.map((e) => (
+              {events.map((e, index) => (
                 <tr
                   key={e.id}
                   onClick={() => setSelected(e)}
@@ -575,9 +577,17 @@ export function AuditEventsBrowser({
                   }`}
                 >
                   <td className="px-4 py-3 font-mono text-xs">
-                    {formatDate(e.occurred_at, locale)}
+                    {/* 日時だけでは同じ時刻のイベントを聞き分けられないので、名前に種類も含める。 */}
+                    <RowSelectButton
+                      id={`${rowID}-time-${index}`}
+                      aria-labelledby={`${rowID}-time-${index} ${rowID}-type-${index}`}
+                      selected={selected?.id === e.id}
+                      onSelect={() => setSelected(e)}
+                    >
+                      {formatDate(e.occurred_at, locale)}
+                    </RowSelectButton>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3" id={`${rowID}-type-${index}`}>
                     <span className="inline-flex items-center gap-2">
                       {authEventKind(e.type) ? (
                         <span

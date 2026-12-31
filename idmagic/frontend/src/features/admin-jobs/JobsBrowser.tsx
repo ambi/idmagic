@@ -1,8 +1,9 @@
 import type { AdminJobResponse, ExecutionLane, JobStatus } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconRefresh, IconSearch, IconX } from '@tabler/icons-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useId, useState } from 'react'
 import { ResourceListToolbar } from '../../components/ResourceListToolbar'
+import { RowSelectButton } from '../../components/RowSelectButton'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { StepUpCancelledError } from '../../components/StepUpDialog'
 import { type AdminJobPage, type AdminJobQuery, AuthenticationAPIError } from '../../api'
@@ -83,6 +84,7 @@ export function JobsBrowser({
 }: JobsBrowserProps) {
   const [jobs, setJobs] = useState(initial)
   const [nextCursor, setNextCursor] = useState(initialNextCursor)
+  const rowID = useId()
   const [selected, setSelected] = useState<AdminJobResponse | null>(initial[0] ?? null)
   const [status, setStatus] = useState<JobStatus | ''>('')
   const [kind, setKind] = useState('')
@@ -254,7 +256,7 @@ export function JobsBrowser({
                     </td>
                   </tr>
                 ) : null}
-                {jobs.map((job) => (
+                {jobs.map((job, index) => (
                   <tr
                     key={job.id}
                     onClick={() => setSelected(job)}
@@ -263,9 +265,28 @@ export function JobsBrowser({
                     }`}
                   >
                     {tenantColumn ? (
-                      <td className="break-all px-4 py-3 font-mono text-xs">{job.tenant_id}</td>
+                      <td
+                        className="break-all px-4 py-3 font-mono text-xs"
+                        id={`${rowID}-tenant-${index}`}
+                      >
+                        {job.tenant_id}
+                      </td>
                     ) : null}
-                    <td className="px-4 py-3 font-mono text-xs">{job.kind}</td>
+                    <td className="px-4 py-3 font-mono text-xs">
+                      {/* 同じ種類のジョブが並ぶので、名前に作成日時と、列があればテナントも含める。 */}
+                      <RowSelectButton
+                        id={`${rowID}-kind-${index}`}
+                        aria-labelledby={[
+                          `${rowID}-kind-${index}`,
+                          ...(tenantColumn ? [`${rowID}-tenant-${index}`] : []),
+                          `${rowID}-created-${index}`,
+                        ].join(' ')}
+                        selected={selected?.id === job.id}
+                        onSelect={() => setSelected(job)}
+                      >
+                        {job.kind}
+                      </RowSelectButton>
+                    </td>
                     <td className="px-4 py-3">
                       <span
                         className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_BADGE[job.status]}`}
@@ -277,7 +298,7 @@ export function JobsBrowser({
                     <td className="px-4 py-3 font-mono text-xs">
                       {job.attempts}/{job.max_attempts}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs">
+                    <td className="px-4 py-3 font-mono text-xs" id={`${rowID}-created-${index}`}>
                       {formatDate(job.created_at, locale)}
                     </td>
                   </tr>
