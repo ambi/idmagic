@@ -14,10 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// defaultSessionListLimit は ListBySub の先頭ページ件数。repository contract は
-// continuation cursor (auth_time, id) を表現できる keyset index を使うが、self-service
-// UI の初期実装は先頭ページだけを利用する。
-const defaultSessionListLimit = 50
+// revocationBatchSize は、一括の失効が一度に取り出すセッションの件数である。
+const revocationBatchSize = 50
 
 // SessionRepository (Authentication) — PostgreSQL を LoginSession の単一正本とする。
 // tenant scoping は他の authentication postgres repository と同じ
@@ -218,23 +216,39 @@ func (r *SessionRepository) ListBySub(ctx context.Context, sub string, now time.
 		TenantID:  tenantports.TenantID(ctx),
 		UserID:    sub,
 		ExpiresAt: now,
-		Limit:     defaultSessionListLimit,
 	})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*sessiondomain.LoginSession, 0, len(rows))
 	for _, row := range rows {
-		session := &sessiondomain.LoginSession{
-			ID: row.ID, TenantID: row.TenantID, UserID: row.UserID, AuthTime: row.AuthTime,
-			AMR: row.Amr, ACR: row.Acr, AuthenticationPending: row.AuthenticationPending,
-			PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
-			EnrollmentDeadline: timestamptzPtr(row.EnrollmentDeadline), EnrollmentBypassID: uuidPtr(row.EnrollmentBypassID),
-			StepUpAt: row.StepUpAt, ExpiresAt: row.ExpiresAt, LastSeenAt: row.LastSeenAt,
-			SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
-			RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
+		session, err := sessionFromActiveRow((*FindActiveAuthenticationSessionRow)(row))
+		if err != nil {
+			return nil, err
 		}
-		if err := session.Validate(); err != nil {
+		out = append(out, session)
+	}
+	return out, nil
+}
+
+func (r *SessionRepository) NextToRevoke(ctx context.Context, sub, keepSessionID string, now time.Time) ([]*sessiondomain.LoginSession, error) {
+	if !sharedpg.IsUUIDText(sub) {
+		return []*sessiondomain.LoginSession{}, nil
+	}
+	rows, err := r.queries().ListAuthenticationSessionsToRevoke(ctx, ListAuthenticationSessionsToRevokeParams{
+		TenantID:  tenantports.TenantID(ctx),
+		UserID:    sub,
+		ExpiresAt: now,
+		KeepID:    uuidOrNil(keepSessionID),
+		BatchSize: revocationBatchSize,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*sessiondomain.LoginSession, 0, len(rows))
+	for _, row := range rows {
+		session, err := sessionFromActiveRow((*FindActiveAuthenticationSessionRow)(row))
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, session)

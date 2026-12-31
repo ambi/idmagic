@@ -71,8 +71,68 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if revoked, err := f.Store.Revoke(f.Other(context.Background()), session.ID, spec.SessionEndLogout, f.Now); err != nil || revoked {
 		t.Fatalf("cross-tenant Revoke = (%v, %v), want (false, nil)", revoked, err)
 	}
+	runNextToRevoke(t, f)
 	runCountActive(t, f)
 	runRoundTrip(t, f)
+}
+
+// runNextToRevoke は、取り出したものを失効させて呼び直すと、残すセッションだけを残して空になることと、
+// 別のテナントの要求には返さないことを確かめる。
+//
+//spec:covers REQ-AUTHENTICATION-013, REQ-AUTHENTICATION-021: 一括の失効の対象が、残すセッションを除く有効なセッションのすべてであること。
+func runNextToRevoke(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	want := map[string]bool{}
+	var keep string
+	for i := range 120 {
+		session := &sessiondomain.LoginSession{
+			ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix() - int64(i), AMR: []string{"pwd"},
+			ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour),
+		}
+		if err := f.Store.Create(ctx, session); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		keep = session.ID
+		want[session.ID] = true
+	}
+	delete(want, keep)
+	if got, err := f.Store.NextToRevoke(f.Other(context.Background()), f.UserID, "", f.Now); err != nil || len(got) != 0 {
+		t.Fatalf("cross-tenant NextToRevoke = (%d, %v), want none", len(got), err)
+	}
+	if got, err := f.Store.NextToRevoke(ctx, f.UserID, "", f.Now.Add(time.Hour)); err != nil || len(got) != 0 {
+		t.Fatalf("NextToRevoke at expiry = (%d, %v), want none", len(got), err)
+	}
+	drain := func(keepID string) {
+		t.Helper()
+		for {
+			got, err := f.Store.NextToRevoke(ctx, f.UserID, keepID, f.Now)
+			if err != nil {
+				t.Fatalf("NextToRevoke: %v", err)
+			}
+			if len(got) == 0 {
+				return
+			}
+			for _, session := range got {
+				if !want[session.ID] {
+					t.Fatalf("NextToRevoke returned %s, which is kept or already revoked", session.ID)
+				}
+				delete(want, session.ID)
+				if _, err := f.Store.Revoke(ctx, session.ID, spec.SessionEndAdminRevoke, f.Now); err != nil {
+					t.Fatalf("Revoke: %v", err)
+				}
+			}
+		}
+	}
+	drain(keep)
+	if len(want) != 0 {
+		t.Fatalf("NextToRevoke left %d sessions", len(want))
+	}
+	want[keep] = true
+	drain("")
+	if len(want) != 0 {
+		t.Fatal("NextToRevoke without a kept session left the last one")
+	}
 }
 
 // runRoundTrip は、保存したセッションのすべての項目を読み戻すことを確かめる。認証の解決は、読み出した

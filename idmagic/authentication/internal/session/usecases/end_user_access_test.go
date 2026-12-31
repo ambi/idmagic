@@ -18,18 +18,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// pagedSessions は、PostgreSQL の保存先と同じく、有効なセッションの一覧を limit 件で切る。
+// pagedSessions は、失効の対象を limit 件ずつ取り出し、少ない件数で繰り返しを起こす。
 type pagedSessions struct {
 	*pgstore.SessionRepository
 	limit int
 }
 
-func (s pagedSessions) ListBySub(ctx context.Context, sub string, now time.Time) ([]*sessiondomain.LoginSession, error) {
-	all, err := s.SessionRepository.ListBySub(ctx, sub, now)
+func (s pagedSessions) NextToRevoke(ctx context.Context, sub, keep string, now time.Time) ([]*sessiondomain.LoginSession, error) {
+	all, err := s.SessionRepository.NextToRevoke(ctx, sub, keep, now)
 	return all[:min(s.limit, len(all))], err
 }
 
-//spec:covers REQ-AUTHENTICATION-050: 一覧の上限を超えるセッションもすべて終わらせ、トークンの失効に失敗した後のやり直しで、残ったトークンをすべて失効させる。
+//spec:covers REQ-AUTHENTICATION-050: 一度に取り出す件数を超えるセッションもすべて終わらせ、トークンの失効に失敗した後のやり直しで、残ったトークンをすべて失効させる。
 func TestAdminEndUserAccessRetriesWithoutLeavingTokens(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()

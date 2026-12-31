@@ -31,19 +31,8 @@ func AdminEndUserAccess(
 	} else if err := endSession(ctx, deps, suspect, actorUserID, spec.SessionEndAdminRevoke, false, now); err != nil {
 		return err
 	}
-	// 一覧は一度に返す件数に上限があるので、有効なセッションがなくなるまで繰り返す。
-	for {
-		sessions, err := deps.Store.ListBySub(ctx, targetUserID, now)
-		if err != nil {
-			return err
-		}
-		if len(sessions) == 0 {
-			return revokeDevicesOnSessionRevoke(ctx, deps, targetUserID, now)
-		}
-		for _, session := range sessions {
-			if err := endSession(ctx, deps, session, actorUserID, spec.SessionEndAdminRevoke, true, now); err != nil {
-				return err
-			}
-		}
+	if err := endEverySession(ctx, deps, targetUserID, "", actorUserID, spec.SessionEndAdminRevoke, true, now); err != nil {
+		return err
 	}
+	return revokeDevicesOnSessionRevoke(ctx, deps, targetUserID, now)
 }

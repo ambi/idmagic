@@ -69,16 +69,26 @@ SET last_seen_at = $3,
 WHERE id = $1 AND tenant_id = $2 AND last_seen_at < $4;
 
 -- name: ListActiveAuthenticationSessionsByUser :many
--- keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
--- 初期実装は先頭ページのみを返す。
+-- 一覧は全件を返す。index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
 SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
        pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
        sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
 FROM authentication_sessions
 WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL
   AND expires_at > $3 AND authentication_pending = FALSE
+ORDER BY auth_time DESC, id DESC;
+
+-- name: ListAuthenticationSessionsToRevoke :many
+-- 一括の失効が次に終わらせる分。残すセッションを件数で切る前に除くので、0 件は終わりを表す。
+SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
+       pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
+FROM authentication_sessions
+WHERE tenant_id = sqlc.arg(tenant_id) AND user_id = sqlc.arg(user_id) AND revoked_at IS NULL
+  AND expires_at > sqlc.arg(expires_at) AND authentication_pending = FALSE
+  AND (sqlc.narg(keep_id)::uuid IS NULL OR id <> sqlc.narg(keep_id)::uuid)
 ORDER BY auth_time DESC, id DESC
-LIMIT $4;
+LIMIT sqlc.arg(batch_size);
 
 -- name: DeleteAllAuthenticationSessionsForUser :exec
 -- anonymize cascade から呼ばれる物理削除 (tombstone ではなく erasure)。
