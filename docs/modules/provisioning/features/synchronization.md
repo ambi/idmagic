@@ -65,7 +65,10 @@
 #### REQ-PROVISIONING-017 イベント同期直後のキュー投入に失敗しても、定期ディスパッチャーが未関連付けのプロビジョニングタスクを回収する
 
 - イベント同期の直後の Jobs への投入に失敗した場合、Provisioning は、タスクを `job_id` のない `pending` のまま残す。
-- 投入したジョブがディスパッチャーの関連付けより先に始まったとき、Provisioning は、そのジョブをタスクに関連付け、`ProvisioningTaskStarted` を一度だけ発行してから、タスクを実行する。
+- ディスパッチャーがタスクのジョブを投入するとき、Provisioning は、ジョブの投入、`active_jobs` の加算、タスクへの関連付けを一つのトランザクションで確定する。
+- ジョブの投入から関連付けの確定までの間に処理が失敗または中断した場合、Provisioning は、ジョブと `active_jobs` の加算を残さず、タスクを変えず、`JobEnqueued` と `ProvisioningTaskStarted` を発行しない。
+- 同じタスクを複数のディスパッチャーが同時に走査したとき、Provisioning は、ジョブを一つだけ残し、`ProvisioningTaskStarted` を一度だけ発行する。
+- 関連付けられずに残っていたジョブが始まったとき、Provisioning は、そのジョブをタスクに関連付け、`ProvisioningTaskStarted` を一度だけ発行してから、タスクを実行する。
 - `worker` の定期のディスパッチャーが `job_id` のない `pending` のタスクを走査したとき、Provisioning は、冪等のキーを `dedup_key` にしてジョブを投入し、`job_id` を関連付け、`ProvisioningTaskStarted` を発行する。
 - 接続が隔離中または無効の間、ディスパッチャーがその接続の `pending` のタスクを走査したとき、Provisioning は、ジョブを投入せずタスクを保持し、ほかの接続の走査を続ける。
 - 隔離または無効化によって保留した `pending` のタスクがある間、有効かつ非隔離へ戻った接続をディスパッチャーが走査したとき、Provisioning は、同じタスクへ新しいジョブを関連付け、`ProvisioningTaskStarted` を発行する。

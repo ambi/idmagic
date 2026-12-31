@@ -130,7 +130,7 @@ func (s *provisioningTaskSubject) Apply(t *testing.T, cell testing_statematrix.C
 			t.Fatal(err)
 		}
 		dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{
-			TaskRepo: s.tasks, ConnectionRepo: s.connections, Enqueuer: &fakeEnqueuer{nextJob: next}, Emit: s.recorder.emit,
+			TaskRepo: s.tasks, ConnectionRepo: s.connections, InTransaction: committedSeparately(s.tasks, &fakeEnqueuer{nextJob: next}), Emit: s.recorder.emit,
 		}, 10, clock.Now())
 		if err != nil {
 			t.Fatal(err)

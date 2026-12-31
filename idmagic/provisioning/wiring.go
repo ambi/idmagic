@@ -19,7 +19,7 @@ import (
 )
 
 func NewPostgresModule(pool postgres.DB) Module {
-	return Module{ConnectionRepo: &db_postgres.ProvisioningConnectionRepository{Pool: pool}, RemoteLinkRepo: &db_postgres.RemoteResourceLinkRepository{Pool: pool}, TaskRepo: &db_postgres.ProvisioningTaskRepository{Pool: pool}}
+	return Module{ConnectionRepo: &db_postgres.ProvisioningConnectionRepository{Pool: pool}, RemoteLinkRepo: &db_postgres.RemoteResourceLinkRepository{Pool: pool}, TaskRepo: &db_postgres.ProvisioningTaskRepository{Pool: pool}, pool: pool}
 }
 
 // TaskHandler は User と Group の属性、所属の両方を同じ記録の正から読み取る。
@@ -32,7 +32,7 @@ func (m Module) TaskHandler(users userports.UserRepository, groups groupports.Gr
 	return Handler(m.JobHandlerDeps(attributes, members, newClient, emit, notifier))
 }
 
-func (m Module) Dispatcher(jobs jobsports.Enqueuer, emit func(spec.DomainEvent)) func(context.Context, int, time.Time) (int, error) {
+func (m Module) Dispatcher(jobs DispatchJobs, emit func(spec.DomainEvent)) func(context.Context, int, time.Time) (int, error) {
 	deps := m.DispatcherDeps(jobs, emit)
 	return func(ctx context.Context, limit int, now time.Time) (int, error) {
 		return provisioningusecases.DispatchPendingTasks(ctx, deps, limit, now)
