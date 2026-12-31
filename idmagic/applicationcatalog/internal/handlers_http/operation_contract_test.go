@@ -74,6 +74,7 @@ func TestApplicationDisplayAndCategoryHTTPContracts(t *testing.T) {
 //verify:operation UploadApplicationIcon: 非管理者の画像登録は 403 の Problem Details を返す。
 //verify:operation DeleteApplicationIcon: 非管理者の画像削除は 403 の Problem Details を返す。
 //verify:operation UpdateApplicationOidcConfig: 非管理者の OIDC 更新は 403 の Problem Details を返す。
+//verify:operation UpdateOidcApplicationSettings: 非管理者の基本情報と OIDC 設定の更新は 403 の Problem Details を返す。
 //verify:operation UpdateApplicationSamlConfig: 非管理者の SAML 更新は 403 の Problem Details を返す。
 //verify:operation UpdateApplicationWsFedConfig: 非管理者の WS-Fed 更新は 403 の Problem Details を返す。
 //verify:operation IssueApplicationClientSecret: 非管理者の追加発行は 403 の Problem Details を返す。
@@ -108,6 +109,7 @@ func TestApplicationManagementHTTPContractsRefuseNonAdmin(t *testing.T) {
 		{http.MethodDelete, path, nil},
 		{http.MethodDelete, path + "/icon", nil},
 		{http.MethodPatch, path + "/oidc", map[string]any{"scope": "openid"}},
+		{http.MethodPatch, path + "/oidc-settings", map[string]any{"application": map[string]any{"name": "Forbidden"}}},
 		{http.MethodPatch, path + "/saml", map[string]any{"acs_urls": []string{"https://sp.example/acs"}}},
 		{http.MethodPatch, path + "/wsfed", map[string]any{"reply_urls": []string{"https://rp.example/reply"}}},
 		{http.MethodPost, path + "/oidc/client-secrets", map[string]any{"expires_in_days": 90}},

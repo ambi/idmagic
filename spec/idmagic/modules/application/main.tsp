@@ -454,6 +454,56 @@ op UpdateApplicationOidcConfig(
   @body body: IdMagic.Contract.ApplicationOidcConfigUpdateRequest
 ): UpdateApplicationOidcConfigSuccess_204 | UpdateApplicationOidcConfigError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateApplicationOidcConfigError403 | UpdateApplicationOidcConfigError404;
 
+model UpdateOidcApplicationSettingsSuccess_200 {
+  @statusCode statusCode: 200;
+  ...IdMagic.Contract.ETagHeaders;
+  @body body: IdMagic.Contract.AdminApplicationDetailResponse;
+}
+
+union UpdateOidcApplicationSettingsError400Body {
+  IdMagic.Contract.InvalidOidcApplicationSettingsError,
+}
+
+model UpdateOidcApplicationSettingsError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: UpdateOidcApplicationSettingsError400Body;
+}
+
+union UpdateOidcApplicationSettingsError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model UpdateOidcApplicationSettingsError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: UpdateOidcApplicationSettingsError403Body;
+}
+
+union UpdateOidcApplicationSettingsError404Body {
+  IdMagic.Contract.ApplicationNotFoundError,
+}
+
+model UpdateOidcApplicationSettingsError404 {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: UpdateOidcApplicationSettingsError404Body;
+}
+
+@doc("管理者が、OIDC のアプリケーションの基本情報と OIDC 設定を一つのトランザクションで更新する。どちらかの検証が失敗するか、`If-Match` が GetAdminApplication の現在の `ETag` と一致しなければ、両方の保存済みの値を保つ（REQ-APPLICATION-024）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["applications:write"])
+@TypeSpec.OpenAPI.operationId("UpdateOidcApplicationSettings")
+@route("/api/admin/v1/applications/{id}/oidc-settings")
+@patch
+op UpdateOidcApplicationSettings(
+  ...IdMagic.Contract.IfMatchHeaders,
+  @path id: string,
+  @body body: IdMagic.Contract.OidcApplicationSettingsUpdateRequest
+): UpdateOidcApplicationSettingsSuccess_200 | UpdateOidcApplicationSettingsError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateOidcApplicationSettingsError403 | UpdateOidcApplicationSettingsError404 | IdMagic.Contract.PreconditionFailedResponse;
+
 model RotateApplicationClientSecretSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.RotateApplicationClientSecretResponse;

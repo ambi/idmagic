@@ -420,6 +420,7 @@ var generatedOperations = map[string]Operation{
 	"UpdateIdentityProviderConnection": {Method: "PUT", Path: "/api/admin/v1/identity-providers/{provider_id}", Deprecated: false, ApiTokenScopes: []string{"interactive_session"}},
 	"UpdateMyNotificationPreferences": {Method: "PUT", Path: "/api/account/v1/notification-preferences", Deprecated: false, ApiTokenScopes: nil},
 	"UpdateNotificationTemplate": {Method: "PUT", Path: "/api/admin/v1/tenant/notification-templates/{template_key}/{locale}", Deprecated: false, ApiTokenScopes: []string{"settings:write"}},
+	"UpdateOidcApplicationSettings": {Method: "PATCH", Path: "/api/admin/v1/applications/{id}/oidc-settings", Deprecated: false, ApiTokenScopes: []string{"applications:write"}},
 	"UpdateProvisioningConnection": {Method: "PATCH", Path: "/api/admin/v1/applications/{id}/provisioning", Deprecated: false, ApiTokenScopes: []string{"provisioning:write"}},
 	"UpdateRoleDefinition": {Method: "PATCH", Path: "/api/admin/v1/roles/{role_id}", Deprecated: false, ApiTokenScopes: []string{"users:write"}},
 	"UpdateSamlIdentityProviderProfile": {Method: "PUT", Path: "/api/admin/v1/saml/idp-profiles/{profile_id}", Deprecated: false, ApiTokenScopes: []string{"saml:write"}},

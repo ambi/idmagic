@@ -96,6 +96,7 @@ func newCatalogServer(t *testing.T, s catalogServer) *echo.Echo {
 		Clients:              s.OAuth2.ClientAdministration(deps.Emit, s.QuotaRepo),
 		DeleteClientBindings: idm.DeleteClientBindings,
 		ClientRepo:           s.OAuth2.ClientRepo,
+		OIDCSettings:         applicationcatalog.OIDCSettingsTransaction(s.Application.InTransaction, oauth2.ClientAdministrationInTx),
 		RelyingParties:       s.WsFederation.RelyingPartyAdministration(),
 		ServiceProviders:     s.Saml.ServiceProviderAdministration(),
 		ProvisioningNotifier: s.Application.ProvisioningNotifier,

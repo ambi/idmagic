@@ -37,7 +37,7 @@ import {
   updateAdminGroup,
   updateAdminSettings,
   updateAdminUser,
-  updateApplicationOidcConfig,
+  updateOidcApplicationSettings,
   updateApplicationSamlConfig,
   updateApplicationWsFedConfig,
   uploadApplicationIcon,
@@ -263,7 +263,7 @@ describe('admin API client', () => {
       redirect_uris: ['https://app/callback'],
     })
     await updateAdminApplication('csrf', id, { status: 'disabled' })
-    await updateApplicationOidcConfig('csrf', id, { scope: 'openid' })
+    await updateOidcApplicationSettings('csrf', id, { oidc: { scope: 'openid' } })
     await updateApplicationWsFedConfig('csrf', id, { audience: 'urn:app' })
     await updateApplicationSamlConfig('csrf', id, { audience: 'urn:app' })
     await assignApplication('csrf', id, { subject_type: 'user', subject_id: 'user/a b' })

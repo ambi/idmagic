@@ -2195,6 +2195,11 @@ export type NotificationTemplateUpdateRequest = {
   from_display_name?: string
 }
 
+export type OidcApplicationSettingsUpdateRequest = {
+  application?: AdminApplicationUpdateRequest
+  oidc?: ApplicationOidcConfigUpdateRequest
+}
+
 export type PasswordPolicyDefaults = {
   min_length: number
   max_length: number

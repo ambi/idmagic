@@ -8771,6 +8771,33 @@ func (UpdateNotificationTemplate) Status412(c *echo.Context, body Body) error {
 	return body.writeWith(c, 412)
 }
 
+// UpdateOidcApplicationSettings は操作 UpdateOidcApplicationSettings が宣言した状態コードの応答だけを書く。
+type UpdateOidcApplicationSettings struct{}
+
+func (UpdateOidcApplicationSettings) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateOidcApplicationSettings) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateOidcApplicationSettings) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateOidcApplicationSettings) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateOidcApplicationSettings) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (UpdateOidcApplicationSettings) Status412(c *echo.Context, body Body) error {
+	return body.writeWith(c, 412)
+}
+
 // UpdateProvisioningConnection は操作 UpdateProvisioningConnection が宣言した状態コードの応答だけを書く。
 type UpdateProvisioningConnection struct{}
 

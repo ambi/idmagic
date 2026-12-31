@@ -28,8 +28,8 @@
 | revoke | ready | 失効を確認 | 常時 | Application.RevokeApplicationClientSecret | 資格情報の状態を更新する | このページ |
 | assignments | ready | 割り当てを追加または解除 | サービス以外のアプリケーション | Application.AssignApplication、Application.UnassignApplication | 割り当てを更新する | このページ |
 | category | ready | カテゴリを管理 | サービス以外のアプリケーション | Application.CreateApplicationCategory、Application.DeleteApplicationCategory、Application.SetApplicationCategories | カテゴリと割り当てを更新する | このページ |
-| save | ready | 保存 | すべての変更の保存が成功 | Application.UpdateAdminApplication、Application.UploadApplicationIcon、Application.DeleteApplicationIcon、Application.UpdateApplicationOidcConfig、Application.UpdateApplicationWsFedConfig、Application.UpdateApplicationSamlConfig、Application.UpdateAppSignInPolicy | 更新後の詳細へ戻る | [アプリケーション詳細](admin-application-detail.md) |
-| failure | ready | 保存 | 一部の保存先が失敗 | なし | 入力を保持して失敗した操作を表示する | このページ（error） |
+| save | ready | 保存 | すべての変更の保存が成功 | Application.UpdateAdminApplication、Application.UploadApplicationIcon、Application.DeleteApplicationIcon、Application.UpdateOidcApplicationSettings、Application.UpdateApplicationWsFedConfig、Application.UpdateApplicationSamlConfig、Application.UpdateAppSignInPolicy | 更新後の詳細へ戻る | [アプリケーション詳細](admin-application-detail.md) |
+| failure | ready | 保存 | 一部の保存先が失敗 | なし | 入力を保持し、拒否された欄、編集の競合、または失敗したアイコンの変更を表示する | このページ（error） |
 | cancel | ready | キャンセル | 常時 | なし | 移動先を表示する | [アプリケーション詳細](admin-application-detail.md) |
 
 ## 固有の表示状態

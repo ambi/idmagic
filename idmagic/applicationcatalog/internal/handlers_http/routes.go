@@ -36,8 +36,10 @@ type Deps struct {
 	GroupRepo                   groupports.GroupRepository
 	UserRepo                    userports.UserRepository
 	// Clients は OIDC の Application が持つクライアントを作成、更新し、シークレットを管理する。
-	Clients              clientports.ClientAdministration
-	ClientRepo           clientports.OAuth2ClientRepository
+	Clients    clientports.ClientAdministration
+	ClientRepo clientports.OAuth2ClientRepository
+	// OIDCSettings は、Application とクライアントの更新を一つに確定する。
+	OIDCSettings         OIDCSettingsTransaction
 	DeleteClientBindings func(context.Context, string, string) error
 	// RelyingParties と ServiceProviders は WS-Fed の RP と SAML の SP を管理する。nil はそのプロトコルが使えないことを表す。
 	RelyingParties   wsfedports.RelyingPartyAdministration
@@ -64,6 +66,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/admin/v1/applications/:id/icon", d.handleUploadApplicationIcon)
 	g.DELETE("/api/admin/v1/applications/:id/icon", d.handleDeleteApplicationIcon)
 	g.PATCH("/api/admin/v1/applications/:id/oidc", d.handleUpdateOIDCConfig)
+	g.PATCH("/api/admin/v1/applications/:id/oidc-settings", d.handleUpdateOIDCSettings)
 	g.POST("/api/admin/v1/applications/:id/oidc/rotate-secret", d.handleRotateOIDCClientSecret)
 	g.POST("/api/admin/v1/applications/:id/oidc/client-secrets", d.handleIssueOIDCClientSecret)
 	g.DELETE("/api/admin/v1/applications/:id/oidc/client-secrets/:credential_id", d.handleRevokeOIDCClientSecret)

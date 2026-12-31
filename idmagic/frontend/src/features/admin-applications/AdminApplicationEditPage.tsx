@@ -1,5 +1,7 @@
 import type {
   AdminApplicationDetailResponse,
+  AdminApplicationUpdateRequest,
+  ApplicationOidcConfigUpdateRequest,
   ApplicationStatus,
   ClaimMappingRule,
   DirectoryConnector,
@@ -15,12 +17,13 @@ import type {
 import { IconArrowLeft, IconKey, IconTrash, IconUpload, IconWorldShare } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AuthenticationAPIError,
   deleteApplicationIcon,
   updateAdminApplication,
-  updateApplicationOidcConfig,
   updateApplicationSamlConfig,
   updateApplicationWsFedConfig,
   updateAppSignInPolicy,
+  updateOidcApplicationSettings,
   uploadApplicationIcon,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -92,6 +95,15 @@ import {
   TOKEN_TYPE_SAML11,
   wsfedTokenTypeOptions,
 } from './AdminApplicationsShared'
+
+const refusedFieldID = (field: string) => `refused-${field.replace('.', '-')}`
+
+// refusalOf は、保存の拒否がどの欄によるものかを応答から読む。示されていなければ null を返す。
+function refusalOf(cause: unknown): { fields: string[]; detail: string } | null {
+  if (!(cause instanceof AuthenticationAPIError)) return null
+  const fields = (cause.body as { fields?: string[] } | undefined)?.fields
+  return fields?.length ? { fields, detail: cause.message } : null
+}
 
 export function AdminApplicationEditPage({
   csrfToken,
@@ -174,9 +186,8 @@ export function AdminApplicationEditPage({
     detail.saml?.authn_request_signing_certificate_pem ?? '',
   )
   const [samlRules, setSamlRules] = useState<ClaimMappingRule[]>(detail.saml?.rules ?? [])
-  const signInView = detail.sign_in_policy
   const { base: initialSignInRule, rest: otherSignInRules } = splitSignInRules(
-    signInView?.policy?.rules,
+    detail.sign_in_policy?.policy?.rules,
   )
   const [signInEnabled, setSignInEnabled] = useState(
     Boolean(initialSignInRule?.enabled || otherSignInRules.some((rule) => rule.enabled)),
@@ -193,6 +204,10 @@ export function AdminApplicationEditPage({
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // 途中の保存が失敗した後の再送は、すでに保存した値とそのタグを基準にする。
+  const [saved, setSaved] = useState(detail)
+  const [refusal, setRefusal] = useState<{ fields: string[]; detail: string } | null>(null)
+  const signInView = saved.sign_in_policy
   const t = useDictionary(adminApplicationsDictionary)
   const cimd = Boolean(detail.oidc?.client_id_metadata_document)
   const riskText = useDictionary(signInRiskRuleDictionary)
@@ -269,6 +284,74 @@ export function AdminApplicationEditPage({
 
   const iconPreview = iconPreviewURL || (removeIcon ? '' : safeApplicationIconURL(app.icon_url))
 
+  function cimdPatch(nextScope: string): ApplicationOidcConfigUpdateRequest {
+    return nextScope !== saved.oidc?.scope ? { scope: nextScope } : {}
+  }
+
+  function oidcConfigPatch(data: {
+    redirects?: string[]
+    scope?: string
+  }): ApplicationOidcConfigUpdateRequest {
+    const current = saved.oidc
+    const patch: ApplicationOidcConfigUpdateRequest = {}
+    if (!current) return patch
+    const nextRedirects = data.redirects ?? []
+    if (app.kind !== 'service' && nextRedirects.join(',') !== current.redirect_uris.join(',')) {
+      patch.redirect_uris = nextRedirects
+    }
+    if ((data.scope ?? '') !== current.scope) patch.scope = data.scope ?? ''
+    // 自由入力なので、契約の値かどうかは API が確かめる。
+    const nextGrants = parseList(grantTypes) as GrantType[]
+    if (nextGrants.join(',') !== current.grant_types.join(',')) patch.grant_types = nextGrants
+    const nextResponses = parseList(responseTypes) as ResponseType[]
+    if (nextResponses.join(',') !== current.response_types.join(',')) {
+      patch.response_types = nextResponses
+    }
+    if (requirePAR !== current.require_pushed_authorization_requests) {
+      patch.require_pushed_authorization_requests = requirePAR
+    }
+    if (dpopBound !== current.dpop_bound_access_tokens) patch.dpop_bound_access_tokens = dpopBound
+    if (oidcSubSource.trim() !== (current.sub_source_attribute || '')) {
+      patch.sub_source_attribute = oidcSubSource.trim()
+    }
+    if (JSON.stringify(oidcRules) !== JSON.stringify(current.rules ?? [])) patch.rules = oidcRules
+    if (
+      JSON.stringify(entitlementResourceIDs) !==
+      JSON.stringify(current.mcp_entitlement_resource_ids ?? [])
+    ) {
+      patch.mcp_entitlement_resource_ids = entitlementResourceIDs
+    }
+    return patch
+  }
+
+  // アイコンはほかの設定と別に確定する。最後に保存し、失敗したときは保存済みの変更と区別して伝える。
+  async function saveIcon(): Promise<boolean> {
+    try {
+      if (removeIcon && app.icon_object_key) await deleteApplicationIcon(csrfToken, app.id)
+      if (iconFile) {
+        if (iconFile.size > MAX_APPLICATION_ICON_BYTES)
+          throw new AuthenticationAPIError(t.iconTooLargeError)
+        await uploadApplicationIcon(csrfToken, app.id, iconFile)
+      }
+      return true
+    } catch (cause) {
+      const reason = messageOf(cause, t.applicationUpdateFailedError)
+      setError(t.iconChangeFailedError.replace('{reason}', reason))
+      setSaving(false)
+      return false
+    }
+  }
+
+  const refused = (field: string) => refusal?.fields.includes(field) ?? false
+  const refusedProps = (field: string) =>
+    refused(field) ? { 'aria-invalid': true, 'aria-describedby': refusedFieldID(field) } : {}
+  const refusedMessage = (field: string) =>
+    refused(field) ? (
+      <p id={refusedFieldID(field)} className="text-xs leading-5 text-destructive">
+        {t.refusedFieldError.replace('{detail}', refusal?.detail ?? '')}
+      </p>
+    ) : null
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     const data = form.data
@@ -287,75 +370,43 @@ export function AdminApplicationEditPage({
     }
     setSaving(true)
     setError('')
+    setRefusal(null)
     try {
-      const metaPatch: Record<string, unknown> = {}
-      if (data.name !== app.name) metaPatch.name = data.name
+      const metaPatch: AdminApplicationUpdateRequest = {}
+      if (data.name !== saved.application.name) metaPatch.name = data.name
       const nextLaunchURL = data.launch_url ?? ''
-      if (app.kind !== 'service' && nextLaunchURL !== (app.launch_url ?? '')) {
+      if (app.kind !== 'service' && nextLaunchURL !== (saved.application.launch_url ?? '')) {
         metaPatch.launch_url = nextLaunchURL
       }
-      if (status !== app.status) metaPatch.status = status
-      if (Object.keys(metaPatch).length > 0) {
-        await updateAdminApplication(csrfToken, app.id, metaPatch, app)
-      }
-      if (removeIcon && app.icon_object_key) {
-        await deleteApplicationIcon(csrfToken, app.id)
-      }
-      if (iconFile) {
-        if (iconFile.size > MAX_APPLICATION_ICON_BYTES) {
-          setError(t.iconTooLargeError)
-          setSaving(false)
-          return
+      if (status !== saved.application.status) metaPatch.status = status
+      const metaChanged = Object.keys(metaPatch).length > 0
+      if (saved.oidc) {
+        const oidcPatch = cimd ? cimdPatch(data.scope ?? '') : oidcConfigPatch(data)
+        const oidcChanged = Object.keys(oidcPatch).length > 0
+        if (metaChanged || oidcChanged) {
+          const updated = await updateOidcApplicationSettings(
+            csrfToken,
+            app.id,
+            {
+              application: metaChanged ? metaPatch : undefined,
+              oidc: oidcChanged ? oidcPatch : undefined,
+            },
+            saved.application,
+          )
+          setSaved((current) => ({
+            ...current,
+            application: updated.application,
+            oidc: updated.oidc,
+          }))
         }
-        await uploadApplicationIcon(csrfToken, app.id, iconFile)
-      }
-      if (detail.oidc && cimd) {
-        const nextScope = data.scope ?? ''
-        if (nextScope !== detail.oidc.scope) {
-          await updateApplicationOidcConfig(csrfToken, app.id, { scope: nextScope })
-        }
-      } else if (detail.oidc) {
-        const nextRedirects = data.redirects ?? []
-        const nextScope = data.scope ?? ''
-        const nextGrants = parseList(grantTypes)
-        const nextResponses = parseList(responseTypes)
-        const redirectsChanged =
-          app.kind !== 'service' && nextRedirects.join(',') !== detail.oidc.redirect_uris.join(',')
-        const scopeChanged = nextScope !== detail.oidc.scope
-        const grantsChanged = nextGrants.join(',') !== detail.oidc.grant_types.join(',')
-        const responsesChanged = nextResponses.join(',') !== detail.oidc.response_types.join(',')
-        const parChanged = requirePAR !== detail.oidc.require_pushed_authorization_requests
-        const dpopChanged = dpopBound !== detail.oidc.dpop_bound_access_tokens
-        const subSourceChanged = oidcSubSource.trim() !== (detail.oidc.sub_source_attribute || '')
-        const oidcRulesChanged =
-          JSON.stringify(oidcRules) !== JSON.stringify(detail.oidc.rules ?? [])
-        const entitlementsChanged =
-          JSON.stringify(entitlementResourceIDs) !==
-          JSON.stringify(detail.oidc.mcp_entitlement_resource_ids ?? [])
-        if (
-          redirectsChanged ||
-          scopeChanged ||
-          grantsChanged ||
-          responsesChanged ||
-          parChanged ||
-          dpopChanged ||
-          subSourceChanged ||
-          oidcRulesChanged ||
-          entitlementsChanged
-        ) {
-          await updateApplicationOidcConfig(csrfToken, app.id, {
-            redirect_uris: redirectsChanged ? nextRedirects : undefined,
-            scope: scopeChanged ? nextScope : undefined,
-            // 自由入力なので、契約の値かどうかは API が確かめる。
-            grant_types: grantsChanged ? (nextGrants as GrantType[]) : undefined,
-            response_types: responsesChanged ? (nextResponses as ResponseType[]) : undefined,
-            require_pushed_authorization_requests: parChanged ? requirePAR : undefined,
-            dpop_bound_access_tokens: dpopChanged ? dpopBound : undefined,
-            sub_source_attribute: subSourceChanged ? oidcSubSource.trim() : undefined,
-            rules: oidcRulesChanged ? oidcRules : undefined,
-            mcp_entitlement_resource_ids: entitlementsChanged ? entitlementResourceIDs : undefined,
-          })
-        }
+      } else if (metaChanged) {
+        const updated = await updateAdminApplication(
+          csrfToken,
+          app.id,
+          metaPatch,
+          saved.application,
+        )
+        setSaved((current) => ({ ...current, application: updated }))
       }
       if (editableWsFed) {
         const nextReplies = data.replies ?? []
@@ -437,10 +488,18 @@ export function AdminApplicationEditPage({
         : []
       const prevSignInRules = signInView?.policy?.rules ?? []
       if (JSON.stringify(nextSignInRules) !== JSON.stringify(prevSignInRules)) {
-        await updateAppSignInPolicy(csrfToken, app.id, nextSignInRules, signInView ?? undefined)
+        const updated = await updateAppSignInPolicy(
+          csrfToken,
+          app.id,
+          nextSignInRules,
+          signInView ?? undefined,
+        )
+        setSaved((current) => ({ ...current, sign_in_policy: updated }))
       }
+      if (!(await saveIcon())) return
       window.location.assign(detailURL(app.id))
     } catch (cause) {
+      setRefusal(refusalOf(cause))
       setError(messageOf(cause, t.applicationUpdateFailedError))
       setSaving(false)
     }
@@ -481,8 +540,10 @@ export function AdminApplicationEditPage({
                   onChange={(e) => setName(e.target.value)}
                   required
                   {...form.fieldProps('name')}
+                  {...refusedProps('application.name')}
                 />
                 <FieldError form={form} name="name" />
+                {refusedMessage('application.name')}
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="edit-icon-file">{t.iconImageFieldLabel}</Label>
@@ -592,8 +653,10 @@ export function AdminApplicationEditPage({
                       className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/10"
                       placeholder="https://app.example.com/callback"
                       {...form.fieldProps('redirects')}
+                      {...refusedProps('oidc.redirect_uris')}
                     />
                     <FieldError form={form} name="redirects" />
+                    {refusedMessage('oidc.redirect_uris')}
                     <p className="text-xs text-slate-500">{t.redirectUriHelp}</p>
                   </div>
                 ) : null}
@@ -608,8 +671,10 @@ export function AdminApplicationEditPage({
                     className="font-mono text-xs"
                     placeholder="openid profile email"
                     {...form.fieldProps('scope')}
+                    {...refusedProps('oidc.scope')}
                   />
                   <FieldError form={form} name="scope" />
+                  {refusedMessage('oidc.scope')}
                 </div>
                 {!cimd ? (
                   <>
@@ -623,7 +688,9 @@ export function AdminApplicationEditPage({
                             onChange={(e) => setGrantTypes(e.target.value)}
                             className="font-mono text-xs"
                             placeholder="authorization_code, refresh_token"
+                            {...refusedProps('oidc.grant_types')}
                           />
+                          {refusedMessage('oidc.grant_types')}
                           <p className="text-xs text-slate-500">{t.grantTypesHelp}</p>
                         </div>
                         <div className="grid gap-1.5">
@@ -634,7 +701,9 @@ export function AdminApplicationEditPage({
                             onChange={(e) => setResponseTypes(e.target.value)}
                             className="font-mono text-xs"
                             placeholder="code"
+                            {...refusedProps('oidc.response_types')}
                           />
+                          {refusedMessage('oidc.response_types')}
                           <p className="text-xs text-slate-500">{t.responseTypesHelp}</p>
                         </div>
                       </div>
