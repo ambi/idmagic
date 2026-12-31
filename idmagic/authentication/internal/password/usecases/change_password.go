@@ -40,10 +40,12 @@ type ChangePasswordInput struct {
 }
 
 type ChangePasswordDeps struct {
-	UserRepo                userports.UserRepository
-	PasswordDelegation      passwordports.PasswordDelegation
-	PasswordHasher          passwordports.PasswordHasher
-	PasswordHistoryRepo     passwordports.PasswordHistoryRepository
+	UserRepo            userports.UserRepository
+	PasswordDelegation  passwordports.PasswordDelegation
+	PasswordHasher      passwordports.PasswordHasher
+	PasswordHistoryRepo passwordports.PasswordHistoryRepository
+	// Changes は、新しいパスワードと、それより前のトークンの失効を一緒に確定する。
+	Changes                 passwordports.PasswordChangeStore
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
 	// TrustedDevices は変更の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
 	TrustedDevices trusteddeviceports.UserDeviceRevoker
@@ -131,18 +133,18 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 
 	// 本人がパスワードを変更したので update_password の強制アクションは自動解除する。
 	clearedUpdatePassword := false
-	updated, err := deps.UserRepo.Update(ctx, user.ID, func(latest *userdomain.User) (bool, error) {
-		clearedUpdatePassword = applyNewPassword(latest, encoded, now)
-		return true, nil
+	updated, err := deps.Changes.ApplyChange(ctx, passwordports.PasswordChange{
+		UserID: user.ID, Now: now, PasswordEncoded: encoded,
+		Apply: func(latest *userdomain.User) (bool, error) {
+			clearedUpdatePassword = applyNewPassword(latest, encoded, now)
+			return true, nil
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
 	if updated == nil {
 		return nil, ErrUserNotFound
-	}
-	if err := deps.PasswordHistoryRepo.Add(ctx, user.ID, encoded, now); err != nil {
-		return nil, err
 	}
 	if deps.Emit != nil {
 		if err := deps.Emit(&authdomain.PasswordChanged{At: now, TenantID: user.TenantID, UserID: user.ID}); err != nil {

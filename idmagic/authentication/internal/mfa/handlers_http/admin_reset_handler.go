@@ -22,6 +22,7 @@ func authenticatorResetDeps(d httpdeps.Deps) mfausecases.AuthenticatorResetDeps 
 		MfaEnrollmentDeps: mfaEnrollmentDeps(d),
 		RecoveryCodeRepo:  d.RecoveryCodeRepo,
 		TrustedDevices:    d.TrustedDeviceRevoker(),
+		RevokeUserAccess:  d.RevokeUserAccess,
 	}
 }
 

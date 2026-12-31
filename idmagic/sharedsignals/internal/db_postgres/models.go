@@ -17,6 +17,7 @@ type AgentRevocationEpoch struct {
 	Reason        string
 	AdvancedAt    time.Time
 	SourceEventID pgtype.Text
+	Announced     bool
 }
 
 type SecurityEventDelivery struct {
@@ -78,4 +79,5 @@ type UserRevocationEpoch struct {
 	Reason        string
 	AdvancedAt    time.Time
 	SourceEventID pgtype.Text
+	Announced     bool
 }

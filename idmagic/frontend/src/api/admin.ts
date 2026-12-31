@@ -2014,7 +2014,7 @@ export async function resetUserAuthenticators(
 // Admin session management: view and revoke a
 // target user's sessions. Unlike self-service /api/account/v1/sessions, these
 // have no `current` marker and session revoke also cascades to that
-// session's refresh tokens server-side (RevokeTokensBySid).
+// session's refresh tokens server-side in the same transaction.
 export async function listAdminUserSessions(userID: string): Promise<SessionRecord[]> {
   return (
     await request<SessionRecordListResponse>(

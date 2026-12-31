@@ -15,10 +15,10 @@ INSERT INTO refresh_tokens (
   $16, $17, $18, $19
 );
 
--- name: RevokeRefreshTokensBySid :exec
+-- name: RevokeRefreshTokensBySid :execrows
 UPDATE refresh_tokens
 SET revoked = TRUE, updated_at = now()
-WHERE sid = $1;
+WHERE tenant_id = $1 AND sid = $2 AND revoked = FALSE;
 
 -- name: GetRefreshTokenRotationState :one
 SELECT rotated, revoked

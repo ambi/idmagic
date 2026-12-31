@@ -249,34 +249,35 @@ func refreshRevokeFamily(t *testing.T, f RefreshFixture) {
 	}
 }
 
-// refreshRevokeBySid は、セッションの失効が同じ sid を持つすべてのクライアントとファミリーの記録を失効させ、
-// ほかの記録に触れないことを確かめる。sid はローテーション後も残るので、ファミリーをたどらない。
+// refreshRevokeBySid は、セッションの失効がテナントの同じ sid を持つすべてのファミリーの記録を失効させ、
+// 別のテナントの記録とほかの記録に触れないことを確かめる。sid はローテーション後も残るので、ファミリーをたどらない。
 //
-//spec:covers REQ-OAUTH2-024: セッションの失効は同じ sid を持つ全クライアント、全ファミリーのリフレッシュトークンを Revoked にし、sid の異なる記録と sid のない記録を残し、繰り返しても失敗しないこと。
+//spec:covers REQ-OAUTH2-024: セッションの失効は同じ sid を持つ全ファミリーのリフレッシュトークンを Revoked にし、別のテナントの記録、sid の異なる記録、sid のない記録を残し、繰り返しても失敗せず、並行なローテーションが有効な記録を残さないこと。
 func refreshRevokeBySid(t *testing.T, f RefreshFixture) {
 	t.Helper()
 	ctx := context.Background()
 	sid, otherSid := newUUID(t), newUUID(t)
-	owner, otherClient, otherSession, noSession := newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Other, ""), newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Owner, "")
-	owner.Sid, otherClient.Sid, otherSession.Sid = &sid, &sid, &otherSid
-	for _, rec := range []*tokendomain.RefreshTokenRecord{owner, otherClient, otherSession, noSession} {
+	first, second, otherTenant, otherSession, noSession := newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Other, ""), newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Owner, "")
+	first.Sid, second.Sid, otherTenant.Sid, otherSession.Sid = &sid, &sid, &sid, &otherSid
+	for _, rec := range []*tokendomain.RefreshTokenRecord{first, second, otherTenant, otherSession, noSession} {
 		saveRefresh(t, f, rec)
 	}
 	for range 2 {
-		if err := f.Store.RevokeBySid(ctx, sid); err != nil {
+		if err := f.Store.RevokeBySid(ctx, f.Owner.TenantID, sid); err != nil {
 			t.Fatalf("RevokeBySid: %v", err)
 		}
 	}
-	for _, rec := range []*tokendomain.RefreshTokenRecord{owner, otherClient} {
+	for _, rec := range []*tokendomain.RefreshTokenRecord{first, second} {
 		if got := findRefresh(t, f, rec.Hash); got == nil || !got.Revoked {
 			t.Fatalf("sid を共有する記録 = %+v、失効するはず", got)
 		}
 	}
-	for _, rec := range []*tokendomain.RefreshTokenRecord{otherSession, noSession} {
+	for _, rec := range []*tokendomain.RefreshTokenRecord{otherTenant, otherSession, noSession} {
 		if got := findRefresh(t, f, rec.Hash); got == nil || got.Revoked {
-			t.Fatalf("sid の異なる記録 = %+v、失効しないはず", got)
+			t.Fatalf("テナントか sid の異なる記録 = %+v、失効しないはず", got)
 		}
 	}
+	refreshRevokeDuringRotation(t, f, &sid, func() error { return f.Store.RevokeBySid(ctx, f.Owner.TenantID, sid) })
 }
 
 // refreshRevokeForGrant は、同意の撤回が、利用者とクライアントの組のすべてのファミリーを失効させ、ほかの組と
@@ -306,20 +307,30 @@ func refreshRevokeForGrant(t *testing.T, f RefreshFixture) {
 	if got := findRefresh(t, f, bystander.Hash); got == nil || got.Revoked {
 		t.Fatalf("ほかの利用者の記録 = %+v、失効しないはず", got)
 	}
+	refreshRevokeDuringRotation(t, f, nil, func() error {
+		_, err := f.Store.RevokeForGrant(ctx, f.Owner.TenantID, f.Owner.UserID, f.Owner.ClientID)
+		return err
+	})
+}
+
+// refreshRevokeDuringRotation は、sid の記録のローテーションと並行する withdraw が、有効な子を残さないことを確かめる。
+func refreshRevokeDuringRotation(t *testing.T, f RefreshFixture, sid *string, withdraw func() error) {
+	t.Helper()
 	for range 20 {
 		parent := newRefresh(t, f, f.Owner, "")
+		parent.Sid = sid
 		saveRefresh(t, f, parent)
 		child := newRefresh(t, f, f.Owner, parent.FamilyID)
-		child.ParentID = &parent.ID
+		child.ParentID, child.Sid = &parent.ID, sid
 		var wg sync.WaitGroup
 		wg.Go(func() {
-			if _, err := f.Store.Rotate(ctx, parent.ID, child); err != nil {
+			if _, err := f.Store.Rotate(context.Background(), parent.ID, child); err != nil {
 				t.Errorf("Rotate: %v", err)
 			}
 		})
 		wg.Go(func() {
-			if _, err := f.Store.RevokeForGrant(ctx, f.Owner.TenantID, f.Owner.UserID, f.Owner.ClientID); err != nil {
-				t.Errorf("RevokeForGrant: %v", err)
+			if err := withdraw(); err != nil {
+				t.Errorf("失効: %v", err)
 			}
 		})
 		wg.Wait()

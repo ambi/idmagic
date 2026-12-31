@@ -23,7 +23,15 @@ const defaultSessionListLimit = 50
 // tenant scoping は他の authentication postgres repository と同じ
 // 慣習に合わせ、呼び出し側の ctx から tenantports.TenantID で取得する。
 // セッション ID は Cookie やパスから届くので、UUID でなければ存在しない行として扱う。
-type SessionRepository struct{ Pool sharedpg.DB }
+type SessionRepository struct {
+	Pool sharedpg.DB
+	// RevokeTokensInTx は、失効と一緒に確定する、セッションで発行したトークンの失効である。
+	// 所有者の OAuth2 を知らずに済むよう、組み立て地点が結ぶ。nil ならセッションだけを失効させる。
+	RevokeTokensInTx RevokeSessionTokensInTx
+}
+
+// RevokeSessionTokensInTx は、ログインセッション sid で発行したトークンを tx の中で失効させる。
+type RevokeSessionTokensInTx func(ctx context.Context, tx pgx.Tx, tenantID, sid string) error
 
 func (r *SessionRepository) queries() *Queries { return New(r.Pool) }
 
@@ -154,16 +162,32 @@ func (r *SessionRepository) FindOwned(ctx context.Context, sessionID, userID str
 }
 
 func (r *SessionRepository) Revoke(ctx context.Context, sessionID string, reason spec.SessionEndReason, now time.Time) (bool, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (bool, error) {
+		return r.revokeInTx(ctx, tx, sessionID, reason, now)
+	})
+}
+
+// revokeInTx は、セッションとそのトークンを tx の中で失効させる。セッションが失効済みか掃除済みでもトークンを
+// 失効させるので、トークンだけが残っていても、やり直しで失効する。
+func (r *SessionRepository) revokeInTx(ctx context.Context, tx pgx.Tx, sessionID string, reason spec.SessionEndReason, now time.Time) (bool, error) {
 	if !sharedpg.IsUUIDText(sessionID) {
 		return false, nil
 	}
-	revoked, err := r.queries().RevokeAuthenticationSession(ctx, RevokeAuthenticationSessionParams{
+	revoked, err := New(tx).RevokeAuthenticationSession(ctx, RevokeAuthenticationSessionParams{
 		ID:           sessionID,
 		TenantID:     tenantports.TenantID(ctx),
 		RevokeReason: pgtype.Text{String: string(reason), Valid: true},
 		RevokedAt:    pgtype.Timestamptz{Time: now, Valid: true},
 	})
-	return revoked > 0, err
+	if err != nil {
+		return false, err
+	}
+	if r.RevokeTokensInTx != nil && reason.WithdrawsTokens() {
+		if err := r.RevokeTokensInTx(ctx, tx, tenantports.TenantID(ctx), sessionID); err != nil {
+			return false, err
+		}
+	}
+	return revoked > 0, nil
 }
 
 // CountActive は、再集計が置き換える使用量の行と同じ tenantID の有効なセッションを数える。

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/sharedsignals"
+
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -66,7 +68,9 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	client := &oauthdomain.OAuth2Client{UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: "00000000-0000-4000-8000-000000000001", ClientType: spec.ClientPublic, RedirectURIs: []string{"https://rp.example/callback"}, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, Scope: "openid", IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC()}
 	mutate(client)
 	mustSave(t, testing_oauth2.PutClient(context.Background(), clientRepo, client))
-	sessionStore := pgAuthn(t).SessionStore
+	sessions := pgAuthn(t).
+		WithAccessRevocation(authentication.AccessRevocation{SessionTokens: oauth2.RevokeSessionTokensInTx, PasswordChanged: sharedsignals.RecordPasswordChangeInTx})
+	sessionStore := sessions.SessionStore
 	seedUserRow(t, rows.ID("alice"), "alice")
 	sessionManager := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
 	authn, err := sessionManager.Create(testing_tenant.Default(context.Background()), rows.ID("alice"), []string{"pwd"}, time.Now().UTC())
@@ -94,8 +98,9 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	signer := oauth2.NewJWTSigner(logoutE2EIssuer, keyStore)
 	e := echo.New()
-	authnModule := authentication.Module{SessionManager: sessionManager, AuthnResolver: sessionManager}.
-		WithLogoutRecord(rows.Isolated(t), func(ctx context.Context, tx pgx.Tx, logout sessionports.Logout) {
+	sessions.SessionManager, sessions.AuthnResolver = sessionManager, sessionManager
+	authnModule := sessions.
+		WithLogoutRecord(func(ctx context.Context, tx pgx.Tx, logout sessionports.Logout) {
 			oauth2.RecordLogoutInTx(ctx, tx, oauth2.EndedSession{TenantID: logout.TenantID, Sid: logout.SessionID, Subject: logout.Subject, Issuer: logout.Issuer, At: logout.At})
 		})
 	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authnModule, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, func(spec.DomainEvent) {})}})

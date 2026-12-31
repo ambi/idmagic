@@ -101,12 +101,18 @@ func (s *RefreshTokenStore) RevokeForGrant(ctx context.Context, tenantID, userID
 	}
 }
 
-func (s *RefreshTokenStore) RevokeBySid(ctx context.Context, sid string) error {
+func (s *RefreshTokenStore) RevokeBySid(ctx context.Context, tenantID, sid string) error {
 	id := pgtype.UUID{}
 	if err := id.Scan(sid); err != nil {
 		return err
 	}
-	return s.queries().RevokeRefreshTokensBySid(ctx, id)
+	// 並行な Rotate の子を残さないための繰り返しである。止まる理由は RevokeForGrant と同じである。
+	for {
+		revoked, err := s.queries().RevokeRefreshTokensBySid(ctx, oauth2pg.RevokeRefreshTokensBySidParams{TenantID: tenantID, Sid: id})
+		if err != nil || revoked == 0 {
+			return err
+		}
+	}
 }
 
 func (s *RefreshTokenStore) DeleteAllForSub(ctx context.Context, sub string) error {

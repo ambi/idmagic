@@ -39,10 +39,6 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 var negotiateUserID = pgstore.ID("alice-id")
 
-type negotiateTokenRevoker struct{}
-
-func (negotiateTokenRevoker) RevokeTokensBySid(context.Context, string) error { return nil }
-
 type negotiateAuthorizations struct{}
 
 func (negotiateAuthorizations) Find(*echo.Context) (signinports.Authorization, error) {
@@ -107,7 +103,7 @@ func newNegotiateFixture(t *testing.T, options ...func(*authentication.RouteDeps
 	for _, configure := range options {
 		configure(&deps)
 	}
-	f.module.RegisterRoutes(f.e.Group(""), deps, negotiateTokenRevoker{}, negotiateAuthorizations{})
+	f.module.RegisterRoutes(f.e.Group(""), deps, negotiateAuthorizations{})
 	return f
 }
 

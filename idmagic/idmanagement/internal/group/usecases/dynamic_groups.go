@@ -112,14 +112,20 @@ func UpdateDynamicGroupRule(ctx context.Context, deps DynamicGroupDeps, actorUse
 func SetDynamicGroupRuleEnabled(ctx context.Context, deps DynamicGroupDeps, actorUserID, groupID string, enabled bool, now time.Time) (*groupdomain.DynamicGroupRule, error) {
 	tenantID := tenantports.TenantID(ctx)
 	var rule *groupdomain.DynamicGroupRule
-	changed, err := deps.commitRule(ctx, tenantID, groupID, idmusecases.NormalizedNow(now), func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
+	changed := false
+	_, err := deps.commitRule(ctx, tenantID, groupID, idmusecases.NormalizedNow(now), func(current *groupdomain.DynamicGroupRule) (*groupdomain.DynamicGroupRule, error) {
 		if current == nil {
 			return nil, ErrInvalidDynamicGroupRule
 		}
 		rule = current
 		if current.Enabled == enabled {
-			return nil, nil //nolint:nilnil // 規則を変えないことを表す。
+			if enabled {
+				return nil, nil //nolint:nilnil // 規則を変えないことを表す。
+			}
+			// 無効な規則は同じ内容で書き直し、残っている所属を外す。
+			return current, nil
 		}
+		changed = true
 		current.Enabled = enabled
 		current.Version++
 		current.UpdatedAt = idmusecases.NormalizedNow(now)
@@ -131,7 +137,7 @@ func SetDynamicGroupRuleEnabled(ctx context.Context, deps DynamicGroupDeps, acto
 	if rule == nil {
 		return nil, ErrInvalidDynamicGroupRule
 	}
-	if changed == nil {
+	if !changed {
 		return rule, nil
 	}
 	var event spec.DomainEvent = &idmdomain.DynamicGroupRuleDisabled{At: idmusecases.NormalizedNow(now), TenantID: tenantID, ActorUserID: actorUserID, GroupID: groupID, RuleVersion: rule.Version}
@@ -141,9 +147,7 @@ func SetDynamicGroupRuleEnabled(ctx context.Context, deps DynamicGroupDeps, acto
 	if err := idmusecases.AdminEmit(deps.Emit, event); err != nil {
 		return nil, err
 	}
-	if !enabled {
-		_, err = ReconcileDynamicGroup(ctx, deps, rule, idmusecases.NormalizedNow(now))
-	} else if deps.Rules == nil {
+	if enabled && deps.Rules == nil {
 		err = evaluateDynamicGroupNow(ctx, deps, rule, idmusecases.NormalizedNow(now))
 	}
 	return rule, err
@@ -293,6 +297,7 @@ func SyncDynamicGroupsForUser(ctx context.Context, deps DynamicGroupDeps, user *
 	return nil
 }
 
+// ReconcileDynamicGroup は、有効な規則の全件を再評価する。
 func ReconcileDynamicGroup(ctx context.Context, deps DynamicGroupDeps, rule *groupdomain.DynamicGroupRule, now time.Time) (DynamicReconcileResult, error) {
 	var result DynamicReconcileResult
 	members, err := deps.GroupRepo.ListMembersByGroup(ctx, rule.TenantID, rule.GroupID)
@@ -302,18 +307,6 @@ func ReconcileDynamicGroup(ctx context.Context, deps DynamicGroupDeps, rule *gro
 	current := map[string]*groupdomain.GroupMember{}
 	for _, member := range members {
 		current[member.UserID] = member
-	}
-	if !rule.Enabled {
-		for id := range current {
-			removed, err := deps.GroupRepo.RemoveMember(ctx, rule.TenantID, rule.GroupID, id)
-			if err != nil {
-				return result, err
-			}
-			if removed {
-				result.Removed++
-			}
-		}
-		return result, nil
 	}
 	defs, err := effectiveRuleDefs(ctx, deps, rule.TenantID)
 	if err != nil {
@@ -349,10 +342,13 @@ func ReconcileDynamicGroup(ctx context.Context, deps DynamicGroupDeps, rule *gro
 		}
 		if matched {
 			version := rule.Version
-			if _, err := deps.GroupRepo.AddMember(ctx, &groupdomain.GroupMember{GroupID: rule.GroupID, UserID: user.ID, Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: &version, CreatedAt: now}); err != nil {
+			added, err := deps.GroupRepo.AddMember(ctx, &groupdomain.GroupMember{GroupID: rule.GroupID, UserID: user.ID, Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: &version, CreatedAt: now})
+			if err != nil {
 				return result, err
 			}
-			result.Added++
+			if added {
+				result.Added++
+			}
 		}
 	}
 	for id := range current {

@@ -1,9 +1,8 @@
 package usecases
 
 // self-service のセッション一覧と失効。actor.sub == target.sub に固定し、
-// 本人は自分の LoginSession のみ参照・失効できる。失効は LoginSession を物理削除して SSO
-// セッションを終了する。OAuth クライアントへ発行済みの refresh token はセッションに 1:1 で
-// 紐づかないため本スライスでは失効しない (per-session の refresh 失効は後続スライス)。
+// 本人は自分の LoginSession のみ参照・失効できる。失効は、同じ sid のリフレッシュトークンの失効と
+// 一緒に確定する (SessionStore.Revoke)。
 
 import (
 	"context"
@@ -37,6 +36,17 @@ type SessionDeps struct {
 	// TrustedDevices は全セッションの失効の後に記憶済みの端末をすべて失効させる
 	// (REQ-AUTHENTICATION-028)。RevokeOtherSessions と AdminRevokeUserSessions では必須。
 	TrustedDevices trusteddeviceports.UserDeviceRevoker
+	// RevokeUserAccess は、管理者の全セッションの失効で、発行済みのトークンを先に失効させる
+	// (REQ-SHAREDSIGNALS-012)。
+	RevokeUserAccess sessionports.RevokeUserAccess
+}
+
+// revokeUserAccess は、管理者の全セッションの失効に伴う User の失効を、セッションに触れる前に確定させる。
+func revokeUserAccess(ctx context.Context, deps SessionDeps, actorUserID, targetUserID string, now time.Time) error {
+	return deps.RevokeUserAccess.Revoke(ctx, sessionports.UserAccessEnd{
+		TenantID: tenantports.TenantID(ctx), UserID: targetUserID, ActorUserID: actorUserID,
+		Reason: spec.SessionEndAdminRevoke, At: now,
+	})
 }
 
 // revokeDevicesOnSessionRevoke は、全セッションの失効が「この利用者の既存の認証結果をすべて捨てる」
@@ -148,36 +158,30 @@ func RevokeOwnSession(
 
 // RevokeOtherSessions は keepSessionID を除く本人の全セッションを失効する
 // ("他のセッションを全て終了")。対象は ListBySub が返す有効なセッションに限るため、
-// 既に失効済みの行は自然に対象外になる。失効した sessionID の一覧を返す。呼び出し側
-// (account_sessions_handler) はこれを sid として oauth2 の RevokeTokensBySid へ渡し、
-// refresh token family を横断して失効させる。
+// 既に失効済みの行は自然に対象外になる。セッションごとにトークンの失効と一緒に確定するので、
+// 途中で失敗しても、やり直しが残りのセッションを失効させる。
 func RevokeOtherSessions(
 	ctx context.Context,
 	deps SessionDeps,
 	sub, keepSessionID string,
 	now time.Time,
-) ([]string, error) {
+) error {
 	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return nil, err
+		return err
 	}
 	sessions, err := deps.Store.ListBySub(ctx, sub, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	revokedIDs := make([]string, 0, len(sessions))
 	for _, sess := range sessions {
 		if sess.ID == keepSessionID {
 			continue
 		}
 		if err := endSession(ctx, deps, sess, sub, spec.SessionEndSelfRevoke, false, now); err != nil {
-			return nil, err
+			return err
 		}
-		revokedIDs = append(revokedIDs, sess.ID)
 	}
-	if err := revokeDevicesOnSessionRevoke(ctx, deps, sub, now); err != nil {
-		return nil, err
-	}
-	return revokedIDs, nil
+	return revokeDevicesOnSessionRevoke(ctx, deps, sub, now)
 }
 
 // AdminSessionView は admin 向け一覧表示用のセッション射影。self-service
@@ -238,32 +242,29 @@ func AdminRevokeSession(
 
 // AdminRevokeUserSessions は admin が対象ユーザーの全セッションを失効する。
 // RevokeOtherSessions と異なり、操作者自身のセッションではないため除外対象
-// (keepSessionID) が無い。失効した sessionID の一覧を返し、呼び出し側が oauth2 の
-// RevokeTokensBySid へ渡す。
+// (keepSessionID) が無い。
 func AdminRevokeUserSessions(
 	ctx context.Context,
 	deps SessionDeps,
 	actorUserID, targetUserID string,
 	now time.Time,
-) ([]string, error) {
+) error {
 	if err := trusteddeviceusecases.RequireRevoker(deps.TrustedDevices); err != nil {
-		return nil, err
+		return err
+	}
+	if err := revokeUserAccess(ctx, deps, actorUserID, targetUserID, now); err != nil {
+		return err
 	}
 	sessions, err := deps.Store.ListBySub(ctx, targetUserID, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	revokedIDs := make([]string, 0, len(sessions))
 	for _, sess := range sessions {
 		if err := endSession(ctx, deps, sess, actorUserID, spec.SessionEndAdminRevoke, true, now); err != nil {
-			return nil, err
+			return err
 		}
-		revokedIDs = append(revokedIDs, sess.ID)
 	}
-	if err := revokeDevicesOnSessionRevoke(ctx, deps, targetUserID, now); err != nil {
-		return nil, err
-	}
-	return revokedIDs, nil
+	return revokeDevicesOnSessionRevoke(ctx, deps, targetUserID, now)
 }
 
 // EndSession は RP-Initiated Logout (/end_session) など、所有者 (sub) を未検証の
@@ -343,13 +344,13 @@ func (l LogoutSessions) Owner(ctx context.Context, sid string) (string, bool, er
 	return session.UserID, true, nil
 }
 
-// End は sid のセッションを終わらせ、その主体を返す。有効なセッションを読めなければ、
-// 読めなかった理由を問わず found=false を返し、何もしない。ログアウトは Cookie を消して
-// 終えられるので、読み取りの失敗でログアウトを止めない。issuer は、連携先へ送る通知の発行者である。
+// End は sid のセッションを終わらせ、その主体を返す。有効なセッションがなければ found=false を返し、何もしない。
+// 読み取りか失効に失敗したら、セッションが残っているかもしれないのでエラーを返す。呼び出し側は Cookie を
+// 残し、利用者がやり直せるようにする。issuer は、連携先へ送る通知の発行者である。
 func (l LogoutSessions) End(ctx context.Context, sid, issuer string, now time.Time) (subject string, found bool, err error) {
-	session, findErr := l.Manager.Store.Find(ctx, sid, now)
-	if findErr != nil || session == nil {
-		return "", false, nil //nolint:nilerr // 読めないセッションは見つからないものとして扱う。
+	session, err := l.Manager.Store.Find(ctx, sid, now)
+	if err != nil || session == nil {
+		return "", false, err
 	}
 	deps := SessionDeps{Store: l.Manager.Store, Emit: l.Emit, QuotaRepo: l.Manager.QuotaRepo}
 	if l.Revoker == nil {

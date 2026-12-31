@@ -59,12 +59,37 @@ func PasswordHistoryWriterInTx(tx pgx.Tx) userports.PasswordHistoryWriter {
 // RecordLogoutInTx はログアウトの失効と同時に確定する作用である。失敗しても失効を妨げない。
 type RecordLogoutInTx = sessionpostgres.RecordLogoutInTx
 
-// WithLogoutRecord は、ログアウトの失効と record の書き込みを同じ Tx で確定する。
-func (m Module) WithLogoutRecord(pool postgres.DB, record RecordLogoutInTx) Module {
-	if pool == nil || record == nil {
-		panic("authentication: the logout record requires a database and a transactional writer")
+// WithLogoutRecord は、ログアウトの失効と record の書き込みを同じ Tx で確定する。WithAccessRevocation の後に呼ぶ。
+func (m Module) WithLogoutRecord(record RecordLogoutInTx) Module {
+	sessions, ok := m.SessionStore.(*sessionpostgres.SessionRepository)
+	if !ok || record == nil {
+		panic("authentication: the logout record requires PostgreSQL sessions and a transactional writer")
 	}
-	m.logoutRevoker = sessionpostgres.LogoutRevoker{Pool: pool, Record: record}
+	m.logoutRevoker = sessionpostgres.LogoutRevoker{Sessions: sessions, Record: record}
+	return m
+}
+
+// AccessRevocation は、アクセスを止める変更と同じ Tx で確定する、ほかのモジュールの失効である。
+type AccessRevocation struct {
+	// SessionTokens は、ログインセッションで発行したトークンを失効させる。
+	SessionTokens sessionpostgres.RevokeSessionTokensInTx
+	// PasswordChanged は、パスワードを変えた User の、変更より前に発行したトークンを失効させる。
+	PasswordChanged passwordpostgres.RevokeUserAccessInTx
+}
+
+// WithAccessRevocation は、アクセスを止める変更に d の失効を参加させる。
+func (m Module) WithAccessRevocation(d AccessRevocation) Module {
+	storedSessions, sessionsOK := m.SessionStore.(*sessionpostgres.SessionRepository)
+	storedChanges, changesOK := m.PasswordChanges.(*passwordpostgres.PasswordChangeStore)
+	resets, resetsOK := m.PasswordResetTokenStore.(*passwordpostgres.PasswordResetTokenStore)
+	if !sessionsOK || !changesOK || !resetsOK || d.SessionTokens == nil || d.PasswordChanged == nil {
+		panic("authentication: access revocation requires PostgreSQL stores and transactional revokers")
+	}
+	sessions, changes := *storedSessions, *storedChanges
+	sessions.RevokeTokensInTx = d.SessionTokens
+	changes.RevokeInTx = d.PasswordChanged
+	m.SessionStore, m.PasswordChanges = &sessions, &changes
+	m.PasswordResetTokenStore = resets.WithAccessRevocation(d.PasswordChanged)
 	return m
 }
 
@@ -86,6 +111,7 @@ func NewPostgresModule(pool postgres.DB, cipher totpports.SecretCipher, usersInT
 		MfaFactorRepo:            &totppostgres.MfaFactorRepository{Pool: pool, Cipher: cipher},
 		MfaEnrollmentBypassRepo:  &mfapostgres.MfaEnrollmentBypassRepository{Pool: pool},
 		PasswordHistoryRepo:      &passwordpostgres.PasswordHistoryRepository{Pool: pool},
+		PasswordChanges:          &passwordpostgres.PasswordChangeStore{Pool: pool, UsersInTx: usersInTx},
 		PasswordResetTokenStore:  passwordpostgres.NewPasswordResetTokenStore(pool, usersInTx),
 		SessionStore:             &sessionpostgres.SessionRepository{Pool: pool},
 		WebAuthnCredentialRepo:   &webauthnpostgres.WebAuthnCredentialRepository{Pool: pool},
@@ -205,15 +231,22 @@ type RouteDeps struct {
 	Notifier                notificationports.Notifier
 	TenantSaltStore         auditports.TenantSaltStore
 	DefaultSignInPolicyRepo policyports.DefaultSignInPolicyRepository
+	// RevokeUserAccess は、管理者が User のアクセスを止める操作で、発行済みのトークンを先に失効させる。
+	RevokeUserAccess RevokeUserAccess
 }
 
+// RevokeUserAccess は、User の発行済みのトークンを失効させる操作である。
+type RevokeUserAccess = sessionports.RevokeUserAccess
+
+// UserAccessEnd は、管理者が User のアクセスを止めた操作である。
+type UserAccessEnd = sessionports.UserAccessEnd
+
 // RegisterRoutes は、対話のログイン、アカウントの資格情報、MFA、セッションの経路を登録する。
-// セッションの失効は OAuth のトークンの失効を伴い、対話のログインは認証を終えたら認可要求を続けるので、
-// sessionTokens と authorizations を必須とする。
+// 対話のログインは認証を終えたら認可要求を続けるので、authorizations を必須とする。
 func (m Module) RegisterRoutes(
-	g *echo.Group, d RouteDeps, sessionTokens authhttpdeps.SessionTokenRevoker, authorizations signinports.PendingAuthorizations,
+	g *echo.Group, d RouteDeps, authorizations signinports.PendingAuthorizations,
 ) {
-	authhttp.RegisterRoutes(g, m.httpDeps(d), sessionTokens, authorizations)
+	authhttp.RegisterRoutes(g, m.httpDeps(d), authorizations)
 }
 
 // SignInSteps は、既存のセッションに追加の認証を求める操作を返す。OAuth2 の認可が使う。
@@ -266,6 +299,8 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 		PasswordDelegation:      d.PasswordDelegation,
 		PasswordHasher:          m.PasswordHasher,
 		PasswordHistoryRepo:     m.PasswordHistoryRepo,
+		PasswordChanges:         m.PasswordChanges,
+		RevokeUserAccess:        d.RevokeUserAccess,
 		MfaFactorRepo:           m.MfaFactorRepo,
 		MfaEnrollmentBypassRepo: m.MfaEnrollmentBypassRepo,
 		AuthEventBucketStore:    m.AuthEventBucketStore,

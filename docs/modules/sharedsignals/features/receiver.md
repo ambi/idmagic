@@ -82,6 +82,7 @@ RFC 9493 の形式は自身のテナントを名乗らないので、テナン�
 #### REQ-SHAREDSIGNALS-004 同じ jti の SET は一度だけ反映する
 
 - 同じストリームで受理済みの `jti` の SET を受けた場合、SharedSignals は、400 と `security_event_rejected` で拒否し、`verification_result=rejected_replay` の `SecurityEventRejected` を発行し、失効エポックを変えない。
+- `session-revoked` の SET の失効エポックを進められない場合、SharedSignals は、受理の記録も残さず、500 番台の応答を返し、同じ SET の再送を受理できるようにする。
 - **例**：EX-SHAREDSIGNALS-004-01
 
 #### REQ-SHAREDSIGNALS-005 発行者が一致しても他テナントのストリームでは受理しない

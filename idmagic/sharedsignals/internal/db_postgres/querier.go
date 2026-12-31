@@ -10,7 +10,9 @@ import (
 )
 
 type Querier interface {
+	// 同じ時刻でも、まだ伝えていない前進なら伝え終えたことにして成功する。
 	AdvanceAgentRevocationEpoch(ctx context.Context, arg AdvanceAgentRevocationEpochParams) (*AgentRevocationEpoch, error)
+	// 同じ時刻でも、まだ伝えていない前進なら伝え終えたことにして成功する。
 	AdvanceUserRevocationEpoch(ctx context.Context, arg AdvanceUserRevocationEpochParams) (*UserRevocationEpoch, error)
 	CaptureAuditEventDeliveries(ctx context.Context, arg CaptureAuditEventDeliveriesParams) error
 	ChangeSsfStreamStatus(ctx context.Context, arg ChangeSsfStreamStatusParams) (*ChangeSsfStreamStatusRow, error)
@@ -36,7 +38,11 @@ type Querier interface {
 	LockSsfTransmitterConfig(ctx context.Context, arg LockSsfTransmitterConfigParams) (*SsfTransmitterConfig, error)
 	PauseFailingSsfStream(ctx context.Context, arg PauseFailingSsfStreamParams) (int64, error)
 	PurgeSecurityEventDeliveries(ctx context.Context, createdAt time.Time) (int64, error)
+	// 呼び出し側のトランザクションでエポックを進め、まだ伝えていない前進として残す。
+	RecordAgentRevocationEpoch(ctx context.Context, arg RecordAgentRevocationEpochParams) error
 	RecordReceivedSecurityEvent(ctx context.Context, arg RecordReceivedSecurityEventParams) (int64, error)
+	// 呼び出し側のトランザクションでエポックを進め、まだ伝えていない前進として残す。
+	RecordUserRevocationEpoch(ctx context.Context, arg RecordUserRevocationEpochParams) error
 	RedeliverDeadLetteredSecurityEventDeliveries(ctx context.Context, arg RedeliverDeadLetteredSecurityEventDeliveriesParams) ([]*SecurityEventDelivery, error)
 	ReserveSsfStreamVerification(ctx context.Context, arg ReserveSsfStreamVerificationParams) (int64, error)
 	SaveSecurityEventDeliveryAttempt(ctx context.Context, arg SaveSecurityEventDeliveryAttemptParams) (int64, error)

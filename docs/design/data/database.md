@@ -574,8 +574,8 @@ erDiagram
 | `saml_authnrequest_replays` | Saml | 複合主キーの一部 | 受け取った SAML AuthnRequest の ID。同じ要求の再送を拒否する |
 | `wsfed_relying_parties` | WsFederation | 複合主キーの一部 | WS-Federation の Relying Party の登録内容 |
 | `wsfed_entra_federation_observations` | WsFederation | 複合主キーの一部 | 管理者が取り込んだ Entra のドメインフェデレーションの登録値と、期待値と比べた結果。ドメインごとに最新の一件 |
-| `agent_revocation_epochs` | SharedSignals | 非キーカラム | エージェントの失効世代。世代を進めると、それより前に発行したトークンを受け付けない。削除の確定後に記録するので `agents` への外部キーを持たず、削除したエージェントの行も保持する |
-| `user_revocation_epochs` | SharedSignals | 非キーカラム | User の失効世代。世代を進めると、それより前に発行したトークンを受け付けない |
+| `agent_revocation_epochs` | SharedSignals | 非キーカラム | エージェントの失効世代。世代を進めると、それより前に発行したトークンを受け付けない。削除の確定後に記録するので `agents` への外部キーを持たず、削除したエージェントの行も保持する。`announced` は、その前進を失効のイベントで伝えたかを表し、ほかの変更と一緒に進めた前進は偽で始まる |
+| `user_revocation_epochs` | SharedSignals | 非キーカラム | User の失効世代。世代を進めると、それより前に発行したトークンを受け付けない。`announced` の意味は `agent_revocation_epochs` と同じ |
 | `ssf_streams` | SharedSignals | 非キーカラム | SSF の送信ストリームまたは受信ストリーム |
 | `ssf_transmitter_configs` | SharedSignals | 非キーカラム | 送信ストリームの配送先と、配送時の認証 |
 | `ssf_receiver_configs` | SharedSignals | 非キーカラム | 受信ストリームで信頼する発行者と鍵 |

@@ -236,6 +236,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 			PasswordHasher: hasher,
 			// アカウント API のステップアップを Bearer で確かめるテストが、パスワードの変更まで進む。
 			PasswordHistoryRepo: pgAuthn(t).PasswordHistoryRepo,
+			PasswordChanges:     pgAuthn(t).PasswordChanges,
 			SessionManager:      sessionManager,
 			AuthnResolver:       sessionManager,
 			TrustedDeviceRepo:   pgAuthn(t).TrustedDeviceRepo,

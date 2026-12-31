@@ -50,12 +50,10 @@ func TestCredentialChangingUseCasesRefuseWithoutRevoker(t *testing.T) {
 			return err
 		}},
 		{"本人による全セッションの失効", func() error {
-			_, err := sessionusecases.RevokeOtherSessions(ctx, sessionusecases.SessionDeps{}, "alice", "current", now)
-			return err
+			return sessionusecases.RevokeOtherSessions(ctx, sessionusecases.SessionDeps{}, "alice", "current", now)
 		}},
 		{"管理者による全セッションの失効", func() error {
-			_, err := sessionusecases.AdminRevokeUserSessions(ctx, sessionusecases.SessionDeps{}, "admin", "alice", now)
-			return err
+			return sessionusecases.AdminRevokeUserSessions(ctx, sessionusecases.SessionDeps{}, "admin", "alice", now)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

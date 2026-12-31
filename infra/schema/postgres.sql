@@ -2102,6 +2102,7 @@ CREATE TABLE agent_revocation_epochs (
         )),
     advanced_at TIMESTAMPTZ NOT NULL,
     source_event_id TEXT,
+    announced BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT agent_revocation_epochs_tenant_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
 );
@@ -2117,6 +2118,7 @@ CREATE TABLE user_revocation_epochs (
         )),
     advanced_at TIMESTAMPTZ NOT NULL,
     source_event_id TEXT,
+    announced BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT user_revocation_epochs_user_fkey
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT user_revocation_epochs_tenant_fkey

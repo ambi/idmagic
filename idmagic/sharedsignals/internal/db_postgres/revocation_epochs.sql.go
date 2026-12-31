@@ -17,9 +17,10 @@ INSERT INTO agent_revocation_epochs (agent_id,tenant_id,epoch,reason,advanced_at
 VALUES ($1,$2,$3,$4,$5,$6)
 ON CONFLICT (agent_id) DO UPDATE SET
  epoch=EXCLUDED.epoch,reason=EXCLUDED.reason,advanced_at=EXCLUDED.advanced_at,
- source_event_id=EXCLUDED.source_event_id
+ source_event_id=EXCLUDED.source_event_id,announced=TRUE
  WHERE EXCLUDED.epoch > agent_revocation_epochs.epoch
-RETURNING agent_id,tenant_id,epoch,reason,advanced_at,source_event_id
+    OR (EXCLUDED.epoch = agent_revocation_epochs.epoch AND NOT agent_revocation_epochs.announced)
+RETURNING agent_id,tenant_id,epoch,reason,advanced_at,source_event_id,announced
 `
 
 type AdvanceAgentRevocationEpochParams struct {
@@ -31,6 +32,7 @@ type AdvanceAgentRevocationEpochParams struct {
 	SourceEventID pgtype.Text
 }
 
+// 同じ時刻でも、まだ伝えていない前進なら伝え終えたことにして成功する。
 func (q *Queries) AdvanceAgentRevocationEpoch(ctx context.Context, arg AdvanceAgentRevocationEpochParams) (*AgentRevocationEpoch, error) {
 	row := q.db.QueryRow(ctx, advanceAgentRevocationEpoch,
 		arg.AgentID,
@@ -48,6 +50,7 @@ func (q *Queries) AdvanceAgentRevocationEpoch(ctx context.Context, arg AdvanceAg
 		&i.Reason,
 		&i.AdvancedAt,
 		&i.SourceEventID,
+		&i.Announced,
 	)
 	return &i, err
 }
@@ -57,9 +60,10 @@ INSERT INTO user_revocation_epochs (user_id,tenant_id,epoch,reason,advanced_at,s
 VALUES ($1,$2,$3,$4,$5,$6)
 ON CONFLICT (user_id) DO UPDATE SET
  epoch=EXCLUDED.epoch,reason=EXCLUDED.reason,advanced_at=EXCLUDED.advanced_at,
- source_event_id=EXCLUDED.source_event_id
+ source_event_id=EXCLUDED.source_event_id,announced=TRUE
  WHERE EXCLUDED.epoch > user_revocation_epochs.epoch
-RETURNING user_id,tenant_id,epoch,reason,advanced_at,source_event_id
+    OR (EXCLUDED.epoch = user_revocation_epochs.epoch AND NOT user_revocation_epochs.announced)
+RETURNING user_id,tenant_id,epoch,reason,advanced_at,source_event_id,announced
 `
 
 type AdvanceUserRevocationEpochParams struct {
@@ -71,6 +75,7 @@ type AdvanceUserRevocationEpochParams struct {
 	SourceEventID pgtype.Text
 }
 
+// 同じ時刻でも、まだ伝えていない前進なら伝え終えたことにして成功する。
 func (q *Queries) AdvanceUserRevocationEpoch(ctx context.Context, arg AdvanceUserRevocationEpochParams) (*UserRevocationEpoch, error) {
 	row := q.db.QueryRow(ctx, advanceUserRevocationEpoch,
 		arg.UserID,
@@ -88,12 +93,13 @@ func (q *Queries) AdvanceUserRevocationEpoch(ctx context.Context, arg AdvanceUse
 		&i.Reason,
 		&i.AdvancedAt,
 		&i.SourceEventID,
+		&i.Announced,
 	)
 	return &i, err
 }
 
 const findAgentRevocationEpoch = `-- name: FindAgentRevocationEpoch :one
-SELECT agent_id,tenant_id,epoch,reason,advanced_at,source_event_id
+SELECT agent_id,tenant_id,epoch,reason,advanced_at,source_event_id,announced
 FROM agent_revocation_epochs WHERE tenant_id=$1 AND agent_id=$2
 `
 
@@ -112,12 +118,13 @@ func (q *Queries) FindAgentRevocationEpoch(ctx context.Context, arg FindAgentRev
 		&i.Reason,
 		&i.AdvancedAt,
 		&i.SourceEventID,
+		&i.Announced,
 	)
 	return &i, err
 }
 
 const findUserRevocationEpoch = `-- name: FindUserRevocationEpoch :one
-SELECT user_id,tenant_id,epoch,reason,advanced_at,source_event_id
+SELECT user_id,tenant_id,epoch,reason,advanced_at,source_event_id,announced
 FROM user_revocation_epochs WHERE tenant_id=$1 AND user_id=$2
 `
 
@@ -136,6 +143,69 @@ func (q *Queries) FindUserRevocationEpoch(ctx context.Context, arg FindUserRevoc
 		&i.Reason,
 		&i.AdvancedAt,
 		&i.SourceEventID,
+		&i.Announced,
 	)
 	return &i, err
+}
+
+const recordAgentRevocationEpoch = `-- name: RecordAgentRevocationEpoch :exec
+INSERT INTO agent_revocation_epochs (agent_id,tenant_id,epoch,reason,advanced_at,source_event_id,announced)
+VALUES ($1,$2,$3,$4,$5,$6,FALSE)
+ON CONFLICT (agent_id) DO UPDATE SET
+ epoch=EXCLUDED.epoch,reason=EXCLUDED.reason,advanced_at=EXCLUDED.advanced_at,
+ source_event_id=EXCLUDED.source_event_id,announced=FALSE
+ WHERE EXCLUDED.epoch > agent_revocation_epochs.epoch
+`
+
+type RecordAgentRevocationEpochParams struct {
+	AgentID       string
+	TenantID      string
+	Epoch         time.Time
+	Reason        string
+	AdvancedAt    time.Time
+	SourceEventID pgtype.Text
+}
+
+// 呼び出し側のトランザクションでエポックを進め、まだ伝えていない前進として残す。
+func (q *Queries) RecordAgentRevocationEpoch(ctx context.Context, arg RecordAgentRevocationEpochParams) error {
+	_, err := q.db.Exec(ctx, recordAgentRevocationEpoch,
+		arg.AgentID,
+		arg.TenantID,
+		arg.Epoch,
+		arg.Reason,
+		arg.AdvancedAt,
+		arg.SourceEventID,
+	)
+	return err
+}
+
+const recordUserRevocationEpoch = `-- name: RecordUserRevocationEpoch :exec
+INSERT INTO user_revocation_epochs (user_id,tenant_id,epoch,reason,advanced_at,source_event_id,announced)
+VALUES ($1,$2,$3,$4,$5,$6,FALSE)
+ON CONFLICT (user_id) DO UPDATE SET
+ epoch=EXCLUDED.epoch,reason=EXCLUDED.reason,advanced_at=EXCLUDED.advanced_at,
+ source_event_id=EXCLUDED.source_event_id,announced=FALSE
+ WHERE EXCLUDED.epoch > user_revocation_epochs.epoch
+`
+
+type RecordUserRevocationEpochParams struct {
+	UserID        string
+	TenantID      string
+	Epoch         time.Time
+	Reason        string
+	AdvancedAt    time.Time
+	SourceEventID pgtype.Text
+}
+
+// 呼び出し側のトランザクションでエポックを進め、まだ伝えていない前進として残す。
+func (q *Queries) RecordUserRevocationEpoch(ctx context.Context, arg RecordUserRevocationEpochParams) error {
+	_, err := q.db.Exec(ctx, recordUserRevocationEpoch,
+		arg.UserID,
+		arg.TenantID,
+		arg.Epoch,
+		arg.Reason,
+		arg.AdvancedAt,
+		arg.SourceEventID,
+	)
+	return err
 }

@@ -574,7 +574,7 @@ func UnbindCredential(ctx context.Context, deps AdminAgentDeps, actorUserID, age
 		return ErrAgentNotFound
 	}
 	now = idmusecases.NormalizedNow(now)
-	removed, err := deps.AgentRepo.RemoveBinding(ctx, tenantID, agentID, clientID)
+	removed, err := deps.AgentRepo.RevokeBinding(ctx, tenantID, agentID, clientID, now)
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	AddDynamicGroupMember(ctx context.Context, arg AddDynamicGroupMemberParams) (int64, error)
 	AddGroupAgentMember(ctx context.Context, arg AddGroupAgentMemberParams) (int64, error)
 	AddGroupMember(ctx context.Context, arg AddGroupMemberParams) (int64, error)
 	// 人の Group は利用者の成員を、エージェントの Group は Agent の成員を数える。どちらかは常に空である。
@@ -38,9 +39,12 @@ type Querier interface {
 	ListGroupsByTenantPageEnd(ctx context.Context, arg ListGroupsByTenantPageEndParams) ([]*Group, error)
 	ListGroupsByUsers(ctx context.Context, arg ListGroupsByUsersParams) ([]*ListGroupsByUsersRow, error)
 	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
+	// 規則の更新は Group の行を排他するので、確定まで規則が変わらない。
+	LockGroupForMembership(ctx context.Context, id string) (int64, error)
 	LockGroupForUpdate(ctx context.Context, arg LockGroupForUpdateParams) (string, error)
 	LockTenantForGroupAttributeSchema(ctx context.Context, id string) (string, error)
 	RemoveAgentGroupMemberships(ctx context.Context, arg RemoveAgentGroupMembershipsParams) error
+	RemoveAllGroupMembers(ctx context.Context, arg RemoveAllGroupMembersParams) error
 	RemoveGroupAgentMember(ctx context.Context, arg RemoveGroupAgentMemberParams) (int64, error)
 	RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) (int64, error)
 	SaveTenantGroupAttributeSchema(ctx context.Context, arg SaveTenantGroupAttributeSchemaParams) error

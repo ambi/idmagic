@@ -304,6 +304,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	authenticationModule.WebAuthnCredentialRepo = pgAuthn(t).WebAuthnCredentialRepo
 	authenticationModule.MfaFactorRepo = mfaFactorRepo
 	authenticationModule.PasswordHistoryRepo = passwordHistoryRepo
+	authenticationModule.PasswordChanges = pgAuthn(t).PasswordChanges
 	authenticationModule.PasswordHasher = hasher
 	authenticationModule.SessionManager = sessionManager
 	authenticationModule.AuthnResolver = sessionManager

@@ -430,6 +430,12 @@
           "name": "source_event_id",
           "type": "text",
           "nullable": true
+        },
+        {
+          "name": "announced",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
         }
       ],
       "indexes": [
@@ -12806,6 +12812,12 @@
           "name": "source_event_id",
           "type": "text",
           "nullable": true
+        },
+        {
+          "name": "announced",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
         }
       ],
       "indexes": [

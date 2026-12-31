@@ -196,15 +196,23 @@ func (q *Queries) RevokeRefreshTokenFamily(ctx context.Context, familyID string)
 	return items, nil
 }
 
-const revokeRefreshTokensBySid = `-- name: RevokeRefreshTokensBySid :exec
+const revokeRefreshTokensBySid = `-- name: RevokeRefreshTokensBySid :execrows
 UPDATE refresh_tokens
 SET revoked = TRUE, updated_at = now()
-WHERE sid = $1
+WHERE tenant_id = $1 AND sid = $2 AND revoked = FALSE
 `
 
-func (q *Queries) RevokeRefreshTokensBySid(ctx context.Context, sid pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, revokeRefreshTokensBySid, sid)
-	return err
+type RevokeRefreshTokensBySidParams struct {
+	TenantID string
+	Sid      pgtype.UUID
+}
+
+func (q *Queries) RevokeRefreshTokensBySid(ctx context.Context, arg RevokeRefreshTokensBySidParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeRefreshTokensBySid, arg.TenantID, arg.Sid)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeRefreshTokensForGrant = `-- name: RevokeRefreshTokensForGrant :many

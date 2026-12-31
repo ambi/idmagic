@@ -194,7 +194,7 @@ func HandleConfirmRiskySignInCompromised(d httpdeps.Deps, c *echo.Context) error
 		func(ctx context.Context, tenantID, id, actorUserID string, now time.Time) (signinriskports.RiskySignIn, error) {
 			return d.SignInRiskDeps().ConfirmCompromised(ctx, tenantID, id, actorUserID, now,
 				func(ctx context.Context, signIn signinriskports.RiskySignIn) error {
-					if err := sessionusecases.AdminEndUserAccess(ctx, accountSessionDeps(d), d.SessionTokens.RevokeTokensBySid,
+					if err := sessionusecases.AdminEndUserAccess(ctx, accountSessionDeps(d),
 						actorUserID, signIn.UserID, signIn.SessionID, now); err != nil {
 						return err
 					}

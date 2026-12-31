@@ -64,6 +64,7 @@
 - `wreply` がその `wtrealm` の RP に登録した返信先と完全に一致する間、利用者が `wsignout1.0` を要求したとき、WsFederation は、`wreply` へ 303 でリダイレクトする。
 - `wreply` が登録した返信先と一致しないか、`wtrealm` または `wreply` がない `wsignout1.0` を受けた場合、WsFederation は、リダイレクトせずに 200 を返す。
 - 利用者が `wsignoutcleanup1.0` を要求したとき、WsFederation は、リダイレクトせずに 200 を返す。
+- サインアウトでセッションを失効できない場合、WsFederation は、リダイレクトせずに 500 番台の応答を返し、セッション Cookie を残し、`WsFedSignOut` を発行しない。
 
 ## セキュリティ上の考慮
 

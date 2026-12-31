@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -365,6 +367,12 @@ func TestGroupMembershipImportFailsClosedForDynamicAndSourceManagedAuthorities(t
 	t.Run("動的規則が作った所属は present でも absent でも拒否する", func(t *testing.T) {
 		f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
 		ruleVersion := int64(1)
+		if err := testing_put.DynamicRule(f.ctx, f.groups, &groupdomain.DynamicGroupRule{
+			TenantID: membershipTenant, GroupID: engineeringID, Expression: `user.department != ""`, Enabled: true, Version: ruleVersion,
+			ReferencedAttributes: []string{"department"}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		}); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := f.groups.AddMember(f.ctx, &groupdomain.GroupMember{
 			GroupID: engineeringID, UserID: pgstore.ID("user-dave"), Source: groupdomain.MembershipSourceDynamicRule,
 			RuleVersion: &ruleVersion, CreatedAt: time.Now().UTC(),

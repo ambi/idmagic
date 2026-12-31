@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -62,8 +64,32 @@ func sessionEndRevocationReason(reason spec.SessionEndReason) (ssdomain.Revocati
 	return "", false
 }
 
-// userRevocationEmit は、イベントを記録した後に User の失効へ反応させる。操作はすでに確定して
-// いて Emit は誤りを返せないので、反応の失敗はログに残して続ける。
+// userFinder は IdManagement の User の保存先のうち、ここが使う操作である。
+type userFinder interface {
+	FindBySub(ctx context.Context, sub string) (*userdomain.User, error)
+}
+
+// revokeUserAccess は、Authentication の管理者の操作が、対象を変える前に User を失効させる操作を返す。
+// 失効エポックは User ごとに一行なので、別のテナントの User を指す要求が行を作らないよう、所属を確かめる。
+func revokeUserAccess(users userFinder, revoker userRevoker) authentication.RevokeUserAccess {
+	return func(ctx context.Context, end authentication.UserAccessEnd) error {
+		user, err := users.FindBySub(ctx, end.UserID)
+		if err != nil || user == nil || user.TenantID != end.TenantID {
+			return err
+		}
+		revocation, revokes := userRevocationFor(&authdomain.SessionEnded{
+			At: end.At, TenantID: end.TenantID, UserID: end.UserID, ActorUserID: end.ActorUserID, Reason: end.Reason, AllSessions: true,
+		})
+		if !revokes {
+			return nil
+		}
+		return revoker.RevokeUser(ctx, revocation)
+	}
+}
+
+// userRevocationEmit は、イベントを記録した後に User の失効へ反応させる。失効のうち
+// 失われてはならないものは、元の変更と一緒に確定しているか、変更の前に確定している。ここでは外部への伝播を担い、
+// 操作はすでに確定していて Emit は誤りを返せないので、反応の失敗はログに残して続ける。
 func userRevocationEmit(emit func(spec.DomainEvent), revoker userRevoker) func(spec.DomainEvent) {
 	return func(event spec.DomainEvent) {
 		if emit != nil {

@@ -51,7 +51,10 @@ func (d Deps) handleEndSession(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	settled := d.endLocalSession(c, target.Sid, target.Subject)
+	settled, err := d.endLocalSession(c, target.Sid)
+	if err != nil {
+		return err
+	}
 	targets := d.frontChannelTargets(c, settled)
 	if len(targets) > 0 {
 		return renderFrontChannelLogout(c, targets, redirectURI)
@@ -69,8 +72,8 @@ type LoginSessions interface {
 	SessionIDFromCookie(ctx context.Context, cookieHeader string) string
 	// Owner は sid のセッションの主体を返す。有効なセッションがなければ ok=false。
 	Owner(ctx context.Context, sid string) (sub string, ok bool, err error)
-	// End は sid のセッションを終わらせ、その主体を返す。有効なセッションを読めなければ found=false。
-	// 失効と一緒に、issuer が発行するバックチャネルログアウトの通知を連携先ごとに残す。
+	// End は sid のセッションと、同じ sid のリフレッシュトークンを終わらせ、その主体を返す。有効なセッションが
+	// なければ found=false。エラーならどちらも終わっていないかもしれない。失効と一緒に、issuer が発行するバックチャネルログアウトの通知を連携先ごとに残す。
 	End(ctx context.Context, sid, issuer string, now time.Time) (subject string, found bool, err error)
 }
 
@@ -87,43 +90,30 @@ func (l loginSessionOwner) LoginSessionOwner(ctx context.Context, sid string) (s
 }
 
 type settledLogout struct {
-	sid, subject string
-	settled      bool
+	sid     string
+	settled bool
 }
 
-func (d Deps) endLocalSession(c *echo.Context, sid, subject string) settledLogout {
-	ctx := c.Request().Context()
-	now := clock.Now()
+// endLocalSession は、sid か、なければ Cookie の指すセッションを終わらせてから Cookie を消す。
+// 終わらせられなければ、利用者がやり直せるように Cookie を残してエラーを返す。
+func (d Deps) endLocalSession(c *echo.Context, sid string) (settledLogout, error) {
 	if d.LoginSessions == nil {
-		return settledLogout{}
+		return settledLogout{}, nil
 	}
+	ctx := c.Request().Context()
 	if sid == "" {
 		sid = d.LoginSessions.SessionIDFromCookie(ctx, c.Request().Header.Get("Cookie"))
 	}
+	settled := false
 	if sid != "" {
-		owner, found, err := d.LoginSessions.End(ctx, sid, support.RequestIssuer(c, d.Issuer), now)
-		if !found {
-			d.clearSessionCookie(c)
-			return settledLogout{sid: sid}
-		}
-		if subject == "" {
-			subject = owner
-		}
+		_, found, err := d.LoginSessions.End(ctx, sid, support.RequestIssuer(c, d.Issuer), clock.Now())
 		if err != nil {
-			d.clearSessionCookie(c)
-			return settledLogout{sid: sid, subject: subject}
+			return settledLogout{}, err
 		}
-		if d.RefreshStore != nil {
-			if err := tokenusecases.RevokeTokensBySid(ctx, tokenusecases.RevokeDeps{RefreshStore: d.RefreshStore}, sid, now); err != nil {
-				d.clearSessionCookie(c)
-				return settledLogout{sid: sid, subject: subject}
-			}
-		}
-		d.clearSessionCookie(c)
-		return settledLogout{sid: sid, subject: subject, settled: true}
+		settled = found
 	}
 	d.clearSessionCookie(c)
-	return settledLogout{}
+	return settledLogout{sid: sid, settled: settled}, nil
 }
 
 // frontChannelTargets は、応答の画面が読み込むフロントチャネルのログアウトの宛先を返す。バックチャネルの通知は失効と一緒に残してある。

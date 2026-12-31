@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
 
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -107,11 +109,14 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 		t.Fatal(err)
 	}
 	wiredUsers := users
+	postgres := newPostgresAuthentication(t)
 	if opts.wrapUsers != nil {
 		wiredUsers = opts.wrapUsers(users)
+		if race, ok := wiredUsers.(*disableBeforeNextWrite); ok {
+			postgres.PasswordChanges = disableBeforePasswordChange{postgres.PasswordChanges, race}
+		}
 	}
 
-	postgres := newPostgresAuthentication(t)
 	events := &[]spec.DomainEvent{}
 	e := newModuleServer(&testing_server.Server{
 		Issuer:     expiryTestIssuer,
@@ -121,6 +126,7 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 			SessionStore:        postgres.SessionStore,
 			TrustedDeviceRepo:   postgres.TrustedDeviceRepo,
 			PasswordHistoryRepo: postgres.PasswordHistoryRepo,
+			PasswordChanges:     postgres.PasswordChanges,
 			PasswordHasher:      hasher,
 		},
 		Routes: authentication.RouteDeps{UserRepo: wiredUsers},
@@ -322,6 +328,17 @@ func (u *disableBeforeNextWrite) Create(ctx context.Context, user *userdomain.Us
 func (u *disableBeforeNextWrite) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {
 	u.disableFirst(ctx, sub)
 	return u.UserRepository.Update(ctx, sub, change)
+}
+
+// disableBeforePasswordChange は、User を直接更新しないパスワードの変更にも、同じ競合の窓を作る。
+type disableBeforePasswordChange struct {
+	passwordports.PasswordChangeStore
+	race *disableBeforeNextWrite
+}
+
+func (c disableBeforePasswordChange) ApplyChange(ctx context.Context, change passwordports.PasswordChange) (*userdomain.User, error) {
+	c.race.disableFirst(ctx, change.UserID)
+	return c.PasswordChangeStore.ApplyChange(ctx, change)
 }
 
 func wrapWith(race *disableBeforeNextWrite) func(userports.UserRepository) userports.UserRepository {

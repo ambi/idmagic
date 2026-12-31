@@ -28,19 +28,14 @@ import (
 type Deps = httpdeps.Deps
 
 // RegisterRoutes はテナント解決済みグループに authentication コンテキストの
-// エンドポイントを登録する。セッションの失効は OAuth のトークンの失効を伴い、対話のログインは
-// 認証を終えたら認可要求を続けるので、sessionTokens と authorizations を必須とし、nil なら
-// 起動時に拒否する。
+// エンドポイントを登録する。対話のログインは認証を終えたら認可要求を続けるので、
+// authorizations を必須とし、nil なら起動時に拒否する。
 func RegisterRoutes(
-	g *echo.Group, d Deps, sessionTokens httpdeps.SessionTokenRevoker, authorizations signinports.PendingAuthorizations,
+	g *echo.Group, d Deps, authorizations signinports.PendingAuthorizations,
 ) {
-	if sessionTokens == nil {
-		panic("authentication: RegisterRoutes requires a SessionTokenRevoker")
-	}
 	if authorizations == nil {
 		panic("authentication: RegisterRoutes requires PendingAuthorizations")
 	}
-	d.SessionTokens = sessionTokens
 	d.Authorizations = authorizations
 	signinhttp.RegisterRoutes(g, signinhttp.Deps{Deps: d})
 	g.GET("/api/auth/account", func(c *echo.Context) error { return handleAccountContext(d, c) })

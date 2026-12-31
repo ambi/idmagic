@@ -14,15 +14,15 @@ import (
 // Authentication は呼び先を知らず、組み立て地点が結ぶ。
 type RecordLogoutInTx func(ctx context.Context, tx pgx.Tx, logout sessionports.Logout)
 
-// LogoutRevoker は、失効と Record の書き込みを一つのトランザクションで確定する。
+// LogoutRevoker は、Sessions の失効と Record の書き込みを一つのトランザクションで確定する。
 type LogoutRevoker struct {
-	Pool   sharedpg.DB
-	Record RecordLogoutInTx
+	Sessions *SessionRepository
+	Record   RecordLogoutInTx
 }
 
 func (r LogoutRevoker) RevokeForLogout(ctx context.Context, logout sessionports.Logout) (bool, error) {
-	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (bool, error) {
-		revoked, err := (&SessionRepository{Pool: sharedpg.BindTransaction(tx)}).Revoke(ctx, logout.SessionID, spec.SessionEndLogout, logout.At)
+	return sharedpg.InTransaction(ctx, r.Sessions.Pool, func(tx pgx.Tx) (bool, error) {
+		revoked, err := r.Sessions.revokeInTx(ctx, tx, logout.SessionID, spec.SessionEndLogout, logout.At)
 		if err != nil || !revoked {
 			return false, err
 		}

@@ -227,7 +227,8 @@ func (b *builder) oauthStores() oauth2.Module {
 }
 
 func (b *builder) authnStores() authentication.Module {
-	return authentication.NewPostgresModule(b.db, b.deps.DataKeys.FieldCipher(), idmanagement.UserWriterInTx)
+	return authentication.NewPostgresModule(b.db, b.deps.DataKeys.FieldCipher(), idmanagement.UserWriterInTx).
+		WithAccessRevocation(authentication.AccessRevocation{SessionTokens: oauth2.RevokeSessionTokensInTx, PasswordChanged: sharedsignals.RecordPasswordChangeInTx})
 }
 
 func (b *builder) fixtureClientID(tenantID, clientID string) string {
@@ -308,6 +309,8 @@ func WithAuthorizationCodeFlow() Option {
 		b.deps.Authentication.UserRiskRepo = authn.UserRiskRepo
 		b.deps.Authentication.TrustedDeviceRepo = authn.TrustedDeviceRepo
 		b.deps.Authentication.PasswordHistoryRepo = authn.PasswordHistoryRepo
+		b.deps.Authentication.PasswordChanges = authn.PasswordChanges
+		b.deps.Authentication.MfaEnrollmentBypassRepo = authn.MfaEnrollmentBypassRepo
 		b.stack.SessionStore = authn.SessionStore
 		b.stack.Sessions = authn.NewSessionManager()
 		b.deps.OAuth2.RequestStore = stores.RequestStore
@@ -576,7 +579,7 @@ func WithAccountApi() Option {
 // 発行済みトークンを無効と判定する。エポックの保存先が nil だと反応器は何もしない。
 func WithAgentRevocation() Option {
 	return func(b *builder) {
-		idmModule := idmanagement.NewPostgresModule(b.db)
+		idmModule := idmanagement.NewPostgresModule(b.db).WithStopRevocation(sharedsignals.RecordStopInTx)
 		b.stack.WorkloadIdentity = workloadidentity.NewPostgresModule(b.db)
 		b.stack.SharedSignals = sharedsignals.NewPostgresModule(b.db)
 		b.stack.Agents = idmModule.AgentRepo
@@ -749,7 +752,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 
 	keyStore := testing_keys.NewPostgresKeyStore(db)
 	tenants := tenancy.NewPostgresModule(db).TenantRepo
-	idmModule := idmanagement.NewPostgresModule(db)
+	idmModule := idmanagement.NewPostgresModule(db).WithStopRevocation(sharedsignals.RecordStopInTx)
 	const otherTenantID = "00000000-0000-4000-8000-000000000103"
 	provider, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {

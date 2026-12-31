@@ -32,6 +32,9 @@ type SessionStore interface {
 	// session" from "already revoked" without leaking other users' sessions.
 	FindOwned(ctx context.Context, sessionID, userID string) (*sessiondomain.LoginSession, error)
 
+	// Revoke は、理由が SessionEndReason.WithdrawsTokens なら、セッションで発行したトークンも一緒に失効させ、
+	// 片方だけの失効を確定しない。セッションが失効済みか掃除済みでも、トークンは失効させる。
+	//
 	// Revoke idempotently tombstones a session: the first call records
 	// revoked_at / revoke_reason, later calls (with any reason) are a no-op.
 	// revoked は、この呼び出しが未失効のセッションを失効させたときだけ true になる。
