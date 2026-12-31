@@ -71,6 +71,7 @@ import {
   UserSessionsSection,
   useUserGroups,
 } from './AdminUsersShared'
+import { UserProvisioningSection } from './UserProvisioningSection'
 import { UserRiskSection } from './UserRiskSection'
 
 // AdminUserDetailPage はユーザーの全情報を扱う専用詳細画面。右ペインの
@@ -456,6 +457,10 @@ export function AdminUserDetailPage({
               <div className="mt-5 border-t border-slate-200 pt-5">
                 <UserRequiredActionsSection user={user} busy={busy} />
               </div>
+            </Card>
+
+            <Card className="p-5">
+              <UserProvisioningSection key={`${user.id}:${user.updated_at}`} userID={user.id} />
             </Card>
 
             <Card className="p-5">

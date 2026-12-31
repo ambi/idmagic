@@ -28,7 +28,7 @@ const created = task('task-create')
 const updated = task('task-update', { operation: 'update' })
 
 // 詳細の応答は、行ごとに与えた Promise が決まるまで返さない。
-async function renderTasks(details: Record<string, Promise<Response>>) {
+async function renderTasks(details: Record<string, Promise<Response>>, initialTaskID?: string) {
   stubGlobal(
     'fetch',
     mock((input: RequestInfo | URL) => {
@@ -42,7 +42,9 @@ async function renderTasks(details: Record<string, Promise<Response>>) {
       return Promise.resolve(Response.json({}))
     }),
   )
-  await renderWithRouter(<TasksPanel csrfToken="csrf" applicationID="application-1" />)
+  await renderWithRouter(
+    <TasksPanel csrfToken="csrf" applicationID="application-1" initialTaskID={initialTaskID} />,
+  )
   await screen.findByText(t.operationUpdate)
   const table = within(screen.getByRole('table'))
   return {
@@ -84,4 +86,12 @@ it('ignores the details of a task that arrive after another task is selected', a
   expect(first).toHaveAttribute('aria-pressed', 'false')
   expect(second).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByText('timed out')).toBeInTheDocument()
+})
+
+//spec:covers REQ-PROVISIONING-023: リンクで指定されたタスクは、一覧に現れなくても詳細を示す
+it('shows the task named by the link even when the list does not contain it', async () => {
+  const linked = task('task-linked', { operation: 'deactivate', last_error: 'refused downstream' })
+  await renderTasks({ 'task-linked': Promise.resolve(Response.json(linked)) }, 'task-linked')
+  expect(await screen.findByText('refused downstream')).toBeInTheDocument()
+  expect(screen.getByText('task-linked')).toBeInTheDocument()
 })

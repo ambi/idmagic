@@ -68,6 +68,12 @@ FROM provisioning_remote_links WHERE connection_id=$1 AND source_type=$2 AND sou
 SELECT connection_id,tenant_id,source_type,source_id,remote_id,external_id,etag,active,last_synced_version,updated_at
 FROM provisioning_remote_links WHERE tenant_id=$1 AND connection_id=$2 AND source_type=$3 ORDER BY source_id;
 
+-- name: ListRemoteResourceLinksByUser :many
+SELECT connection_id,tenant_id,source_type,source_id,remote_id,external_id,etag,active,last_synced_version,updated_at
+FROM provisioning_remote_links
+WHERE tenant_id=sqlc.arg(tenant_id) AND connection_id = ANY(sqlc.arg(connection_ids)::text[]::uuid[])
+  AND source_type='user' AND source_id=sqlc.arg(user_id);
+
 -- name: DeleteRemoteResourceLink :exec
 DELETE FROM provisioning_remote_links WHERE connection_id=$1 AND source_type=$2 AND source_id=$3;
 
@@ -186,6 +192,16 @@ SELECT id, tenant_id, connection_id, source_type, source_id, source_version, ope
 FROM provisioning_tasks
 WHERE tenant_id=$1 AND connection_id=$2 AND source_type=$3 AND status <> 'succeeded'
 ORDER BY source_id, created_at;
+
+-- name: ListLatestUserStopTasks :many
+-- The latest deactivate or delete task of a user per connection, at or after since_version.
+SELECT DISTINCT ON (connection_id)
+  id, tenant_id, connection_id, source_type, source_id, source_version, operation, status, job_id, last_error, created_at, updated_at, completed_at
+FROM provisioning_tasks
+WHERE tenant_id=sqlc.arg(tenant_id) AND connection_id = ANY(sqlc.arg(connection_ids)::text[]::uuid[])
+  AND source_type='user' AND source_id=sqlc.arg(user_id)
+  AND source_version >= sqlc.arg(since_version) AND operation IN ('deactivate','delete')
+ORDER BY connection_id, source_version DESC;
 
 -- name: InsertProvisioningFullResync :exec
 INSERT INTO provisioning_full_resyncs (id, tenant_id, connection_id, status, total_tasks, succeeded_count, failed_count, started_at, completed_at)

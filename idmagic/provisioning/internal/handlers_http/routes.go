@@ -25,6 +25,8 @@ type Deps struct {
 
 	ConnectionRepo  provisioningports.ProvisioningConnectionRepository
 	TaskRepo        provisioningports.ProvisioningTaskRepository
+	LinkRepo        provisioningports.RemoteResourceLinkRepository
+	ApplicationRepo appports.ApplicationRepository
 	AssignmentRepo  appports.AssignmentRepository
 	UserRepo        userports.UserRepository
 	GroupRepo       groupports.GroupRepository
@@ -36,6 +38,13 @@ func (d Deps) adminDeps() provisioningusecases.AdminDeps {
 		ConnectionRepo: d.ConnectionRepo, TaskRepo: d.TaskRepo,
 		AssignmentRepo: d.AssignmentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo,
 		NewTargetClient: d.NewTargetClient, Emit: d.Emit,
+	}
+}
+
+func (d Deps) userProvisioningDeps() provisioningusecases.UserProvisioningDeps {
+	return provisioningusecases.UserProvisioningDeps{
+		ConnectionRepo: d.ConnectionRepo, TaskRepo: d.TaskRepo, LinkRepo: d.LinkRepo,
+		ApplicationRepo: d.ApplicationRepo, AssignmentRepo: d.AssignmentRepo, UserRepo: d.UserRepo,
 	}
 }
 
@@ -55,4 +64,5 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/applications/:id/provisioning/tasks/:task_id", d.handleGetTask)
 	g.POST("/api/admin/v1/applications/:id/provisioning/tasks/:task_id/retry", d.handleRetryTask)
 	g.GET("/api/admin/v1/provisioning/connections", d.handleListTenantConnections)
+	g.GET("/api/admin/v1/users/:sub/provisioning", d.handleGetUserProvisioning)
 }

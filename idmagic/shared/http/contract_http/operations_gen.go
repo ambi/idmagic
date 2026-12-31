@@ -4079,6 +4079,25 @@ func (GetUserProfile) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
+// GetUserProvisioning は操作 GetUserProvisioning が宣言した状態コードの応答だけを書く。
+type GetUserProvisioning struct{}
+
+func (GetUserProvisioning) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetUserProvisioning) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (GetUserProvisioning) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (GetUserProvisioning) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 // GetUserRisk は操作 GetUserRisk が宣言した状態コードの応答だけを書く。
 type GetUserRisk struct{}
 

@@ -538,7 +538,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	d.Sourcing.Register(g, d.Deps, authenticator, d.IdManagement.UserRepo, d.IdManagement.GroupRepo, d.Emit, apiTokenService,
 		d.OAuth2.ClientAssertionReplayStore)
 
-	d.Provisioning.Register(g, d.Deps, authenticator, d.Application.AssignmentRepo, d.IdManagement.UserRepo, d.IdManagement.GroupRepo, d.ProvisioningTargetClientFactory)
+	d.Provisioning.Register(g, d.Deps, authenticator, d.Application.Repo, d.Application.AssignmentRepo, d.IdManagement.UserRepo, d.IdManagement.GroupRepo, d.ProvisioningTargetClientFactory)
 }
 
 // accountConsentExport は、同意の保存型を本人データに含める表示値へ写す。

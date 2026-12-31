@@ -37,11 +37,12 @@ func (r *lifecycleRun) startFullResyncOverHTTP() {
 		ID: rows.ID("resync-admin"), TenantID: r.h.tenantID, PreferredUsername: "resync-admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
+	applications := apps.Module(rows.Isolated(r.h.t))
 	e := echo.New()
 	e.HTTPErrorHandler = support.ErrorHandler(nil, nil)
 	r.module.Register(e.Group("", testing_tenant.ResolveDefault), support.Deps{Issuer: "http://idp.test", Emit: r.emit},
 		&support.Authenticator{Principals: idmanagement.Module{UserRepo: r.h.userRepo}.Principals(), Sessions: authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}.SessionAuthentications()},
-		apps.Module(rows.Isolated(r.h.t)).AssignmentRepo, r.h.userRepo, r.h.groupRepo, provisioning.NewTargetClient)
+		applications.Repo, applications.AssignmentRepo, r.h.userRepo, r.h.groupRepo, provisioning.NewTargetClient)
 
 	const csrf = "csrf-token"
 	req := httptest.NewRequest(http.MethodPost, "/api/admin/v1/applications/"+r.h.connectionID+"/provisioning/full-resync", http.NoBody)

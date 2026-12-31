@@ -127,7 +127,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：233
+経路の数：234
 
 | 経路 | メソッド |
 | --- | --- |
@@ -312,6 +312,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/users/{sub}/enable` | POST |
 | `/api/admin/v1/users/{sub}/groups` | GET |
 | `/api/admin/v1/users/{sub}/mfa-enrollment-bypass` | DELETE, POST |
+| `/api/admin/v1/users/{sub}/provisioning` | GET |
 | `/api/admin/v1/users/{sub}/required-actions` | POST |
 | `/api/admin/v1/users/{sub}/required-actions/{action}` | DELETE |
 | `/api/admin/v1/users/{sub}/restore` | POST |

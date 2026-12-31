@@ -11,6 +11,9 @@ import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
 export const Route = createFileRoute('/admin/applications_/$applicationId/provisioning')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.task === 'string' && search.task ? { task: search.task } : {}),
+  }),
   loader: async ({ location, params }) => {
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
     const [detail, groups] = await Promise.all([
@@ -39,9 +42,10 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/provis
 
 function AdminApplicationProvisioningRoute() {
   const data = Route.useLoaderData()
+  const { task } = Route.useSearch()
   return (
     <PageMarker kind="admin-application-provisioning">
-      <AdminApplicationProvisioningPage {...data} />
+      <AdminApplicationProvisioningPage {...data} initialTaskID={task} />
     </PageMarker>
   )
 }

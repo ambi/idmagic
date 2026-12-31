@@ -129,11 +129,11 @@ func (m Module) JobHandlerDeps(
 
 // Register registers the Application-detail "provisioning" subroute and the
 // tenant-wide aggregate view (docs/modules/provisioning/ §設定の置き場所).
-func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *support.Authenticator, assignmentRepo appports.AssignmentRepository, userRepo userports.UserRepository, groupRepo groupports.GroupRepository, newClient TargetClientFactory) {
+func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *support.Authenticator, applicationRepo appports.ApplicationRepository, assignmentRepo appports.AssignmentRepository, userRepo userports.UserRepository, groupRepo groupports.GroupRepository, newClient TargetClientFactory) {
 	provisioninghttp.RegisterRoutes(g, provisioninghttp.Deps{
 		Deps: deps, Authenticator: authenticator,
-		ConnectionRepo: m.ConnectionRepo, TaskRepo: m.TaskRepo,
-		AssignmentRepo: assignmentRepo, UserRepo: userRepo, GroupRepo: groupRepo,
+		ConnectionRepo: m.ConnectionRepo, TaskRepo: m.TaskRepo, LinkRepo: m.RemoteLinkRepo,
+		ApplicationRepo: applicationRepo, AssignmentRepo: assignmentRepo, UserRepo: userRepo, GroupRepo: groupRepo,
 		NewTargetClient: newClient,
 	})
 }

@@ -196,6 +196,7 @@ var generatedOperations = map[string]Operation{
 	"GetTenantUserAttributeSchema": {Method: "GET", Path: "/api/admin/v1/tenant/user-attribute-schema", Deprecated: false, ApiTokenScopes: []string{"settings:read"}},
 	"GetUserExport": {Method: "GET", Path: "/api/admin/v1/users/exports/{export_id}", Deprecated: false, ApiTokenScopes: []string{"users:read"}},
 	"GetUserProfile": {Method: "GET", Path: "/api/account/v1/profile", Deprecated: false, ApiTokenScopes: nil},
+	"GetUserProvisioning": {Method: "GET", Path: "/api/admin/v1/users/{user_id}/provisioning", Deprecated: false, ApiTokenScopes: []string{"provisioning:read"}},
 	"GetUserRisk": {Method: "GET", Path: "/api/admin/v1/users/{user_id}/risk", Deprecated: false, ApiTokenScopes: []string{"users:read"}},
 	"GetWagProvider": {Method: "GET", Path: "/api/admin/v1/workload-identity/wag-providers/{provider_id}", Deprecated: false, ApiTokenScopes: []string{"workload-identity:read"}},
 	"GetWagSettings": {Method: "GET", Path: "/api/admin/v1/workload-identity/wag-settings", Deprecated: false, ApiTokenScopes: []string{"workload-identity:read"}},

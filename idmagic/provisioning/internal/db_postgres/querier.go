@@ -27,6 +27,8 @@ type Querier interface {
 	InsertProvisioningScheduledDeprovision(ctx context.Context, arg InsertProvisioningScheduledDeprovisionParams) (int64, error)
 	InsertProvisioningTask(ctx context.Context, arg InsertProvisioningTaskParams) (string, error)
 	ListDueProvisioningScheduledDeprovisions(ctx context.Context, arg ListDueProvisioningScheduledDeprovisionsParams) ([]*ProvisioningScheduledDeprovision, error)
+	// The latest deactivate or delete task of a user per connection, at or after since_version.
+	ListLatestUserStopTasks(ctx context.Context, arg ListLatestUserStopTasksParams) ([]*ProvisioningTask, error)
 	ListProvisioningConnectionsByTenant(ctx context.Context, tenantID string) ([]*ListProvisioningConnectionsByTenantRow, error)
 	ListProvisioningTasksByConnection(ctx context.Context, arg ListProvisioningTasksByConnectionParams) ([]*ProvisioningTask, error)
 	ListProvisioningTasksByConnectionAndStatus(ctx context.Context, arg ListProvisioningTasksByConnectionAndStatusParams) ([]*ProvisioningTask, error)
@@ -38,6 +40,7 @@ type Querier interface {
 	ListProvisioningTasksByConnectionPageAfter(ctx context.Context, arg ListProvisioningTasksByConnectionPageAfterParams) ([]*ProvisioningTask, error)
 	ListProvisioningTasksByConnectionPageBefore(ctx context.Context, arg ListProvisioningTasksByConnectionPageBeforeParams) ([]*ProvisioningTask, error)
 	ListRemoteResourceLinksByConnection(ctx context.Context, arg ListRemoteResourceLinksByConnectionParams) ([]*ProvisioningRemoteLink, error)
+	ListRemoteResourceLinksByUser(ctx context.Context, arg ListRemoteResourceLinksByUserParams) ([]*ProvisioningRemoteLink, error)
 	ListTenantsWithActiveProvisioningConnections(ctx context.Context) ([]string, error)
 	ListUnenqueuedProvisioningTasks(ctx context.Context, arg ListUnenqueuedProvisioningTasksParams) ([]*ProvisioningTask, error)
 	// インクリメンタル同期が User ごとに読む、確定していないか失敗したプロビジョニングタスク。

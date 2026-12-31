@@ -70,12 +70,12 @@ func newProvisioningServer(t *testing.T, module provisioning.Module) provisionin
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 	}
 	idm := idmanagement.NewPostgresModule(db)
-	assignments := apps.Module(db).AssignmentRepo
+	applications := apps.Module(db)
 	hostTenant, pathTenant := tenants.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
 	return provisioningServer{
 		Module: module, Identities: identities,
 		Echo: testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
-			module.Register(g, deps, authenticator, assignments, idm.UserRepo, idm.GroupRepo, provisioning.NewTargetClient)
+			module.Register(g, deps, authenticator, applications.Repo, applications.AssignmentRepo, idm.UserRepo, idm.GroupRepo, provisioning.NewTargetClient)
 		}),
 	}
 }

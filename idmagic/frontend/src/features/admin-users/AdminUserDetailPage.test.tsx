@@ -55,6 +55,7 @@ describe('AdminUserDetailPage', () => {
         )
       }
       if (url.includes('/sessions')) return Promise.resolve(response(200, { sessions: [] }))
+      if (url.endsWith('/provisioning')) return Promise.resolve(response(200, { connections: [] }))
       return Promise.resolve(response(401, { error: 'invalid_token' }))
     })
     stubGlobal('fetch', fetcher)
@@ -128,6 +129,8 @@ describe('AdminUserDetailPage', () => {
           )
         }
         if (url.includes('/sessions')) return Promise.resolve(response(200, { sessions: [] }))
+        if (url.endsWith('/provisioning'))
+          return Promise.resolve(response(200, { connections: [] }))
         return Promise.resolve(response(200, user))
       }),
     )
@@ -173,6 +176,9 @@ describe('AdminUserDetailPage', () => {
         }
         if (url.includes('/sessions')) {
           return Promise.resolve(response(200, { sessions: [] }))
+        }
+        if (url.endsWith('/provisioning')) {
+          return Promise.resolve(response(200, { connections: [] }))
         }
         return Promise.resolve(response(200, user))
       }),

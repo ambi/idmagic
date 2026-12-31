@@ -16,7 +16,7 @@
 
 #### REQ-PROVISIONING-001 管理 API クライアントは Provisioning スコープの範囲でだけ接続とプロビジョニングタスクを操作できる
 
-- `provisioning:read` のスコープの API アクセストークンで呼び出されたとき、Provisioning は、アプリケーションの接続とテナントの接続の一覧の参照だけを許可する。
+- `provisioning:read` のスコープの API アクセストークンで呼び出されたとき、Provisioning は、アプリケーションの接続、テナントの接続の一覧と、ユーザーのプロビジョニングの状況の参照だけを許可する。
 - `provisioning:write` のスコープの API アクセストークンで呼び出されたとき、Provisioning は、接続の変更とプロビジョニングタスクの操作だけを許可する。
 - `provisioning:write` を持たないトークンで接続の変更かプロビジョニングタスクの操作を要求された場合、Provisioning は、403 と `insufficient_scope` で拒否し、接続とタスクを変えない。
 - 別のテナントで発行したトークンを提示された場合、Provisioning は、401 と `invalid_token` で拒否する。
