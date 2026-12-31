@@ -109,7 +109,7 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 		TenantRepo:            tenantRepo,
 		TestNotificationActor: testNotificationActors(userRepo),
 		QuotaRepo:             tenancy.NewQuotaRepository(rows.EmptyDB(t)),
-		KeyProvisioner:        postgresSigningKeys(t),
+		TenantCreator:         tenancy.TenantCreatorOn(rows.EmptyDB(t))(postgresSigningKeys(t)),
 	}
 	if opts.failQuotaSave {
 		deps.QuotaRepo = quotaSaveFailingRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.EmptyDB(t))}

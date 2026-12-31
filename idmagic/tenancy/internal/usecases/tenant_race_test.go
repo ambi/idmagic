@@ -73,7 +73,7 @@ func TestTenantOperationsKeepAConcurrentChange(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-			tenant, err := Create(ctx, repo, &recordingKeys{}, "acme", "Acme", now)
+			tenant, err := Create(ctx, repo, creatorFor(repo), "acme", "Acme", now)
 			if err != nil {
 				t.Fatal(err)
 			}

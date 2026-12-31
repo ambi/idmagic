@@ -34,13 +34,14 @@ func (n *ownerNotifications) NotifyGroupMutation(_ context.Context, _, _ string,
 func scimOwnerWrites(t *testing.T) (*scimusecases.Usecases, *[]string, *ownerNotifications, tenantports.QuotaRepository) {
 	t.Helper()
 	identity := idmanagement.NewPostgresModule(rows.Isolated(t))
-	refs := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
+	source := sourcing.NewPostgresModule(rows.Isolated(t))
+	refs := source.ScimRepo
 	notifications := &ownerNotifications{}
 	identity.ProvisioningNotifier, identity.GroupProvisioningNotifier = notifications, notifications
 	quota := tenancy.NewQuotaRepository(rows.Isolated(t))
 	var events []string
 	emit := func(event spec.DomainEvent) { events = append(events, event.EventType()) }
-	writes := sourcingdeps.NewWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: quota}, sourcing.Module{ScimRepo: refs}, emit)
+	writes := sourcingdeps.NewWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: quota}, source, emit)
 	u := scimusecases.NewUsecases(refs, identity.UserRepo, identity.GroupRepo, scimUserLifecycle(identity.UserRepo), emit, writes)
 	return u, &events, notifications, quota
 }

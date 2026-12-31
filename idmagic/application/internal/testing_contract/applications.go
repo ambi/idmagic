@@ -207,8 +207,14 @@ func applicationRemoveCategory(t *testing.T, f Fixture) {
 	app := newApplication(f, "Categorized")
 	app.CategoryIDs = []string{f.CategoryA, f.CategoryB}
 	saveApplication(t, f, app)
-	if err := f.Applications.RemoveCategory(context.Background(), f.TenantA, f.CategoryA); err != nil {
-		t.Fatalf("RemoveCategory: %v", err)
+	if err := f.Categories.Delete(context.Background(), f.TenantB, f.CategoryA); err != nil {
+		t.Fatalf("別のテナントの Delete: %v", err)
+	}
+	if got := findApplication(t, f, f.TenantA, app.ID); got == nil || !slices.Equal(got.CategoryIDs, app.CategoryIDs) {
+		t.Fatalf("別のテナントの削除の後のアプリケーション = %+v", got)
+	}
+	if err := f.Categories.Delete(context.Background(), f.TenantA, f.CategoryA); err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
 	if got := findApplication(t, f, f.TenantA, app.ID); got == nil || !slices.Equal(got.CategoryIDs, []string{f.CategoryB}) {
 		t.Fatalf("カテゴリを外したアプリケーション = %+v", got)

@@ -207,7 +207,30 @@ type CreateGroupInput struct {
 }
 
 func CreateGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput) (*groupdomain.Group, error) {
-	return createGroup(ctx, deps, in, "")
+	return createGroup(ctx, deps, in, "", nil)
+}
+
+// CreateDynamicGroup は、動的グループと、その無効な最初の規則を一緒に作る。
+func CreateDynamicGroup(ctx context.Context, deps AdminGroupDeps, rules DynamicGroupDeps, in CreateGroupInput, expression string) (*groupdomain.Group, error) {
+	defs, err := effectiveRuleDefs(ctx, rules, tenantports.TenantID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	compiled, err := groupdomain.CompileDynamicGroupRule(expression, defs)
+	if err != nil {
+		return nil, errors.Join(ErrInvalidDynamicGroupRule, err)
+	}
+	rule := &groupdomain.DynamicGroupRule{Expression: expression, ReferencedAttributes: compiled.References(), Version: 1}
+	group, err := createGroup(ctx, deps, in, "", rule)
+	if err != nil {
+		return nil, err
+	}
+	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicGroupRuleUpdated{
+		At: rule.UpdatedAt, TenantID: group.TenantID, ActorUserID: in.ActorUserID, GroupID: group.ID, RuleVersion: rule.Version,
+	}); err != nil {
+		return nil, err
+	}
+	return group, nil
 }
 
 // CreateSeedGroup は HTTP の入力に固定 ID を公開せず、共通の作成操作へ渡す。
@@ -225,11 +248,12 @@ func CreateSeedGroup(ctx context.Context, deps AdminGroupDeps, group *groupdomai
 	_, err = createGroup(ctx, deps, CreateGroupInput{
 		ActorUserID: "seed", Name: group.Name, Description: group.Description, Email: group.Email,
 		Attributes: group.Attributes, Roles: group.Roles, MembershipType: group.MembershipType, Now: group.CreatedAt,
-	}, group.ID)
+	}, group.ID, nil)
 	return err
 }
 
-func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, id string) (*groupdomain.Group, error) {
+// createGroup は Group を作る。rule があれば、作る Group と時刻を rule に埋めて、一緒に保存する。
+func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, id string, rule *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
 	tenantID := tenantports.TenantID(ctx)
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
@@ -283,12 +307,20 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 	if err := group.Validate(); err != nil {
 		return nil, err
 	}
+	save := func() error { return deps.GroupRepo.Create(ctx, group) }
+	if rule != nil {
+		rule.TenantID, rule.GroupID, rule.CreatedAt, rule.UpdatedAt = tenantID, id, now, now
+		if err := rule.Validate(); err != nil {
+			return nil, errors.Join(ErrInvalidDynamicGroupRule, err)
+		}
+		save = func() error { return deps.GroupRepo.CreateDynamic(ctx, group, rule) }
+	}
 	reservation, err := idmusecases.ReserveQuotaAndAudit(ctx, deps.QuotaRepo, deps.Emit, tenantID, tenancydomain.ResourceGroups, now)
 	if err != nil {
 		return nil, err
 	}
 	defer reservation.Release(ctx)
-	if err := deps.GroupRepo.Create(ctx, group); err != nil {
+	if err := save(); err != nil {
 		return nil, err
 	}
 	reservation.Keep()

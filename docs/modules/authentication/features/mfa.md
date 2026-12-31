@@ -33,6 +33,7 @@
 - MFA の強制の開始の後、未消費、未失効、期限内の登録の許可（`MfaEnrollmentBypass`）を持つ未登録の User が正しいパスワードを送ったとき、Authentication は、許可を消費し、同じログインセッションを `pending_purpose=Enrollment` の未完了の状態にし、`MfaEnrollmentRequired` と `MfaEnrollmentBypassConsumed` を発行し、登録の専用の画面へ進ませる。
 - 登録の途中の User が TOTP のシークレットに対する正しいコードで登録を確定したとき、Authentication は、認証の要素を保存し、同じログインセッションの `amr` に `otp` を加えて保留を解き、`MfaEnrollmentCompleted` と `UserAuthenticated` を発行し、元の認可のトランザクションを続けさせる。
 - 管理者が未登録の User に登録の許可を発行したとき、Authentication は、201 と許可を返し、`MfaEnrollmentBypassIssued` を発行する。
+- 有効な登録の許可を持つ User に管理者が許可を発行し直したとき、Authentication は、以前の許可の取り消しと新しい許可の保存を一緒に確定し、途中で失敗すると以前の許可を有効なまま残す。
 - 管理者が登録の許可を取り消したとき、Authentication は、204 を返し、`MfaEnrollmentBypassRevoked` を発行する。
 - 登録の許可が期限を過ぎたとき、Authentication は、`MfaEnrollmentBypassExpired` を発行し、その許可を使わせない。
 - MFA の強制の開始の後、登録の許可がないか、取り消されたか、消費されたか、期限を過ぎた未登録の User が正しいパスワードを送った場合、Authentication は、ログインを完了させずにアクセスを拒否する。

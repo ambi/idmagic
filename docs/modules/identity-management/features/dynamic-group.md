@@ -64,6 +64,7 @@
 #### REQ-IDMANAGEMENT-066 規則の保存と有効化はバージョンを一つ進め、有効な規則の保存と有効化は全件の再評価を予約する
 
 - 管理者が初めて規則を保存したとき、IdManagement は、バージョンを 1 とする無効な規則を作り、`DynamicGroupRuleUpdated` を発行する。
+- 管理者が規則を付けて動的グループを作成したとき、IdManagement は、Group と無効な規則を一緒に確定し、途中で失敗するとどちらも残さない。
 - 管理者が式を保存したとき、IdManagement は、バージョンを一つ進め、保存前の有効か無効かを引き継ぎ、`DynamicGroupRuleUpdated` を発行する。
 - 管理者が無効な規則を有効化したとき、IdManagement は、バージョンを一つ進め、`DynamicGroupRuleEnabled` を発行する。
 - 規則が有効な間、管理者が式を保存したとき、IdManagement は、全件の再評価を予約する。

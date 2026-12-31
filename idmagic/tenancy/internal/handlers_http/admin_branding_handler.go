@@ -147,7 +147,7 @@ func (d Deps) handleUploadBrandingAsset(c *echo.Context) error {
 		return err
 	}
 	assetURL := support.TenantRoute(c, "/tenant-branding-assets/"+string(kind)+"/"+objectKey)
-	branding, err := tenancyusecases.UploadBrandingAsset(c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, tenancyusecases.UploadBrandingAssetInput{
+	branding, err := tenancyusecases.UploadBrandingAsset(c.Request().Context(), d.BrandingRepo, actor.TenantID, tenancyusecases.UploadBrandingAssetInput{
 		Kind: kind, ObjectKey: objectKey, Data: data, URL: assetURL, Now: clock.Now(),
 	})
 	if body, ok := brandingRejected(err); ok {
@@ -178,7 +178,7 @@ func (d Deps) handleDeleteBrandingAsset(c *echo.Context) error {
 		return r.Status400(c, problemInvalidBrandingAssetKind)
 	}
 	branding, err := tenancyusecases.DeleteBrandingAsset(
-		c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, kind, clock.Now(),
+		c.Request().Context(), d.BrandingRepo, actor.TenantID, kind, clock.Now(),
 	)
 	if body, ok := brandingRejected(err); ok {
 		return r.Status400(c, body)

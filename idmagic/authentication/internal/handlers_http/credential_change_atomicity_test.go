@@ -11,6 +11,7 @@ import (
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -76,7 +77,7 @@ func TestCredentialChangesAreCommittedWithTheirDeviceRevocation(t *testing.T) {
 				}
 				before = fixture.credentialState(t)
 
-				restore := pgstore.RefuseWrites(t, "UPDATE", refused)
+				restore := testing_rows.RefuseWrites(t, pgstore.DB(t), "UPDATE", refused)
 				if failed := fixture.send(t, request); failed.Code != http.StatusInternalServerError {
 					t.Fatalf("status=%d body=%s, want 500", failed.Code, failed.Body.String())
 				}

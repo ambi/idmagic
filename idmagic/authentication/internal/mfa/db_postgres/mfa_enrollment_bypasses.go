@@ -15,13 +15,25 @@ type MfaEnrollmentBypassRepository struct{ Pool sharedpg.DB }
 
 func (r *MfaEnrollmentBypassRepository) queries() *Queries { return New(r.Pool) }
 
-func (r *MfaEnrollmentBypassRepository) Create(ctx context.Context, bypass *mfadomain.MfaEnrollmentBypass) error {
+func (r *MfaEnrollmentBypassRepository) Issue(ctx context.Context, bypass *mfadomain.MfaEnrollmentBypass) (*mfadomain.MfaEnrollmentBypass, error) {
 	if err := bypass.Validate(); err != nil {
-		return err
+		return nil, err
 	}
-	return r.queries().CreateMfaEnrollmentBypass(ctx, CreateMfaEnrollmentBypassParams{
-		ID: bypass.ID, TenantID: bypass.TenantID, UserID: bypass.UserID, IssuedBy: bypass.IssuedBy,
-		IssuedAt: bypass.IssuedAt, ExpiresAt: bypass.ExpiresAt,
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*mfadomain.MfaEnrollmentBypass, error) {
+		bound := &MfaEnrollmentBypassRepository{Pool: sharedpg.BindTransaction(tx)}
+		closed, err := bound.ExpireOpen(ctx, bypass.TenantID, bypass.UserID, bypass.IssuedAt)
+		if err != nil {
+			return nil, err
+		}
+		if closed == nil {
+			if closed, err = bound.RevokeActive(ctx, bypass.TenantID, bypass.UserID, bypass.IssuedAt); err != nil {
+				return nil, err
+			}
+		}
+		return closed, bound.queries().CreateMfaEnrollmentBypass(ctx, CreateMfaEnrollmentBypassParams{
+			ID: bypass.ID, TenantID: bypass.TenantID, UserID: bypass.UserID, IssuedBy: bypass.IssuedBy,
+			IssuedAt: bypass.IssuedAt, ExpiresAt: bypass.ExpiresAt,
+		})
 	})
 }
 

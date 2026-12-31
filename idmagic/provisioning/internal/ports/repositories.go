@@ -120,6 +120,9 @@ type ProvisioningTaskRepository interface {
 
 	// フル同期は対象のプロビジョニングタスクを数えて完了を判定するため、プロビジョニングタスクと同じリポジトリが持つ。
 
+	// StartFullResync は、running のフル同期、その対象のプロビジョニングタスク、接続の最後のフル同期の時刻を一緒に確定し、
+	// 作ったタスクの数を返す。どれかを保存できなければ、何も残さない。
+	StartFullResync(ctx context.Context, r *provisioningdomain.FullResync, tasks []*provisioningdomain.ProvisioningTask) (created int, err error)
 	// SaveFullResync は running のフル同期を保存する。
 	SaveFullResync(ctx context.Context, r *provisioningdomain.FullResync) error
 	// SaveFullResyncTask は d を挿入し、同じ文でフル同期へ関連付ける。

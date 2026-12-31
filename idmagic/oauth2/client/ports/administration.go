@@ -56,8 +56,8 @@ type ClientAdministration interface {
 	RevokeSecret(ctx context.Context, in RevokeClientSecretInput) (*RevokeClientSecretResult, error)
 	UpdateClaims(ctx context.Context, tenantID, clientID string, in ClientClaimUpdate) error
 	// DeleteForApplication は、カタログが所有するクライアントを Application の削除の後に消す。
-	DeleteForApplication(ctx context.Context, tenantID, clientID string) error
-	DeleteForApplicationWithState(ctx context.Context, tenantID, clientID string) (int, error)
+	// 一緒に消した同意の件数を返す。
+	DeleteForApplication(ctx context.Context, tenantID, clientID string) (int, error)
 }
 
 type ClientClaimUpdate struct {

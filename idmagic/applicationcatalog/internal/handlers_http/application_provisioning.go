@@ -26,7 +26,6 @@ import (
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
 
@@ -168,33 +167,14 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 			if uri := strings.TrimSpace(req.JwksURI); uri != "" {
 				registration.JwksURI = &uri
 			}
-			result, err := d.Clients.Create(ctx, clientports.CreateAdminOAuth2ClientInput{
-				ActorUserID:  actor.ID,
-				Registration: registration,
-				Now:          now,
+			return d.createClientApplication(c, r, req, appdomain.ApplicationFederated, clientports.CreateAdminOAuth2ClientInput{
+				ActorUserID: actor.ID, Registration: registration, Now: now,
 			})
-			if invalid, ok := invalidClientMetadata(err); ok {
-				return r.Status400(c, invalid)
-			}
-			if err != nil {
-				return err
-			}
-			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationFederated,
-				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: result.Client.ClientID})
-			if invalid, ok := invalidApplicationRequest(err); ok {
-				return r.Status400(c, invalid)
-			}
-			if err != nil {
-				return err
-			}
-			return r.Status201(c, contract.JSON(createdApplication{
-				Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), ClientID: &result.Client.ClientID, ClientSecret: &result.ClientSecret,
-			}))
 
 		case "service":
 			// M2M / サービスクライアント (client_credentials)。redirect を持たず、ポータルにも
 			// 出さない service kind の Application として登録する (Okta の API Services 相当)。
-			result, err := d.Clients.Create(ctx, clientports.CreateAdminOAuth2ClientInput{
+			return d.createClientApplication(c, r, req, appdomain.ApplicationService, clientports.CreateAdminOAuth2ClientInput{
 				ActorUserID: actor.ID,
 				Registration: clientports.RegisterClientInput{
 					ClientName: req.Name, ClientType: spec.ClientConfidential,
@@ -203,23 +183,6 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 				},
 				Now: now,
 			})
-			if invalid, ok := invalidClientMetadata(err); ok {
-				return r.Status400(c, invalid)
-			}
-			if err != nil {
-				return err
-			}
-			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationService,
-				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: result.Client.ClientID})
-			if invalid, ok := invalidApplicationRequest(err); ok {
-				return r.Status400(c, invalid)
-			}
-			if err != nil {
-				return err
-			}
-			return r.Status201(c, contract.JSON(createdApplication{
-				Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), ClientID: &result.Client.ClientID, ClientSecret: &result.ClientSecret,
-			}))
 
 		case "wsfed":
 			if strings.TrimSpace(req.Wtrealm) == "" || len(req.ReplyURLs) == 0 {
@@ -228,24 +191,30 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 			if d.RelyingParties == nil {
 				return r.Status400(c, contract.Problem("invalid_request", "WS-Federation is unavailable."))
 			}
-			if err := d.RelyingParties.CreateForApplication(ctx, wsfedports.CreateApplicationRelyingPartyInput{
-				TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, DisplayName: req.Name, ReplyURLs: req.ReplyURLs,
-				NameIDFormat: req.NameIDFormat, NameIDSource: req.NameIDSource, Now: now,
-			}); err != nil {
-				if errors.Is(err, wsfedports.ErrRelyingPartyAlreadyRegistered) {
-					return r.Status409(c, problemProtocolAlreadyRegistered)
+			tenantID := support.RequestTenantID(c)
+			var app *appdomain.Application
+			err := d.createTogether(ctx, func(bound Deps) error {
+				if err := bound.RelyingParties.CreateForApplication(ctx, wsfedports.CreateApplicationRelyingPartyInput{
+					TenantID: tenantID, Wtrealm: req.Wtrealm, DisplayName: req.Name, ReplyURLs: req.ReplyURLs,
+					NameIDFormat: req.NameIDFormat, NameIDSource: req.NameIDSource, Now: now,
+				}); err != nil {
+					return err
 				}
+				var err error
+				app, err = bound.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationFederated,
+					appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: req.Wtrealm})
 				return err
+			})
+			if errors.Is(err, wsfedports.ErrRelyingPartyAlreadyRegistered) {
+				return r.Status409(c, problemProtocolAlreadyRegistered)
 			}
-			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationFederated,
-				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: req.Wtrealm})
 			if invalid, ok := invalidApplicationRequest(err); ok {
 				return r.Status400(c, invalid)
 			}
 			if err != nil {
 				return err
 			}
-			return r.Status201(c, contract.JSON(createdApplication{Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app)}))
+			return r.Status201(c, contract.JSON(createdApplication{Application: d.buildApplicationResponse(ctx, tenantID, app)}))
 
 		case "saml":
 			if strings.TrimSpace(req.EntityID) == "" || len(req.ACSURLs) == 0 {
@@ -278,10 +247,29 @@ func (d Deps) createMetadataDocumentApplication(c *echo.Context, r contract.Crea
 			return r.Status400(c, contract.Problem("invalid_request", "client_id_metadata_document is only accepted for OIDC and cannot be combined with other client metadata fields."))
 		}
 	}
-	ctx := c.Request().Context()
-	result, err := d.Clients.Create(ctx, clientports.CreateAdminOAuth2ClientInput{
+	return d.createClientApplication(c, r, req, appdomain.ApplicationFederated, clientports.CreateAdminOAuth2ClientInput{
 		ActorUserID: actorID, ClientIDMetadataDocument: req.ClientIDMetadataDocument,
 		Registration: clientports.RegisterClientInput{Scope: nonEmpty(req.Scope, defaultOIDCScope)}, Now: now,
+	})
+}
+
+// createClientApplication は、OAuth2 のクライアントと、それと関連付けた kind の Application を一緒に作り、201 の応答を書く。
+// Client ID Metadata Document のクライアントはシークレットを持たないので、応答に client_secret を含めない。
+func (d Deps) createClientApplication(
+	c *echo.Context, r contract.CreateAdminApplication, req createApplicationRequest,
+	kind appdomain.ApplicationKind, in clientports.CreateAdminOAuth2ClientInput,
+) error {
+	ctx := c.Request().Context()
+	var app *appdomain.Application
+	var registered *clientports.RegisterClientResult
+	err := d.createTogether(ctx, func(bound Deps) error {
+		var err error
+		if registered, err = bound.Clients.Create(ctx, in); err != nil {
+			return err
+		}
+		app, err = bound.createCatalogApp(ctx, in.ActorUserID, req, in.Now, kind,
+			appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: registered.Client.ClientID})
+		return err
 	})
 	if invalid, ok := invalidClientMetadata(err); ok {
 		return r.Status400(c, invalid)
@@ -289,37 +277,22 @@ func (d Deps) createMetadataDocumentApplication(c *echo.Context, r contract.Crea
 	if errors.Is(err, clientports.ErrClientAlreadyRegistered) {
 		return r.Status409(c, contract.Problem("protocol_already_registered", "A client with this identifier already exists."))
 	}
+	if invalid, ok := invalidApplicationRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
 	if err != nil {
 		return err
 	}
-	client := result.Client
-	app, err := d.createCatalogApp(ctx, actorID, req, now, appdomain.ApplicationFederated,
-		appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: client.ClientID})
-	if err != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if app != nil {
-			return errors.Join(err, appusecases.DeleteApplication(cleanupCtx, d.applicationDeps(), actorID, app.ID, now))
-		}
-		if cleanupErr := d.Clients.DeleteForApplication(cleanupCtx, client.TenantID, client.ClientID); cleanupErr != nil {
-			return errors.Join(err, cleanupErr)
-		}
-		if d.QuotaRepo != nil {
-			if cleanupErr := d.QuotaRepo.Decrement(cleanupCtx, client.TenantID, tenancydomain.ResourceOAuth2Clients, 1); cleanupErr != nil {
-				return errors.Join(err, cleanupErr)
-			}
-		}
-		if invalid, ok := invalidApplicationRequest(err); ok {
-			return r.Status400(c, invalid)
-		}
-		return err
+	created := createdApplication{
+		Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), ClientID: &registered.Client.ClientID,
 	}
-	return r.Status201(c, contract.JSON(createdApplication{
-		Application: d.buildApplicationResponse(ctx, client.TenantID, app), ClientID: &client.ClientID,
-	}))
+	if in.ClientIDMetadataDocument == nil {
+		created.ClientSecret = &registered.ClientSecret
+	}
+	return r.Status201(c, contract.JSON(created))
 }
 
-// createSAMLApplication は、Saml に SP を作らせてから、その SP と関連付けた federated の Application を作り、
+// createSAMLApplication は、Saml の SP と、それと関連付けた federated の Application を一緒に作り、
 // 汎用の作成と同じ 201 の応答を書く。SP の名前は sp.DisplayName をアプリケーションの名前にも使う。
 // r は呼び出し元の操作の型であり、Application の入力検証の失敗をその操作の 400 で書く。
 func (d Deps) createSAMLApplication(c *echo.Context, r applicationCreation, actorUserID, launchURL string, sp samlports.CreateApplicationServiceProviderInput) error {
@@ -327,18 +300,22 @@ func (d Deps) createSAMLApplication(c *echo.Context, r applicationCreation, acto
 		return r.Status400(c, contract.Problem("invalid_request", "SAML is unavailable."))
 	}
 	ctx := c.Request().Context()
-	err := d.ServiceProviders.CreateForApplication(ctx, sp)
+	var app *appdomain.Application
+	err := d.createTogether(ctx, func(bound Deps) error {
+		if err := bound.ServiceProviders.CreateForApplication(ctx, sp); err != nil {
+			return err
+		}
+		var err error
+		app, err = bound.createCatalogApp(ctx, actorUserID, createApplicationRequest{Name: sp.DisplayName, LaunchURL: launchURL}, sp.Now, appdomain.ApplicationFederated,
+			appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: sp.EntityID})
+		return err
+	})
 	if body, ok := serviceProviderRegistered(err); ok {
 		return r.Status409(c, body)
 	}
 	if body, ok := invalidServiceProvider(err); ok {
 		return r.Status400(c, body)
 	}
-	if err != nil {
-		return err
-	}
-	app, err := d.createCatalogApp(ctx, actorUserID, createApplicationRequest{Name: sp.DisplayName, LaunchURL: launchURL}, sp.Now, appdomain.ApplicationFederated,
-		appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: sp.EntityID})
 	if invalid, ok := invalidApplicationRequest(err); ok {
 		return r.Status400(c, invalid)
 	}

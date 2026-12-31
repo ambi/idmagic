@@ -35,6 +35,11 @@ func (s VaultKeyStateStore) Scopes(ctx context.Context) ([]string, error) {
 	return New(s.Pool).ListVaultKeySetScopes(ctx, ListVaultKeySetScopesParams{TenantID: tenantports.TenantID(ctx), KeyUsage: string(signingports.KeyUsage(ctx))})
 }
 func (s VaultKeyStateStore) Healthy(ctx context.Context) bool { return s.Pool.Ping(ctx) == nil }
+
+func (s VaultKeyStateStore) InTransaction(tx pgx.Tx) keys_vault.KeyStateStore {
+	return VaultKeyStateStore{Pool: postgres.BindTransaction(tx)}
+}
+
 func (s VaultKeyStateStore) Update(ctx context.Context, update func(*keys_vault.KeySetState) error) error {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {

@@ -102,9 +102,13 @@ func TestCompleteJITRequiresPolicyAndProvisioner(t *testing.T) {
 		t.Fatalf("JIT disabled err=%v", err)
 	}
 	connection.JITProvisioning = true
-	deps.ProvisionUser = func(ctx context.Context, claims federationdomain.NormalizedClaims, now time.Time) (*userdomain.User, error) {
+	deps.ProvisionUser = func(ctx context.Context, claims federationdomain.NormalizedClaims, link federationdomain.FederatedIdentity, now time.Time) (*userdomain.User, error) {
 		user := activeUser("jit-user", claims.Email, now)
-		return user, testing_put.User(ctx, users, user)
+		if err := testing_put.User(ctx, users, user); err != nil {
+			return nil, err
+		}
+		link.LocalUserID = user.ID
+		return user, repos.Identities.Create(ctx, &link)
 	}
 	completion, err := federationusecases.CompleteIdentity(
 		testing_tenant.Default(context.Background()), deps, connection, federationdomain.FederatedLoginAttempt{}, claims, now,

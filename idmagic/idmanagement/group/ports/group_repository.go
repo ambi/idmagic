@@ -27,6 +27,8 @@ type GroupRepository interface {
 	FindByID(ctx context.Context, tenantID, id string) (*groupdomain.Group, error)
 	// Create は、同じ ID の Group があれば失敗し、その Group を変えない。
 	Create(ctx context.Context, group *groupdomain.Group) error
+	// CreateDynamic は、新しい動的グループと、その規則を一緒に保存する。どちらかを保存できなければ、両方とも残さない。
+	CreateDynamic(ctx context.Context, group *groupdomain.Group, rule *groupdomain.DynamicGroupRule) error
 	// Update は最新の集約を排他して変更する。集約がなければ change に nil を渡し、作成はしない。nil の結果は集約の削除を表す。
 	Update(ctx context.Context, tenantID, id string, change GroupChange) (*groupdomain.Group, error)
 	// SetRoleDelegation だけが既存の承認を変更する。Update は承認を保ち、上流管理の印を解除しない。

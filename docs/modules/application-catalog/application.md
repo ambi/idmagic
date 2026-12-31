@@ -11,6 +11,7 @@
 
 同一トランザクションの関連付けは Application の保存実装と各プロトコルの linker が担当し、Catalog の分離で確定の境界を増やさない。
 OIDC アプリケーションの基本情報と OIDC 設定の一度の更新は、Catalog が編成し、[Application が開始するトランザクション](../application/data.md#oidc-アプリケーションの更新の原子性)に OAuth2 が参加する。
+作成は、Catalog が Application の開始するトランザクションに各プロトコルの登録と使用量を参加させ、クライアントのシークレットを含めて一度に確定する。
 削除も Application の確定境界へ渡し、PostgreSQL では所有者が公開する Tx 操作と使用量を同じトランザクションへ接続する。
 Catalog が Application の削除後にプロトコル設定を別に確定する処理は持たない。
 

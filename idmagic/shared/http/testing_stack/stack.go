@@ -421,6 +421,7 @@ func WithCrossAppAccess() Option {
 		federation := b.authnStores()
 		b.deps.Authentication.FederationConnectionRepo = federation.FederationConnectionRepo
 		b.deps.Authentication.FederationIdentityRepo = federation.FederationIdentityRepo
+		b.deps.Authentication.LinkInTransaction = federation.LinkInTransaction
 		b.stack.Federation = federation
 		stack := b.stack
 		b.deps.OAuth2.IDJAGFetchJWKS = func(ctx context.Context, jwksURI string) ([]map[string]any, error) {

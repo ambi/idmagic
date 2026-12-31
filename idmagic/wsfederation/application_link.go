@@ -4,8 +4,10 @@ import (
 	"context"
 
 	"github.com/ambi/idmagic/idmagic/shared/clock"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	"github.com/ambi/idmagic/idmagic/wsfederation/internal/db_postgres"
+	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -32,4 +34,10 @@ func LinkApplicationInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID
 	return db_postgres.New(tx).LinkApplication(ctx, db_postgres.LinkApplicationParams{
 		ApplicationID: id, TenantID: tenantID, Wtrealm: wtrealm,
 	})
+}
+
+// RelyingPartyAdministrationInTx は、呼び出し側の Tx に参加する RP の管理の操作を返す。
+// UsernameToken の識別子を検査しないので、設定の更新には使わない。
+func RelyingPartyAdministrationInTx(tx pgx.Tx) wsfedports.RelyingPartyAdministration {
+	return NewPostgresModule(postgres.BindTransaction(tx)).RelyingPartyAdministration()
 }

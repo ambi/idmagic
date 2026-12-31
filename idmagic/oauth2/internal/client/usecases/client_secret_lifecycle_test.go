@@ -37,7 +37,7 @@ func TestIssueClientSecretAddsExpiringCredentialWithoutChangingExisting(t *testi
 		ID: pgstore.ID("legacy"), ClientID: client.ClientID,
 		SecretHash: *client.ClientSecretHash, CreatedAt: client.CreatedAt,
 	}
-	if err := repo.CreateClientSecretCredential(ctx, legacy); err != nil {
+	if err := repo.IssueClientSecretCredential(ctx, nil, legacy, 100, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
@@ -90,10 +90,10 @@ func TestIssueClientSecretValidatesExpiryAndActiveLimit(t *testing.T) {
 	client := secretClient(ctx, t, repo, now)
 	future := now.Add(time.Hour)
 	for _, id := range []string{"one", "two"} {
-		if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+		if err := repo.IssueClientSecretCredential(ctx, nil, oauthdomain.ClientSecretCredential{
 			ID: pgstore.ID(id), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret(id),
 			CreatedAt: now.Add(-time.Hour), ExpiresAt: &future,
-		}); err != nil {
+		}, 100, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -144,9 +144,9 @@ func TestRevokeClientSecretIsScopedAndIdempotent(t *testing.T) {
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
-	if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+	if err := repo.IssueClientSecretCredential(ctx, nil, oauthdomain.ClientSecretCredential{
 		ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"), CreatedAt: now.Add(-time.Hour),
-	}); err != nil {
+	}, 100, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
@@ -203,10 +203,10 @@ func TestRevokeClientSecretRefusesAnExpiredCredential(t *testing.T) {
 	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 	expired := now.Add(-time.Minute)
-	if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+	if err := repo.IssueClientSecretCredential(ctx, nil, oauthdomain.ClientSecretCredential{
 		ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"),
 		CreatedAt: now.Add(-time.Hour), ExpiresAt: &expired,
-	}); err != nil {
+	}, 100, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	_, err := RevokeClientSecret(ctx, AdminOAuth2ClientDeps{ClientRepo: repo}, RevokeClientSecretInput{

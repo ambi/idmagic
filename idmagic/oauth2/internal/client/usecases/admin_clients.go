@@ -72,7 +72,7 @@ func CreateAdminOAuth2Client(
 		if existing != nil {
 			return nil, clientports.ErrClientAlreadyRegistered
 		}
-		err = storeNewClient(ctx, registrationDeps, client)
+		err = storeNewClient(ctx, registrationDeps, client, deps.ClientRepo.InsertClientMetadataDocument)
 		result = &RegisterClientResult{Client: client}
 	} else {
 		result, err = RegisterClient(ctx, registrationDeps, in.Registration, in.Now)

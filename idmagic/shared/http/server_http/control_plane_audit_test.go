@@ -109,7 +109,7 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 		Issuer: systemConsoleOrigin, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, TenantBaseDomain: "idp.test", Emit: emit,
 		UserRepo: users, Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: controlPlaneAuditActor}},
-		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo},
+		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, NewTenantCreator: tenancy.TenantCreatorOn(rows.Isolated(t))},
 		Audit:   audit.Module{AuditEventRepo: auditStore},
 	})
 	return &controlPlaneAuditServer{e: e}

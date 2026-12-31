@@ -77,42 +77,37 @@ var (
 
 const exampleOtherRealm = "acme"
 
-// countingTransmitterConfigs と countingReceiverConfigs は保存の回数を数える。
+// countingStreams は、設定を伴う登録の保存を向きごとに数える。
 // 付随する設定は stream の id でしか引けないので、拒否した登録が設定だけを残して
 // いないことは、保存が呼ばれた回数でしか読めない。
-type countingTransmitterConfigs struct {
-	ssports.SsfTransmitterConfigRepository
-	mu    sync.Mutex
-	saves int
+type countingStreams struct {
+	ssports.SsfStreamRepository
+	mu               sync.Mutex
+	transmitterSaves int
+	receiverSaves    int
 }
 
-func (r *countingTransmitterConfigs) Create(ctx context.Context, tenantID string, c *ssdomain.SsfTransmitterConfig) error {
+func (r *countingStreams) CreateTransmitter(ctx context.Context, s *ssdomain.SsfStream, c *ssdomain.SsfTransmitterConfig) error {
 	r.mu.Lock()
-	r.saves++
+	r.transmitterSaves++
 	r.mu.Unlock()
-	return r.SsfTransmitterConfigRepository.Create(ctx, tenantID, c)
+	return r.SsfStreamRepository.CreateTransmitter(ctx, s, c)
 }
 
-type countingReceiverConfigs struct {
-	ssports.SsfReceiverConfigRepository
-	mu    sync.Mutex
-	saves int
-}
-
-func (r *countingReceiverConfigs) Create(ctx context.Context, tenantID string, c *ssdomain.SsfReceiverConfig) error {
+func (r *countingStreams) CreateReceiver(ctx context.Context, s *ssdomain.SsfStream, c *ssdomain.SsfReceiverConfig) error {
 	r.mu.Lock()
-	r.saves++
+	r.receiverSaves++
 	r.mu.Unlock()
-	return r.SsfReceiverConfigRepository.Create(ctx, tenantID, c)
+	return r.SsfStreamRepository.CreateReceiver(ctx, s, c)
 }
 
 type exampleStack struct {
 	e                  *echo.Echo
 	events             *eventLog
 	agents             agentports.AgentRepository
-	streams            ssports.SsfStreamRepository
-	transmitterConfigs *countingTransmitterConfigs
-	receiverConfigs    *countingReceiverConfigs
+	streams            *countingStreams
+	transmitterConfigs ssports.SsfTransmitterConfigRepository
+	receiverConfigs    ssports.SsfReceiverConfigRepository
 	deliveries         ssports.SecurityEventDeliveryRepository
 	epochs             ssports.AgentRevocationEpochRepository
 	received           *recordingReceivedEventRepository
@@ -146,12 +141,12 @@ func newExampleStack(t *testing.T) *exampleStack {
 	}
 
 	stores := sharedsignals.NewPostgresModule(rows.Isolated(t))
-	streams, deliveries := stores.StreamRepo, stores.DeliveryRepo
+	deliveries := stores.DeliveryRepo
 	s := &exampleStack{
 		events: &eventLog{}, agents: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
-		streams:            streams,
-		transmitterConfigs: &countingTransmitterConfigs{SsfTransmitterConfigRepository: stores.TransmitterConfigRepo},
-		receiverConfigs:    &countingReceiverConfigs{SsfReceiverConfigRepository: stores.ReceiverConfigRepo},
+		streams:            &countingStreams{SsfStreamRepository: stores.StreamRepo},
+		transmitterConfigs: stores.TransmitterConfigRepo,
+		receiverConfigs:    stores.ReceiverConfigRepo,
 		deliveries:         deliveries,
 		epochs:             stores.RevocationEpochRepo,
 		received:           &recordingReceivedEventRepository{delegate: stores.ReceivedEventRepo},
@@ -563,7 +558,7 @@ func assertQuotaExceeded(t *testing.T, rec *httptest.ResponseRecorder) {
 //spec:covers EX-SHAREDSIGNALS-009-01: 利用量が上限 20 に達したテナントでの RegisterSsfTransmitterStream は 422 quota_exceeded で拒否され、ストリームも送信側設定も作られず、QuotaExceeded が resource=ssf_streams で発行され、利用量は 20 のままである。
 func TestTransmitterStreamRegistrationStopsAtTheHardQuota(t *testing.T) {
 	s := newStackAtStreamQuota(t)
-	configSaves := s.transmitterConfigs.saves
+	configSaves := s.streams.transmitterSaves
 
 	assertQuotaExceeded(t, s.admin(t, http.MethodPost, "/api/admin/v1/shared-signals/streams/transmitter", map[string]any{
 		"delivery_endpoint": "https://receiver.example/events", "audience": "https://receiver.example",
@@ -573,8 +568,8 @@ func TestTransmitterStreamRegistrationStopsAtTheHardQuota(t *testing.T) {
 	if n := len(s.listStreams(t)); n != 20 {
 		t.Fatalf("streams=%d after the refused registration, want 20", n)
 	}
-	if s.transmitterConfigs.saves != configSaves {
-		t.Fatalf("transmitter config saves went from %d to %d on a refused registration", configSaves, s.transmitterConfigs.saves)
+	if s.streams.transmitterSaves != configSaves {
+		t.Fatalf("transmitter config saves went from %d to %d on a refused registration", configSaves, s.streams.transmitterSaves)
 	}
 	var exceeded bool
 	for _, event := range s.events.All() {
@@ -603,8 +598,8 @@ func TestReceiverStreamRegistrationSharesTheHardQuota(t *testing.T) {
 	if n := len(s.listStreams(t)); n != 20 {
 		t.Fatalf("streams=%d after the refused registration, want 20", n)
 	}
-	if s.receiverConfigs.saves != 0 {
-		t.Fatalf("receiver config saved %d times on a refused registration", s.receiverConfigs.saves)
+	if s.streams.receiverSaves != 0 {
+		t.Fatalf("receiver config saved %d times on a refused registration", s.streams.receiverSaves)
 	}
 }
 
@@ -700,8 +695,8 @@ func TestNonAdminCannotRegisterStreams(t *testing.T) {
 	if n := s.lifecycleEventCount(); n != events {
 		t.Fatalf("stream lifecycle events went from %d to %d on refused registrations", events, n)
 	}
-	if s.transmitterConfigs.saves != 1 || s.receiverConfigs.saves != 0 {
-		t.Fatalf("config saves transmitter=%d receiver=%d, want 1 and 0", s.transmitterConfigs.saves, s.receiverConfigs.saves)
+	if s.streams.transmitterSaves != 1 || s.streams.receiverSaves != 0 {
+		t.Fatalf("config saves transmitter=%d receiver=%d, want 1 and 0", s.streams.transmitterSaves, s.streams.receiverSaves)
 	}
 }
 

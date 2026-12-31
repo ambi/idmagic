@@ -24,6 +24,7 @@ import (
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -439,7 +440,7 @@ func TestWebAuthnRegistrationIsCommittedWithItsDeviceRevocation(t *testing.T) {
 				return len(stored), len(remembered), user.MfaEnrolled
 			}
 
-			restore := pgstore.RefuseWrites(t, "UPDATE", refused)
+			restore := testing_rows.RefuseWrites(t, pgstore.DB(t), "UPDATE", refused)
 			body := newSoftwareAuthenticator(t).register(t, startRegistration(ctx, t, deps), testRPID, testOrigin)
 			if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, aliceID, body, nil, now); err == nil {
 				t.Fatal("端末を失効できない登録が成功した")

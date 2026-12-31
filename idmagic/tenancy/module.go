@@ -15,4 +15,6 @@ type Module struct {
 	// NotificationTemplates はテナントによる通知テンプレート上書き。
 	NotificationTemplates tenantports.NotificationTemplateRepository
 	QuotaRepo             tenantports.QuotaRepository
+	// NewTenantCreator は、テナントと署名鍵の記録を一緒に確定する操作を、鍵の提供元から作る。
+	NewTenantCreator func(keys TenantKeys) tenantports.TenantCreator
 }

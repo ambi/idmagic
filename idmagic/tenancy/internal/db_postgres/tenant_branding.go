@@ -51,37 +51,43 @@ func brandingFromRow(row *TenantBranding, err error) (*tenancydomain.TenantBrand
 }
 
 func (r *TenantBrandingRepository) Update(ctx context.Context, tenantID string, change tenantports.BrandingChange) (*tenancydomain.TenantBranding, error) {
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := New(tx)
-	if _, err := q.LockTenantForUpdate(ctx, tenantID); err != nil {
-		return nil, err
-	}
-	current, err := brandingFromRow(q.FindTenantBrandingByTenant(ctx, tenantID))
-	if err != nil {
-		return nil, err
-	}
-	updated, err := change(current)
-	if err != nil {
-		return nil, err
-	}
-	if updated == nil {
-		return nil, nil
-	}
-	if err := saveBranding(ctx, q, updated); err != nil {
-		return nil, err
-	}
-	updated, err = brandingFromRow(q.FindTenantBrandingByTenant(ctx, tenantID))
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	return updated, nil
+	return r.updateWith(ctx, tenantID, change, func(sharedpg.DB) error { return nil })
+}
+
+func (r *TenantBrandingRepository) UpdateAsset(ctx context.Context, tenantID string, kind tenancydomain.TenantBrandingAssetKind, asset *tenancydomain.TenantBrandingAsset, change tenantports.BrandingChange) (*tenancydomain.TenantBranding, error) {
+	return r.updateWith(ctx, tenantID, change, func(db sharedpg.DB) error {
+		assets := &TenantBrandingAssetStore{Pool: db}
+		if asset == nil {
+			return assets.DeleteByTenant(ctx, tenantID, kind)
+		}
+		return assets.Create(ctx, asset)
+	})
+}
+
+// updateWith は、テナントの行を固定してから related を書き、change を当てた外装と一緒に確定する。
+// change が nil を返せば外装は保存せず、related だけを確定する。
+func (r *TenantBrandingRepository) updateWith(ctx context.Context, tenantID string, change tenantports.BrandingChange, related func(sharedpg.DB) error) (*tenancydomain.TenantBranding, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*tenancydomain.TenantBranding, error) {
+		q := New(tx)
+		if _, err := q.LockTenantForUpdate(ctx, tenantID); err != nil {
+			return nil, err
+		}
+		if err := related(sharedpg.BindTransaction(tx)); err != nil {
+			return nil, err
+		}
+		current, err := brandingFromRow(q.FindTenantBrandingByTenant(ctx, tenantID))
+		if err != nil {
+			return nil, err
+		}
+		updated, err := change(current)
+		if err != nil || updated == nil {
+			return nil, err
+		}
+		if err := saveBranding(ctx, q, updated); err != nil {
+			return nil, err
+		}
+		return brandingFromRow(q.FindTenantBrandingByTenant(ctx, tenantID))
+	})
 }
 
 func saveBranding(ctx context.Context, q *Queries, branding *tenancydomain.TenantBranding) error {

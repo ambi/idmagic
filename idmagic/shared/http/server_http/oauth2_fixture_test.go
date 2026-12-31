@@ -321,5 +321,3 @@ func (r *singleTenantRepo) Update(context.Context, string, func(*tenancydomain.T
 }
 
 func (r *singleTenantRepo) Delete(_ context.Context, _ string) error { return nil }
-
-func (r *singleTenantRepo) Discard(context.Context, string) error { return nil }

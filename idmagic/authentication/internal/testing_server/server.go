@@ -64,7 +64,7 @@ type Server struct {
 	// ないログインとして扱う。
 	Authorizations signinports.PendingAuthorizations
 	// ProvisionUser は、外部の IdP で初めてログインした利用者を作る。nil なら作らずに失敗する。
-	ProvisionUser func(context.Context, authentication.FederatedClaims, time.Time) (*userdomain.User, error)
+	ProvisionUser authentication.FederatedUserProvisioner
 }
 
 // New は、Authentication の経路だけを載せたサーバーを返す。
@@ -167,6 +167,8 @@ func (NoPendingAuthorizations) Find(*echo.Context) (signinports.Authorization, e
 
 var errProvisioningUnavailable = errors.New("testing_server: federated user provisioning is not configured")
 
-func refuseProvisioning(context.Context, authentication.FederatedClaims, time.Time) (*userdomain.User, error) {
+func refuseProvisioning(
+	context.Context, authentication.FederatedClaims, time.Time, func(func(pgx.Tx) (*userdomain.User, error)) error,
+) (*userdomain.User, error) {
 	return nil, errProvisioningUnavailable
 }

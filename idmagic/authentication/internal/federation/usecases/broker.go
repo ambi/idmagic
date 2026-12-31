@@ -33,13 +33,15 @@ const (
 )
 
 type BrokerDeps struct {
-	Connections   federationports.ConnectionRepository
-	Identities    federationports.IdentityRepository
-	Attempts      federationports.AttemptStore
-	Users         userports.UserRepository
-	Sessions      *sessionusecases.SessionManager
-	Drivers       map[federationdomain.Protocol]ProtocolDriver
-	ProvisionUser func(context.Context, federationdomain.NormalizedClaims, time.Time) (*userdomain.User, error)
+	Connections federationports.ConnectionRepository
+	Identities  federationports.IdentityRepository
+	Attempts    federationports.AttemptStore
+	Users       userports.UserRepository
+	Sessions    *sessionusecases.SessionManager
+	Drivers     map[federationdomain.Protocol]ProtocolDriver
+	// ProvisionUser は、claims の User と、その User への link を一緒に作る。どちらかを保存できなければ、両方とも残さない。
+	// link の LocalUserID は、作った User の ID で埋める。
+	ProvisionUser func(ctx context.Context, claims federationdomain.NormalizedClaims, link federationdomain.FederatedIdentity, now time.Time) (*userdomain.User, error)
 	Emit          func(spec.DomainEvent)
 	// CreatePrimarySession は一次認証の成功でセッションを作る。要求ごとに HTTP 層が渡し、
 	// サインインのリスクを算出して記録する (REQ-AUTHENTICATION-046)。nil なら Sessions.Create で
@@ -92,15 +94,8 @@ func CompleteIdentity(
 			return nil, err
 		}
 	} else {
-		user, method, err = resolveUnlinkedIdentity(ctx, deps, connection, attempt, claims, now)
+		user, method, err = linkIdentity(ctx, deps, connection, attempt, claims, now)
 		if err != nil {
-			return nil, err
-		}
-		link = &federationdomain.FederatedIdentity{
-			TenantID: connection.TenantID, ProviderID: connection.ID,
-			ExternalSubject: claims.Subject, LocalUserID: user.ID, LinkedAt: now,
-		}
-		if err := deps.Identities.Create(ctx, link); err != nil {
 			return nil, err
 		}
 		emit(deps.Emit, &federationdomain.FederatedIdentityLinked{
@@ -164,7 +159,8 @@ func UnlinkIdentity(
 	return nil
 }
 
-func resolveUnlinkedIdentity(
+// linkIdentity は、外部の subject を既存の User か、JIT で一緒に作る User に関連付け、その User と関連付けの方法を返す。
+func linkIdentity(
 	ctx context.Context,
 	deps BrokerDeps,
 	connection federationdomain.IdentityProviderConnection,
@@ -172,12 +168,22 @@ func resolveUnlinkedIdentity(
 	claims federationdomain.NormalizedClaims,
 	now time.Time,
 ) (*userdomain.User, string, error) {
+	link := federationdomain.FederatedIdentity{
+		TenantID: connection.TenantID, ProviderID: connection.ID, ExternalSubject: claims.Subject, LinkedAt: now,
+	}
+	existing := func(user *userdomain.User, method string) (*userdomain.User, string, error) {
+		link.LocalUserID = user.ID
+		if err := deps.Identities.Create(ctx, &link); err != nil {
+			return nil, "", err
+		}
+		return user, method, nil
+	}
 	if attempt.LinkUserID != "" {
 		user, err := deps.Users.FindBySub(ctx, attempt.LinkUserID)
 		if err != nil || user == nil || !user.IsActive() {
 			return nil, "", ErrLinkingDenied
 		}
-		return user, LinkingMethodExplicit, nil
+		return existing(user, LinkingMethodExplicit)
 	}
 	if connection.LinkingPolicy == federationdomain.LinkingVerifiedEmail &&
 		claims.EmailVerified && claims.Email != "" {
@@ -186,12 +192,12 @@ func resolveUnlinkedIdentity(
 			return nil, "", err
 		}
 		if user != nil {
-			return user, LinkingMethodVerifiedEmail, nil
+			return existing(user, LinkingMethodVerifiedEmail)
 		}
 	}
 	if connection.JITProvisioning && deps.ProvisionUser != nil &&
 		emailDomainAllowed(claims.Email, connection.AllowedEmailDomains) {
-		user, err := deps.ProvisionUser(ctx, claims, now)
+		user, err := deps.ProvisionUser(ctx, claims, link, now)
 		if err != nil {
 			return nil, "", err
 		}

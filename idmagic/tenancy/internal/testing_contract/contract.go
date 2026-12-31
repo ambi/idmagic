@@ -33,7 +33,6 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}{
 		{"往復", roundTrip},
 		{"更新", update},
-		{"作成の取り消し", discard},
 		{"一覧のページ", listPage},
 	} {
 		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
@@ -158,26 +157,6 @@ func update(t *testing.T, f Fixture) {
 	}
 	if got := find(t, f, f.Tenant.ID); got == nil || got.DisplayName != f.Tenant.DisplayName+" updated" {
 		t.Fatalf("更新の後のテナント = %+v", got)
-	}
-}
-
-// discard は、作成の途中で失敗したテナントの取り消しが、テナントを残さないことを確かめる。
-//
-//spec:covers REQ-TENANCY-025: 作成を拒否したテナントの取り消しは、テナントを ID と realm のどちらからも見つからなくすること。
-func discard(t *testing.T, f Fixture) {
-	t.Helper()
-	ctx := context.Background()
-	if err := f.Repository.Create(ctx, f.Tenant); err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	if err := f.Repository.Discard(ctx, f.Tenant.ID); err != nil {
-		t.Fatalf("Discard: %v", err)
-	}
-	if got := find(t, f, f.Tenant.ID); got != nil {
-		t.Fatalf("取り消したテナントが残る: %+v", got)
-	}
-	if got, err := f.Repository.FindByRealm(ctx, f.Tenant.Realm); err != nil || got != nil {
-		t.Fatalf("取り消したテナントの FindByRealm = (%+v, %v)", got, err)
 	}
 }
 

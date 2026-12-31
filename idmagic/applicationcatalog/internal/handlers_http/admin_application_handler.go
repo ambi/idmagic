@@ -724,7 +724,7 @@ func (d Deps) deleteApplicationProtocol(ctx context.Context, app *appdomain.Appl
 	}
 	switch app.Protocol.Type {
 	case appdomain.ApplicationProtocolOIDC:
-		count, err := d.Clients.DeleteForApplicationWithState(ctx, app.TenantID, app.Protocol.ClientID)
+		count, err := d.Clients.DeleteForApplication(ctx, app.TenantID, app.Protocol.ClientID)
 		if err != nil {
 			return 0, err
 		}

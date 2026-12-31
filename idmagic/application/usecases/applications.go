@@ -237,10 +237,7 @@ func UploadApplicationIcon(ctx context.Context, deps ApplicationDeps, in UploadA
 		TenantID: tenantID, ApplicationID: app.ID, ID: objectKey,
 		ContentType: contentType, SizeBytes: len(in.Data), Data: slices.Clone(in.Data), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := deps.IconStore.Create(ctx, icon); err != nil {
-		return nil, err
-	}
-	updated, err := deps.Repo.Update(ctx, tenantID, in.ApplicationID, func(app *appdomain.Application) (*appdomain.Application, error) {
+	updated, err := deps.Repo.UpdateIcon(ctx, tenantID, in.ApplicationID, icon, func(app *appdomain.Application) (*appdomain.Application, error) {
 		app.IconObjectKey, app.IconURL, app.UpdatedAt = objectKey, strings.TrimSpace(in.IconURL), now
 		return app, nil
 	})
@@ -265,10 +262,7 @@ func DeleteApplicationIcon(ctx context.Context, deps ApplicationDeps, actorUserI
 	if app == nil {
 		return nil, ErrApplicationNotFound
 	}
-	if err := deps.IconStore.DeleteByApplication(ctx, tenantID, applicationID); err != nil {
-		return nil, err
-	}
-	updated, err := deps.Repo.Update(ctx, tenantID, applicationID, func(app *appdomain.Application) (*appdomain.Application, error) {
+	updated, err := deps.Repo.UpdateIcon(ctx, tenantID, applicationID, nil, func(app *appdomain.Application) (*appdomain.Application, error) {
 		app.IconObjectKey, app.IconURL, app.UpdatedAt = "", "", adminNow(now)
 		return app, nil
 	})

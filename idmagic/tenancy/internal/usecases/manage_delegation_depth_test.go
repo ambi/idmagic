@@ -14,7 +14,7 @@ import (
 func newDelegationDepthTenant(t *testing.T) (*dbpg.TenantRepository, string) {
 	t.Helper()
 	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
-	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, creatorFor(repo), "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

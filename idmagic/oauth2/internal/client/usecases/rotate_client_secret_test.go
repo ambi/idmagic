@@ -19,7 +19,7 @@ func TestRotateClientSecretReplacesCurrentCredentialWithOverlap(t *testing.T) {
 	if err := repo.Create(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
+	if err := repo.IssueClientSecretCredential(ctx, nil, oauthdomain.ClientSecretCredential{ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}, 100, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -52,7 +52,7 @@ func TestRotateClientSecretRejectsWhenTwoCredentialsAreActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, credentialID := range []string{"first", "second"} {
-		if err := repo.CreateClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID(credentialID), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
+		if err := repo.IssueClientSecretCredential(ctx, nil, oauthdomain.ClientSecretCredential{ID: pgstore.ID(credentialID), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}, 100, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -92,7 +92,7 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 		Issuer:         adminJSONBodyIssuer,
 		Contract:       spec.CurrentRuntimeContract(),
 		TenantRepo:     tenants,
-		Tenancy:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
+		Tenancy:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas, NewTenantCreator: tenancy.TenantCreatorOn(rows.Isolated(t))},
 		UserRepo:       users,
 		Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")}},
 		Saml:           saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},

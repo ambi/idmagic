@@ -33,11 +33,13 @@ type OAuth2ClientRepository interface {
 	ListPage(ctx context.Context, tenantID, afterClientID string, limit int) ([]*oauthdomain.OAuth2Client, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeClientID string, limit int) ([]*oauthdomain.OAuth2Client, error)
 	ListClientSecretCredentials(ctx context.Context, clientID string) ([]oauthdomain.ClientSecretCredential, error)
-	// CreateClientSecretCredential は新しい資格情報を保存する。同じ識別子の行があれば失敗し、その行を変えない。
-	CreateClientSecretCredential(ctx context.Context, credential oauthdomain.ClientSecretCredential) error
+	// CreateWithSecret は、新しいクライアントと最初のシークレットを一緒に保存する。どちらかを保存できなければ、両方とも残さない。
+	CreateWithSecret(ctx context.Context, c *oauthdomain.OAuth2Client, credential oauthdomain.ClientSecretCredential) error
 	IssueClientSecretCredential(ctx context.Context, legacy *oauthdomain.ClientSecretCredential, credential oauthdomain.ClientSecretCredential, maxActive int, now time.Time) error
 	// RevokeClientSecretCredential は、失効していないシークレットを at に失効させる。失効済みか、なければ何もせず false を返す。
 	RevokeClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error)
-	// ExpireClientSecretCredential は、失効していないシークレットの期限を at にする。失効済みか、なければ何もせず false を返す。
-	ExpireClientSecretCredential(ctx context.Context, clientID, id string, at time.Time) (bool, error)
+	// RotateClientSecretCredential は、有効なシークレットを現在時刻で失効させるか、期限を graceUntil にして、credential を足す。
+	// legacy と maxActive の扱いは IssueClientSecretCredential と同じで、上限は以前のシークレットを失効させる前の件数で判定する。
+	// 失敗したら、以前のシークレットも変えない。
+	RotateClientSecretCredential(ctx context.Context, legacy *oauthdomain.ClientSecretCredential, credential oauthdomain.ClientSecretCredential, maxActive int, now time.Time, graceUntil *time.Time) error
 }

@@ -128,6 +128,7 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 			BrandingAssetStore:    tenancy.NewPostgresModule(rows.EmptyDB(t)).BrandingAssetStore,
 			NotificationTemplates: s.templates,
 			QuotaRepo:             quotas,
+			NewTenantCreator:      tenancy.TenantCreatorOn(rows.EmptyDB(t)),
 		},
 	})
 	return s

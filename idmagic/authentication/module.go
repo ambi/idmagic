@@ -4,7 +4,10 @@
 package authentication
 
 import (
+	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
@@ -38,6 +41,8 @@ type Module struct {
 	automaticNegotiate       bool
 	FederationConnectionRepo federationports.ConnectionRepository
 	FederationIdentityRepo   federationports.IdentityRepository
+	// LinkInTransaction は、ほかの所有者が作る User と、外部の subject との関連付けを一つに確定する。
+	LinkInTransaction        func(ctx context.Context, run func(pgx.Tx, federationports.IdentityRepository) error) error
 	FederationAttemptStore   federationports.AttemptStore
 	FederationReplayStore    federationports.ReplayStore
 	FederationSecretResolver federationports.SecretResolver

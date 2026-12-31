@@ -356,7 +356,7 @@ func ProvisionOnDemand(ctx context.Context, deps AdminDeps, tenantID, applicatio
 
 // StartFullResync enqueues an update task for every subject in the
 // connection's scope (docs/modules/provisioning/ interfaces.StartFullResync).
-// 対象数を確定した FullResync を先に保存し、各プロビジョニングタスクをそれへ関連付ける。
+// 対象数を確定した FullResync と、それへ関連付けた全対象のプロビジョニングタスクを一緒に確定する。
 // FullResyncCompleted は最後のプロビジョニングタスクを終端にしたジョブが発行し、対象が 0 件ならここで発行する
 // (docs/modules/provisioning/features/connection.md)。
 func StartFullResync(ctx context.Context, deps AdminDeps, tenantID, applicationID string, now time.Time) (int, error) {
@@ -407,45 +407,28 @@ func StartFullResync(ctx context.Context, deps AdminDeps, tenantID, applicationI
 		return 0, err
 	}
 	resync := provisioningdomain.NewFullResync(resyncID, tenantID, applicationID, len(subjectIDs)+len(groupIDs), now)
-	if err := deps.TaskRepo.SaveFullResync(ctx, resync); err != nil {
-		return 0, err
-	}
-
-	enqueued := 0
-	enqueue := func(sourceType provisioningdomain.ProvisioningSourceType, ids []string) error {
-		for _, sourceID := range ids {
+	tasks := make([]*provisioningdomain.ProvisioningTask, 0, resync.TotalTasks)
+	for _, subjects := range []struct {
+		sourceType provisioningdomain.ProvisioningSourceType
+		ids        []string
+	}{{provisioningdomain.SourceTypeUser, subjectIDs}, {provisioningdomain.SourceTypeGroup, groupIDs}} {
+		for _, sourceID := range subjects.ids {
 			id, err := spec.NewUUIDv4()
 			if err != nil {
-				return err
+				return 0, err
 			}
-			task := &provisioningdomain.ProvisioningTask{
-				ID: id, TenantID: tenantID, ConnectionID: applicationID, SourceType: sourceType, SourceID: sourceID,
+			tasks = append(tasks, &provisioningdomain.ProvisioningTask{
+				ID: id, TenantID: tenantID, ConnectionID: applicationID, SourceType: subjects.sourceType, SourceID: sourceID,
 				SourceVersion: now.UnixNano(), Operation: provisioningdomain.OperationUpdate, Status: provisioningdomain.TaskPending,
 				CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
-			}
-			created, err := deps.TaskRepo.SaveFullResyncTask(ctx, resync.ID, task)
-			if err != nil {
-				return err
-			}
-			if created {
-				enqueued++
-			}
+			})
 		}
-		return nil
 	}
-	if err := enqueue(provisioningdomain.SourceTypeUser, subjectIDs); err != nil {
-		return enqueued, err
+	enqueued, err := deps.TaskRepo.StartFullResync(ctx, resync, tasks)
+	if err != nil {
+		return 0, err
 	}
-	if err := enqueue(provisioningdomain.SourceTypeGroup, groupIDs); err != nil {
-		return enqueued, err
-	}
-	if _, err := deps.ConnectionRepo.Update(ctx, tenantID, applicationID, func(current *provisioningdomain.ProvisioningConnection) (*string, error) {
-		current.LastFullSyncAt = new(now.UTC())
-		return nil, nil //nolint:nilnil // 資格情報を変えないことを表す。
-	}); err != nil {
-		return enqueued, err
-	}
-	// 対象が 0 件のとき、または作り終える前にすべて終端になったときは、ここで完了する。
+	// 対象が 0 件のときは、完了させるジョブがないのでここで完了する。
 	if err := settleFullResync(ctx, deps.TaskRepo, deps.Emit, resync, now); err != nil {
 		return enqueued, err
 	}

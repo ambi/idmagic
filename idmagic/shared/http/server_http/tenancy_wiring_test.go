@@ -61,7 +61,7 @@ func newTenancyWiringServer(t *testing.T, role string, keys signingkeys.Module) 
 		TenantRepo: tenants, UserRepo: users.UserRepo, GroupRepo: users.GroupRepo,
 		Authentication: authentication.Module{AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")}},
 		SigningKeys:    keys,
-		Tenancy:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
+		Tenancy:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas, NewTenantCreator: tenancy.TenantCreatorOn(rows.Isolated(t))},
 	})
 	return &tenancyWiringServer{e: e, quotas: quotas}
 }

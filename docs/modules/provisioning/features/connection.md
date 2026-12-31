@@ -71,6 +71,7 @@
 #### REQ-PROVISIONING-013 管理者はフル同期で適用範囲の全対象を収束できる
 
 - 管理者がフル同期を始めたとき、Provisioning は、適用範囲の中のすべての主体にプロビジョニングタスクを作り、200 と作った件数を返す。
+- 管理者がフル同期を始めたとき、Provisioning は、フル同期、すべてのタスク、接続のフル同期の日時を一緒に確定し、途中で失敗するとどれも残さない。
 - フル同期のすべてのタスクが終端の状態に達したとき、Provisioning は、`FullResyncCompleted` を一度だけ発行する。
 - 適用範囲の中に主体がない間、管理者がフル同期を始めたとき、Provisioning は、直ちに `FullResyncCompleted` を発行する。
 - 接続が隔離中の間、フル同期を要求された場合、Provisioning は、409 と `provisioning_conflict` で拒否し、フル同期とタスクを作らず、`FullResyncCompleted` を発行しない。

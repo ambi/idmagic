@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/signingkeys"
@@ -63,6 +65,6 @@ func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 // failingProvision は鍵の提供元が鍵を作れない状態を表す。作成済みの鍵の読み取りはそのまま通す。
 type failingProvision struct{ signingports.KeyStore }
 
-func (failingProvision) Provision(context.Context, time.Time) (*signingdomain.SigningKey, error) {
+func (failingProvision) PrepareProvision(context.Context, time.Time) (func(context.Context, pgx.Tx) error, error) {
 	return nil, errors.New("key provider unavailable")
 }

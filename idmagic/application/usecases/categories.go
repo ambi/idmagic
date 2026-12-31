@@ -137,9 +137,6 @@ func DeleteCategory(ctx context.Context, deps CategoryDeps, actorUserID, categor
 	if err := deps.Repo.Delete(ctx, tenantID, categoryID); err != nil {
 		return err
 	}
-	if err := deps.AppRepo.RemoveCategory(ctx, tenantID, categoryID); err != nil {
-		return err
-	}
 	emit(deps.Emit, &appdomain.ApplicationCategoryDeleted{At: adminNow(now), TenantID: tenantID, ActorUserID: actorUserID, CategoryID: categoryID})
 	return nil
 }

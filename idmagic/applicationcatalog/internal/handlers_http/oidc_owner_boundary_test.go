@@ -214,15 +214,14 @@ func TestCIMDApplicationQuotaRefusalRemovesAllowance(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-APPLICATION-007: クォータの拒否で Application を作らず、クライアント作成と Application 作成の既存の確定順を保つ。
-func TestOIDCCatalogQuotaRefusalPreservesTheExistingCommitOrder(t *testing.T) {
+//spec:covers REQ-APPLICATION-007: どちらのクォータの拒否でも、Application もクライアントも使用量も残さず、作成のイベントを発行せず、QuotaExceeded だけを発行する。
+func TestOIDCCatalogQuotaRefusalLeavesNothing(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		quota       tenancydomain.TenantQuota
-		wantClients int
+		name  string
+		quota tenancydomain.TenantQuota
 	}{
-		{"client quota", tenancydomain.TenantQuota{OAuth2Clients: new(0)}, 0},
-		{"application quota", tenancydomain.TenantQuota{Applications: new(0)}, 1},
+		{"client quota", tenancydomain.TenantQuota{OAuth2Clients: new(0)}},
+		{"application quota", tenancydomain.TenantQuota{Applications: new(0)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			quotas := quotaRepository(t)
@@ -240,14 +239,14 @@ func TestOIDCCatalogQuotaRefusalPreservesTheExistingCommitOrder(t *testing.T) {
 				t.Fatalf("refusal created an application: status=%d body=%s", listed.Code, listed.Body.String())
 			}
 			clients, err := f.clients.FindAll(t.Context(), tenancydomain.DefaultTenantID)
-			if err != nil || len(clients) != tc.wantClients {
-				t.Fatalf("clients=%+v err=%v, want %d", clients, err, tc.wantClients)
+			if err != nil || len(clients) != 0 {
+				t.Fatalf("clients=%+v err=%v, want none", clients, err)
 			}
 			usage, err := quotas.GetUsage(t.Context(), tenancydomain.DefaultTenantID)
-			if err != nil || usage.Applications != 0 || usage.OAuth2Clients != tc.wantClients {
+			if err != nil || usage.Applications != 0 || usage.OAuth2Clients != 0 {
 				t.Fatalf("usage=%+v err=%v", usage, err)
 			}
-			if f.countEvents("QuotaExceeded") != 1 || f.countEvents("ApplicationCreated") != 0 || f.countEvents("AdminOAuth2ClientCreated") != tc.wantClients {
+			if f.countEvents("QuotaExceeded") != 1 || f.countEvents("ApplicationCreated") != 0 || f.countEvents("AdminOAuth2ClientCreated") != 0 {
 				t.Fatalf("events=%v", f.eventTypes())
 			}
 		})

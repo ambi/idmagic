@@ -2,23 +2,16 @@ package sourcingdeps
 
 import (
 	"context"
-	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/http/server_http/identitywrites"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/idmagic/sourcing"
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
-	"github.com/ambi/idmagic/idmagic/tenancy"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 // イベントの actor に記録する取り込み元の名前。
@@ -57,32 +50,14 @@ func newWrites(identity idmanagement.Module, lifecycle idmanagement.LifecycleDep
 
 // create は、inTransaction が開くトランザクションへ所有者の操作を結び付けて apply を実行する。
 func (w *writes) create(inTransaction func(body func(pgx.Tx) error) error, apply func(idmanagement.SourceCommands) error) error {
-	effects := &creationEffects{identity: w.identity, emit: w.emit}
-	err := inTransaction(func(tx pgx.Tx) error {
-		identity, lifecycle := w.identity, w.lifecycle
-		if tx != nil {
-			db := postgres.BindTransaction(tx)
-			identity = idmanagement.NewPostgresModule(db)
-			lifecycle.QuotaRepo = tenancy.QuotaRepositoryInTx(tx)
-			lifecycle.AttrSchemaRepo = identity.AttrSchemaRepo
+	return identitywrites.Commit(w.identity, w.lifecycle.QuotaRepo, w.emit, inTransaction, func(bound identitywrites.Bound) error {
+		lifecycle := w.lifecycle
+		lifecycle.QuotaRepo = bound.Quota
+		if bound.Identity.AttrSchemaRepo != nil {
+			lifecycle.AttrSchemaRepo = bound.Identity.AttrSchemaRepo
 		}
-		identity.ProvisioningNotifier, identity.GroupProvisioningNotifier = effects, effects
-		return apply(identity.SourceCommands(lifecycle, w.actor, effects.record))
+		return apply(bound.Identity.SourceCommands(lifecycle, w.actor, func(event spec.DomainEvent) error { bound.Record(event); return nil }))
 	})
-	if err != nil {
-		// 上限による拒否は、作成のロールバック後も記録する。
-		for _, event := range effects.events {
-			if _, refused := event.(*tenancydomain.QuotaExceeded); refused {
-				w.emit(event)
-			}
-		}
-		return err
-	}
-	var notificationErrors error
-	for _, notify := range effects.afterCommit {
-		notificationErrors = errors.Join(notificationErrors, notify())
-	}
-	return notificationErrors
 }
 
 // inSCIMTransaction は SCIM の対応表を、所有者の作成と同じトランザクションへ束ね、bind へ渡す。
@@ -152,34 +127,28 @@ func (w *writes) CreateGroup(ctx context.Context, scimID string, group *groupdom
 	return created, nil
 }
 
-type creationEffects struct {
-	identity    idmanagement.Module
-	emit        func(spec.DomainEvent)
-	events      []spec.DomainEvent
-	afterCommit []func() error
-}
-
-func (e *creationEffects) record(event spec.DomainEvent) error {
-	e.events = append(e.events, event)
-	e.afterCommit = append(e.afterCommit, func() error { e.emit(event); return nil })
-	return nil
-}
-
-func (e *creationEffects) NotifyUserMutation(ctx context.Context, tenantID, userID string, trigger userports.ProvisioningTrigger, now time.Time) error {
-	if notifier := e.identity.ProvisioningNotifier; notifier != nil {
-		e.afterCommit = append(e.afterCommit, func() error {
-			if err := notifier.NotifyUserMutation(ctx, tenantID, userID, trigger, now); err != nil {
-				logging.Error(ctx, "provisioning: capture notification failed", "error", err, "user_id", userID)
+func (w *writes) ChangeGroup(ctx context.Context, group *groupdomain.Group, add, remove []string) (*groupdomain.Group, error) {
+	var changed *groupdomain.Group
+	err := w.create(w.inSCIMTransaction(ctx, func(scimports.ScimRepository) {}), func(commands idmanagement.SourceCommands) error {
+		var err error
+		changed, err = commands.UpdateGroup(ctx, group)
+		if err != nil {
+			return err
+		}
+		for _, change := range []struct {
+			userIDs []string
+			present bool
+		}{{remove, false}, {add, true}} {
+			for _, userID := range change.userIDs {
+				if _, err := commands.SetGroupMembership(ctx, group.TenantID, group.ID, userID, change.present, group.UpdatedAt); err != nil {
+					return err
+				}
 			}
-			return nil
-		})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return nil
-}
-
-func (e *creationEffects) NotifyGroupMutation(ctx context.Context, tenantID, groupID string, trigger groupports.ProvisioningTrigger, now time.Time) error {
-	if notifier := e.identity.GroupProvisioningNotifier; notifier != nil {
-		e.afterCommit = append(e.afterCommit, func() error { return notifier.NotifyGroupMutation(ctx, tenantID, groupID, trigger, now) })
-	}
-	return nil
+	return changed, nil
 }

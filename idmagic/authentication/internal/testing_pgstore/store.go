@@ -133,21 +133,3 @@ func SeedUsers(tb testing.TB, tenantID string, userIDs ...string) {
 		tb.Fatalf("seed users: %v", err)
 	}
 }
-
-// RefuseWrites は、table への operation を DB の側で失敗させ、元に戻す関数を返す。
-func RefuseWrites(tb testing.TB, operation, table string) (restore func()) {
-	tb.Helper()
-	exec := func(statement string) {
-		tb.Helper()
-		//sql:raw トリガーの作成と削除は DDL であり、sqlc の問い合わせにできない。
-		if _, err := DB(tb).Exec(context.Background(), statement); err != nil {
-			tb.Fatal(err)
-		}
-	}
-	name := "refuse_" + table
-	drop := "DROP TRIGGER IF EXISTS " + name + " ON " + table
-	exec("CREATE OR REPLACE FUNCTION " + name + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$")
-	exec("CREATE TRIGGER " + name + " BEFORE " + operation + " ON " + table + " FOR EACH ROW EXECUTE FUNCTION " + name + "()")
-	tb.Cleanup(func() { exec(drop) })
-	return func() { exec(drop) }
-}

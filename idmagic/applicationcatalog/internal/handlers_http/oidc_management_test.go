@@ -116,7 +116,7 @@ func TestOIDCAdministrationPreservesInputsAndOwnerState(t *testing.T) {
 	if err != nil || rotated.ClientSecret == "" || rotated.GraceUntil == nil || !rotated.GraceUntil.Equal(now.Add(24*time.Hour)) {
 		t.Fatalf("rotate=%+v err=%v", rotated, err)
 	}
-	if err := admin.DeleteForApplication(ctx, rows.ID("tenant-a"), created.Client.ClientID); err != nil {
+	if _, err := admin.DeleteForApplication(ctx, rows.ID("tenant-a"), created.Client.ClientID); err != nil {
 		t.Fatal(err)
 	}
 	if client, err := module.ClientRepo.FindByID(ctx, rows.ID("tenant-a"), created.Client.ClientID); err != nil || client != nil {

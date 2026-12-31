@@ -163,7 +163,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		}
 	}
 	if opts.enrollmentBypass {
-		if err := module.MfaEnrollmentBypassRepo.Create(ctx, &mfadomain.MfaEnrollmentBypass{
+		if _, err := module.MfaEnrollmentBypassRepo.Issue(ctx, &mfadomain.MfaEnrollmentBypass{
 			ID: pgstore.ID("bypass-risk"), TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, IssuedBy: riskTestAdminID,
 			IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(15 * time.Minute),
 		}); err != nil {

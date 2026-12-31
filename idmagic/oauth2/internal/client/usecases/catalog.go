@@ -47,12 +47,7 @@ func (a ClientAdministration) UpdateClaims(ctx context.Context, tenantID, client
 	return err
 }
 
-func (a ClientAdministration) DeleteForApplication(ctx context.Context, tenantID, clientID string) error {
-	_, err := a.DeleteForApplicationWithState(ctx, tenantID, clientID)
-	return err
-}
-
-func (a ClientAdministration) DeleteForApplicationWithState(ctx context.Context, tenantID, clientID string) (int, error) {
+func (a ClientAdministration) DeleteForApplication(ctx context.Context, tenantID, clientID string) (int, error) {
 	client, err := a.Deps.ClientRepo.FindByID(ctx, tenantID, clientID)
 	if err != nil {
 		return 0, err

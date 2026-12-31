@@ -189,6 +189,23 @@ func (r *ApplicationRepository) FindByProtocol(ctx context.Context, tenantID str
 }
 
 func (r *ApplicationRepository) Update(ctx context.Context, tenantID, applicationID string, change func(*appdomain.Application) (*appdomain.Application, error)) (*appdomain.Application, error) {
+	return r.updateWith(ctx, tenantID, applicationID, change, func(sharedpg.DB) error { return nil })
+}
+
+func (r *ApplicationRepository) UpdateIcon(ctx context.Context, tenantID, applicationID string, icon *appdomain.ApplicationIcon, change func(*appdomain.Application) (*appdomain.Application, error)) (*appdomain.Application, error) {
+	return r.updateWith(ctx, tenantID, applicationID, change, func(db sharedpg.DB) error {
+		icons := &ApplicationIconStore{Pool: db}
+		if icon == nil {
+			return icons.DeleteByApplication(ctx, tenantID, applicationID)
+		}
+		return icons.Create(ctx, icon)
+	})
+}
+
+// updateWith は、アプリケーションの行を固定してから related を書き、change を当てた値と一緒に確定する。
+func (r *ApplicationRepository) updateWith(
+	ctx context.Context, tenantID, applicationID string, change func(*appdomain.Application) (*appdomain.Application, error), related func(sharedpg.DB) error,
+) (*appdomain.Application, error) {
 	if !sharedpg.IsUUIDText(applicationID) {
 		return nil, appports.ErrApplicationNotFound
 	}
@@ -200,6 +217,9 @@ func (r *ApplicationRepository) Update(ctx context.Context, tenantID, applicatio
 			return nil, err
 		}
 		bound := &ApplicationRepository{Pool: sharedpg.BindTransaction(tx), ProtocolLinkers: r.ProtocolLinkers}
+		if err := related(bound.Pool); err != nil {
+			return nil, err
+		}
 		current, err := bound.FindByID(ctx, tenantID, applicationID)
 		if err != nil {
 			return nil, err
@@ -304,12 +324,6 @@ func (r *ApplicationRepository) Delete(ctx context.Context, tenantID, applicatio
 	}
 	return New(r.Pool).DeleteApplication(ctx, DeleteApplicationParams{
 		TenantID: tenantID, ID: applicationID,
-	})
-}
-
-func (r *ApplicationRepository) RemoveCategory(ctx context.Context, tenantID, categoryID string) error {
-	return New(r.Pool).RemoveApplicationCategory(ctx, RemoveApplicationCategoryParams{
-		TenantID: tenantID, ArrayRemove: categoryID,
 	})
 }
 
@@ -585,7 +599,12 @@ func (r *ApplicationCategoryRepository) Update(ctx context.Context, tenantID, ca
 }
 
 func (r *ApplicationCategoryRepository) Delete(ctx context.Context, tenantID, categoryID string) error {
-	return New(r.Pool).DeleteApplicationCategory(ctx, DeleteApplicationCategoryParams{
-		TenantID: tenantID, ID: categoryID,
+	_, err := sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		q := New(tx)
+		if err := q.RemoveApplicationCategory(ctx, RemoveApplicationCategoryParams{TenantID: tenantID, ArrayRemove: categoryID}); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, q.DeleteApplicationCategory(ctx, DeleteApplicationCategoryParams{TenantID: tenantID, ID: categoryID})
 	})
+	return err
 }

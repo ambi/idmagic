@@ -146,11 +146,10 @@ type UploadBrandingAssetInput struct {
 	Now       time.Time
 }
 
-// UploadBrandingAsset は branding ロゴ / favicon を検証・保存し、TenantBranding の
-// 参照 (object_key / url) を更新する (と同型)。
+// UploadBrandingAsset は branding ロゴ / favicon を検証し、画像の保存と TenantBranding の
+// 参照 (object_key / url) の更新を一緒に確定する。
 func UploadBrandingAsset(
-	ctx context.Context, brandingRepo tenantports.TenantBrandingRepository, assetStore tenantports.TenantBrandingAssetStore,
-	tenantID string, in UploadBrandingAssetInput,
+	ctx context.Context, brandingRepo tenantports.TenantBrandingRepository, tenantID string, in UploadBrandingAssetInput,
 ) (*tenancydomain.TenantBranding, error) {
 	if !in.Kind.Valid() {
 		return nil, ErrInvalidBrandingAssetKind
@@ -172,11 +171,7 @@ func UploadBrandingAsset(
 		ContentType: contentType, SizeBytes: len(in.Data), Data: slices.Clone(in.Data),
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := assetStore.Create(ctx, asset); err != nil {
-		return nil, err
-	}
-
-	return brandingRepo.Update(ctx, tenantID, func(existing *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
+	return brandingRepo.UpdateAsset(ctx, tenantID, in.Kind, asset, func(existing *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
 		branding := &tenancydomain.TenantBranding{TenantID: tenantID}
 		if existing != nil {
 			branding = &tenancydomain.TenantBranding{}
@@ -202,20 +197,16 @@ func UploadBrandingAsset(
 	})
 }
 
-// DeleteBrandingAsset は branding の保存済みロゴまたは favicon を削除し、TenantBranding
-// の参照を空に戻す。branding が未設定のテナントに対しては no-op (
+// DeleteBrandingAsset は branding の保存済みロゴまたは favicon の削除と、TenantBranding
+// の参照を空に戻す変更を一緒に確定する。branding が未設定のテナントに対しては no-op (
 // DeleteApplicationIcon と同じく冪等)。
 func DeleteBrandingAsset(
-	ctx context.Context, brandingRepo tenantports.TenantBrandingRepository, assetStore tenantports.TenantBrandingAssetStore,
-	tenantID string, kind tenancydomain.TenantBrandingAssetKind, now time.Time,
+	ctx context.Context, brandingRepo tenantports.TenantBrandingRepository, tenantID string, kind tenancydomain.TenantBrandingAssetKind, now time.Time,
 ) (*tenancydomain.TenantBranding, error) {
 	if !kind.Valid() {
 		return nil, ErrInvalidBrandingAssetKind
 	}
-	if err := assetStore.DeleteByTenant(ctx, tenantID, kind); err != nil {
-		return nil, err
-	}
-	result, err := brandingRepo.Update(ctx, tenantID, func(existing *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
+	result, err := brandingRepo.UpdateAsset(ctx, tenantID, kind, nil, func(existing *tenancydomain.TenantBranding) (*tenancydomain.TenantBranding, error) {
 		if existing == nil {
 			return nil, nil //nolint:nilnil // nil は未設定のままで保存しない結果である。
 		}

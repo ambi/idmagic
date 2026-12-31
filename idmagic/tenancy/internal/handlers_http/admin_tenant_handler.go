@@ -134,7 +134,7 @@ func (d Deps) handleCreateTenant(c *echo.Context) error {
 	}
 	now := clock.Now()
 	tenant, err := tenancyusecases.Create(
-		c.Request().Context(), d.TenantRepo, d.KeyProvisioner, input.Realm, input.DisplayName, now,
+		c.Request().Context(), d.TenantRepo, d.TenantCreator, input.Realm, input.DisplayName, now,
 	)
 	if invalid, ok := invalidTenantRequest(err); ok {
 		return r.Status400(c, invalid)

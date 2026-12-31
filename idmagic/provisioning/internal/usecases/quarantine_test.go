@@ -28,9 +28,9 @@ func (r *quarantineTaskRepository) Suspend(ctx context.Context, tenantID, taskID
 	return r.ProvisioningTaskRepository.Suspend(ctx, tenantID, taskID, jobID)
 }
 
-func (r *quarantineTaskRepository) SaveFullResync(ctx context.Context, resync *provisioningdomain.FullResync) error {
+func (r *quarantineTaskRepository) StartFullResync(ctx context.Context, resync *provisioningdomain.FullResync, tasks []*provisioningdomain.ProvisioningTask) (int, error) {
 	r.resyncs++
-	return r.ProvisioningTaskRepository.SaveFullResync(ctx, resync)
+	return r.ProvisioningTaskRepository.StartFullResync(ctx, resync, tasks)
 }
 
 //spec:covers REQ-PROVISIONING-020: 隔離中は操作と主体の種類にかかわらず、資格情報を使うクライアントの構築前に実行を止める。

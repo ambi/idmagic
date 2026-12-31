@@ -8,6 +8,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	keysJOSE "github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_jose"
@@ -75,6 +77,34 @@ func (s *VaultKeyStore) provisionStored(ctx context.Context, now time.Time) (*si
 	}
 	result, err := s.changeStoredKeys(ctx, "initialize", "", now, 0)
 	return result.Next, err
+}
+
+// PrepareProvision は、Vault に鍵を先に作り、ctx の集合の状態を tx で書く操作を返す。
+// 返す操作には、同じテナントと用途とスコープの ctx を渡す。tx を確定しなければ、Vault の鍵だけが使われずに残る。
+func (s *VaultKeyStore) PrepareProvision(ctx context.Context, now time.Time) (func(context.Context, pgx.Tx) error, error) {
+	if !usesStoredKeys(ctx) {
+		// この用途は Vault の最新の鍵を読むので、データベースに書く状態がない。
+		if _, err := s.Provision(ctx, now); err != nil {
+			return nil, err
+		}
+		return func(context.Context, pgx.Tx) error { return nil }, nil
+	}
+	prepared := NewMemoryKeyStateStore()
+	if _, err := NewVaultKeyStoreWithState(s.engine, s.prefix, prepared).Provision(ctx, now); err != nil {
+		return nil, err
+	}
+	initial, err := prepared.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, tx pgx.Tx) error {
+		return s.states.InTransaction(tx).Update(ctx, func(state *KeySetState) error {
+			if len(state.Records) == 0 {
+				*state = initial
+			}
+			return nil
+		})
+	}, nil
 }
 
 func (s *VaultKeyStore) Prepare(ctx context.Context, now time.Time) (signingdomain.RotationResult, error) {
