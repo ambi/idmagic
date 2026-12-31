@@ -167,21 +167,37 @@ func sameSeedUser(actual, desired *userdomain.User, password string, hasher pass
 	if err != nil || !matches {
 		return false
 	}
-	left, right := *actual, *desired
-	left.Roles, right.Roles = normalizedSeedRoles(left.Roles), normalizedSeedRoles(right.Roles)
-	left.PreferredUsername, right.PreferredUsername = strings.TrimSpace(left.PreferredUsername), strings.TrimSpace(right.PreferredUsername)
-	left.Email, right.Email = normalizedSeedOptionalText(left.Email), normalizedSeedOptionalText(right.Email)
-	left.PasswordHash, right.PasswordHash = "", ""
-	left.CreatedAt, left.UpdatedAt = time.Time{}, time.Time{}
-	right.CreatedAt, right.UpdatedAt = time.Time{}, time.Time{}
-	return reflect.DeepEqual(left, right)
+	return reflect.DeepEqual(seededUserFields(actual), seededUserFields(desired))
 }
 
+// seededUserFields は、seed が値を決める項目だけを正規化して残す。サインインや MFA の操作が書く
+// 項目を手動の変更と取り違えないよう、除く項目ではなく比べる項目を並べる (REQ-SEEDING-006)。
+// パスワードはハッシュの値では比べられないので、含めない。
+func seededUserFields(user *userdomain.User) userdomain.User {
+	fields := userdomain.User{
+		ID:                user.ID,
+		TenantID:          user.TenantID,
+		PreferredUsername: strings.TrimSpace(user.PreferredUsername),
+		Name:              user.Name,
+		GivenName:         user.GivenName,
+		FamilyName:        user.FamilyName,
+		Email:             normalizedSeedOptionalText(user.Email),
+		EmailVerified:     user.EmailVerified,
+		Roles:             normalizedSeedRoles(user.Roles),
+		Lifecycle:         userdomain.UserLifecycle{Status: user.Lifecycle.EffectiveStatus()},
+	}
+	if len(user.Attributes) != 0 {
+		fields.Attributes = user.Attributes
+	}
+	return fields
+}
+
+// sameMfaFactor は、seed が値を決める項目だけを比べる。使用した時刻とステップは利用者の操作が書く。
 func sameMfaFactor(actual, desired *totpdomain.MfaFactor) bool {
-	left, right := *actual, *desired
-	left.CreatedAt, left.LastUsedAt = time.Time{}, nil
-	right.CreatedAt, right.LastUsedAt = time.Time{}, nil
-	return reflect.DeepEqual(left, right)
+	seeded := func(factor *totpdomain.MfaFactor) totpdomain.MfaFactor {
+		return totpdomain.MfaFactor{UserID: factor.UserID, Type: factor.Type, Secret: factor.Secret, Label: factor.Label}
+	}
+	return reflect.DeepEqual(seeded(actual), seeded(desired))
 }
 
 // seedDemoApplications は既存の OIDC クライアント / WS-Fed RP を「アプリケーション」として

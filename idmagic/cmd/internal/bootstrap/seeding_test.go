@@ -14,9 +14,14 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
+	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
+	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 //spec:covers REQ-SEEDING-006: 所有者の作成操作が使用量と監査に反映され、再適用では増加しない。
@@ -220,6 +225,172 @@ func TestSeedRejectsManualDriftWithoutOverwritingIt(t *testing.T) {
 	if err != nil || kept.Scope != "manual-drift" {
 		t.Fatalf("manual drift was overwritten: %#v, %v", kept, err)
 	}
+}
+
+// 利用者の操作が書いた状態を手動の変更と取り違えると、デモ利用者で一度ログインしただけで、
+// 起動時に seed を適用する api が次の起動から立ち上がらなくなる。
+//
+//spec:covers EX-SEEDING-006-02: デモ利用者のサインイン、TOTP の登録、使用、解除の後の再適用が、すべての操作を noop とし、最終ログイン時刻と MFA の登録を変えない。
+func TestSeedIgnoresStateWrittenBySignInAndMFA(t *testing.T) {
+	const totpSecret = "JBSWY3DPEHPK3PXP"
+	now := pgtest.Now()
+	signIn := func(ctx context.Context, t *testing.T, deps *Dependencies) {
+		t.Helper()
+		updateSeedAlice(ctx, t, deps, func(user *userdomain.User) {
+			user.Lifecycle.LastLoginAt = &now
+			user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
+		})
+	}
+	enroll := func(ctx context.Context, t *testing.T, deps *Dependencies) {
+		t.Helper()
+		secret, label := totpSecret, "alice の端末"
+		factor := &totpdomain.MfaFactor{UserID: seedUserAliceID, Type: spec.MfaFactorTOTP, Secret: &secret, Label: &label, CreatedAt: now}
+		if err := deps.Authentication.CreateSeedTOTP(ctx, deps.IdManagement.UserRepo, factor, func(spec.DomainEvent) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useTOTP := func(ctx context.Context, t *testing.T, deps *Dependencies) {
+		t.Helper()
+		accepted, err := deps.Authentication.MfaFactorRepo.ConsumeTOTPStep(ctx, seedUserAliceID, now.Unix()/30, now)
+		if err != nil || !accepted {
+			t.Fatalf("ConsumeTOTPStep = %t, %v; want the first use accepted", accepted, err)
+		}
+	}
+	unenroll := func(ctx context.Context, t *testing.T, deps *Dependencies) {
+		t.Helper()
+		if err := deps.Authentication.MfaFactorRepo.Delete(ctx, seedUserAliceID, spec.MfaFactorTOTP); err != nil {
+			t.Fatal(err)
+		}
+		updateSeedAlice(ctx, t, deps, func(user *userdomain.User) { user.MfaEnrolled = false })
+	}
+	type step = func(context.Context, *testing.T, *Dependencies)
+	for _, tc := range []struct {
+		name       string
+		seededTOTP bool
+		steps      []step
+	}{
+		{name: "sign-in", steps: []step{signIn}},
+		{name: "TOTP enrollment", steps: []step{signIn, enroll, useTOTP}},
+		{name: "TOTP removal", steps: []step{signIn, enroll, unenroll}},
+		{name: "use of the seeded TOTP", seededTOTP: true, steps: []step{signIn, useTOTP}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, deps, request := applyDevelopmentSeed(t, tc.seededTOTP, totpSecret)
+			for _, run := range tc.steps {
+				run(ctx, t, deps)
+			}
+			userBefore, factorBefore := readSeedAlice(ctx, t, deps)
+			if userBefore.Lifecycle.LastLoginAt == nil {
+				t.Fatal("the sign-in left no last login time; the test would prove nothing")
+			}
+
+			plan, err := Seed(ctx, deps, request, "")
+			if err != nil {
+				t.Fatalf("Seed after user activity: %v", err)
+			}
+			if len(plan.Operations) == 0 || plan.Count(seedingdomain.OperationNoop) != len(plan.Operations) {
+				t.Fatalf("plan = %+v, want only no-op operations", plan)
+			}
+			userAfter, factorAfter := readSeedAlice(ctx, t, deps)
+			if !reflect.DeepEqual(userBefore, userAfter) || !reflect.DeepEqual(factorBefore, factorAfter) {
+				t.Fatalf("the seed changed the user's state: %+v, %+v", userAfter, factorAfter)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-SEEDING-009: デモ利用者の seed が決める項目は、どれを変えても再適用が競合になり、変えた値が残る。
+func TestSeedReportsEachChangedUserFieldAsConflict(t *testing.T) {
+	ctx, deps, request := applyDevelopmentSeed(t, false, "")
+	original, _ := readSeedAlice(ctx, t, deps)
+	text := "手動の変更"
+	email := "changed@example.com"
+	otherHash, err := deps.Authentication.PasswordHasher.Hash("another-password-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*userdomain.User){
+		"username":       func(user *userdomain.User) { user.PreferredUsername = "alice-renamed" },
+		"password":       func(user *userdomain.User) { user.PasswordHash = otherHash },
+		"email":          func(user *userdomain.User) { user.Email = &email },
+		"email verified": func(user *userdomain.User) { user.EmailVerified = false },
+		"name":           func(user *userdomain.User) { user.Name = &text },
+		"given name":     func(user *userdomain.User) { user.GivenName = &text },
+		"family name":    func(user *userdomain.User) { user.FamilyName = &text },
+		"roles":          func(user *userdomain.User) { user.Roles = []string{} },
+		"status":         func(user *userdomain.User) { user.Lifecycle.Status = idmdomain.UserStatusDisabled },
+		"attributes": func(user *userdomain.User) {
+			user.Attributes = map[string]userdomain.AttributeValue{"locale": {Type: idmdomain.AttributeTypeString, String: &text}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			updateSeedAlice(ctx, t, deps, change)
+			changed, _ := readSeedAlice(ctx, t, deps)
+
+			plan, err := Seed(ctx, deps, request, "")
+			if err == nil || !strings.Contains(err.Error(), "seed drift at user:"+seedUserAliceID) {
+				t.Fatalf("Seed error = %v, want drift at the changed user", err)
+			}
+			if plan.Count(seedingdomain.OperationConflict) != 1 {
+				t.Fatalf("plan = %+v, want one conflict", plan)
+			}
+			if kept, _ := readSeedAlice(ctx, t, deps); !reflect.DeepEqual(changed, kept) {
+				t.Fatalf("the seed overwrote the manual change: %+v", kept)
+			}
+
+			// 元へ戻すと収束することで、競合の原因がこの項目だけだと分かる。
+			updateSeedAlice(ctx, t, deps, func(user *userdomain.User) { *user = *original })
+			if _, err := Seed(ctx, deps, request, ""); err != nil {
+				t.Fatalf("Seed after restoring the field: %v", err)
+			}
+		})
+	}
+}
+
+// applyDevelopmentSeed は development を適用し、同じ要求を再適用できる状態で返す。
+func applyDevelopmentSeed(t *testing.T, seedTOTP bool, totpSecret string) (context.Context, *Dependencies, seedingdomain.Request) {
+	t.Helper()
+	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
+	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
+	request := seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileDevelopment, Mode: seedingdomain.ModeApply}
+	if seedTOTP {
+		t.Setenv("SEED_TOTP_SECRET", totpSecret)
+		request.ManifestPath = writeDevelopmentManifestWithTOTP(t)
+	}
+	deps, err := assembleForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 保存先は、テナントを文脈から読む。
+	ctx := tenantports.WithTenantID(t.Context(), tenancydomain.DefaultTenantID)
+	if _, err := Seed(ctx, deps, request, ""); err != nil {
+		t.Fatal(err)
+	}
+	return ctx, deps, request
+}
+
+func updateSeedAlice(ctx context.Context, t *testing.T, deps *Dependencies, change func(*userdomain.User)) {
+	t.Helper()
+	updated, err := deps.IdManagement.UserRepo.Update(ctx, seedUserAliceID, func(latest *userdomain.User) (bool, error) {
+		change(latest)
+		return true, nil
+	})
+	if err != nil || updated == nil {
+		t.Fatalf("Update(alice) = %+v, %v", updated, err)
+	}
+}
+
+func readSeedAlice(ctx context.Context, t *testing.T, deps *Dependencies) (*userdomain.User, *totpdomain.MfaFactor) {
+	t.Helper()
+	user, err := deps.IdManagement.UserRepo.FindBySub(ctx, seedUserAliceID)
+	if err != nil || user == nil {
+		t.Fatalf("FindBySub(alice) = %+v, %v", user, err)
+	}
+	factor, err := deps.Authentication.MfaFactorRepo.Find(ctx, seedUserAliceID, spec.MfaFactorTOTP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user, factor
 }
 
 func TestSameClientIgnoresApplicationCatalogOwnership(t *testing.T) {

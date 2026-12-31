@@ -220,10 +220,7 @@ func performanceUser(index int, generatorSeed string, now time.Time) *userdomain
 	}
 }
 
+// samePerformanceUser は、合成 User がパスワードを持たないままであることも確かめる。
 func samePerformanceUser(actual, desired *userdomain.User) bool {
-	left, right := *actual, *desired
-	left.Roles, right.Roles = normalizedSeedRoles(left.Roles), normalizedSeedRoles(right.Roles)
-	left.CreatedAt, left.UpdatedAt = time.Time{}, time.Time{}
-	right.CreatedAt, right.UpdatedAt = time.Time{}, time.Time{}
-	return reflect.DeepEqual(left, right)
+	return actual.PasswordHash == desired.PasswordHash && reflect.DeepEqual(seededUserFields(actual), seededUserFields(desired))
 }

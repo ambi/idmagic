@@ -61,6 +61,14 @@
 - Then `SeedPlan` のすべての操作は `noop` である
 - Then パスワード履歴と `created_at`、`updated_at` は変更されない
 
+### Example: EX-SEEDING-006-02 デモ利用者がサインインと MFA の登録を済ませている
+
+- Given `development` プロファイルを適用済みである
+- And デモ利用者がサインインし、TOTP を登録している
+- When `SeedOperator` が同じ `SeedRequest` を再度 `apply` する
+- Then `SeedPlan` のすべての操作は `noop` である
+- Then デモ利用者の最終ログイン時刻と TOTP の登録は変更されない
+
 ## Rule: REQ-SEEDING-007 本番では development または performance プロファイルを拒否する
 
 ### Example: EX-SEEDING-007-01 通常経路
