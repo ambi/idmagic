@@ -58,6 +58,7 @@ func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
 
 	sessionStore := pgstore.NewSessionRepository(t)
 	sessionTokens := &testing_server.SessionTokens{}
+	sessionStore.RevokeTokensInTx = sessionTokens.RevokeInTx
 
 	e := newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
@@ -65,8 +66,7 @@ func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
 			TrustedDeviceRepo: pgstore.NewTrustedDeviceRepository(t),
 			SessionManager:    sessionusecases.NewSessionManager(sessionStore),
 		},
-		Routes:        authentication.RouteDeps{UserRepo: users},
-		SessionTokens: sessionTokens,
+		Routes: authentication.RouteDeps{UserRepo: users},
 	})
 	return adminSessionsFixture{e: e, sessionStore: sessionStore, sessionTokens: sessionTokens}
 }

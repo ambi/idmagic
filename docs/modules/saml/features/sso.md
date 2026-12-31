@@ -78,6 +78,7 @@ Assertion にはデフォルトで署名し、Response への署名は SP ごと
 - LogoutRequest を伴わない Single Logout の要求を受けたとき、Saml は、ローカルのログインセッションを失効させ、セッション Cookie を消し、`SamlLogout` を発行する。
 - LogoutRequest を伴わない要求の SP が SLO の URL を登録し、要求先のプロファイルに関連付けられている間、Single Logout の要求を受けたとき、Saml は、その SLO の URL へ 303 でリダイレクトする。
 - LogoutRequest を伴わない要求の SP を解決できない場合、Saml は、リダイレクトせずに 200 を返す。
+- Single Logout でセッションを失効できない場合、Saml は、500 番台の応答を返し、セッション Cookie を残し、`SamlLogout` を発行せず、LogoutResponse を返さない。
 - LogoutRequest を復号または解析できないか、SP が要求先のプロファイルに関連付けられていないか、署名を検証できないか、Destination が SLO の URL と一致しない場合、Saml は、400 で拒否し、ローカルのログインセッションを変えない。
 - LogoutRequest の Issuer が SLO の URL を登録した SP でない場合、Saml は、400 で拒否し、ローカルのログインセッションを変えずに `SamlLogout` を発行する。
 

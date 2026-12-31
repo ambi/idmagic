@@ -247,6 +247,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Notifier:                d.Notification.Notifier,
 		TenantSaltStore:         d.Audit.TenantSaltStore,
 		DefaultSignInPolicyRepo: d.SignInPolicy.DefaultRepo,
+		RevokeUserAccess:        revokeUserAccess(d.IdManagement.UserRepo, revocationReactor),
 	}
 	oauthRoutes := oauth2.RouteDeps{
 		WorkloadVerifier:          workloadVerifier,
@@ -343,7 +344,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Jobs:           d.Jobs.Repo, Enqueuer: d.Jobs.Enqueuer, Canceler: d.Jobs.Canceler,
 	})
 
-	d.Authentication.RegisterRoutes(g, authRoutes, d.OAuth2.SessionTokenRevoker(), d.OAuth2.SignInContinuation(oauthRoutes))
+	d.Authentication.RegisterRoutes(g, authRoutes, d.OAuth2.SignInContinuation(oauthRoutes))
 
 	idmRoutes := idmanagement.RouteDeps{
 		TenantRepo:              d.TenantRepo,

@@ -6,8 +6,6 @@ package db_postgres
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -161,7 +159,7 @@ type Querier interface {
 	// revoked = FALSE の行だけを対象にし、この呼び出しで新たに失効させた id を返す。
 	// 既に revoked だった行を対象から外すことで、繰り返し呼んでも同じ id を返さない。
 	RevokeRefreshTokenFamily(ctx context.Context, familyID string) ([]string, error)
-	RevokeRefreshTokensBySid(ctx context.Context, sid pgtype.UUID) error
+	RevokeRefreshTokensBySid(ctx context.Context, arg RevokeRefreshTokensBySidParams) (int64, error)
 	RevokeRefreshTokensForGrant(ctx context.Context, arg RevokeRefreshTokensForGrantParams) ([]string, error)
 	TouchAgentDelegation(ctx context.Context, arg TouchAgentDelegationParams) error
 	UpdateAgentGuardrailPolicy(ctx context.Context, arg UpdateAgentGuardrailPolicyParams) (int64, error)

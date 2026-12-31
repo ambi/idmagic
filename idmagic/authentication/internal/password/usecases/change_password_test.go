@@ -28,6 +28,11 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 var passwordUserID = pgstore.ID("user-1")
 
+func newPasswordChanges(t *testing.T) *passwordpg.PasswordChangeStore {
+	t.Helper()
+	return &passwordpg.PasswordChangeStore{Pool: pgstore.DB(t), UsersInTx: idmanagement.UserWriterInTx}
+}
+
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-01: 正しい現在のパスワードでの変更がハッシュと password_changed_at を更新し、PasswordChanged を発行することを固定する。
 func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
@@ -52,6 +57,7 @@ func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
+		Changes:             newPasswordChanges(t),
 		Emit: func(event spec.DomainEvent) error {
 			events = append(events, event)
 			return nil
@@ -122,6 +128,7 @@ func TestChangePasswordRejectsCurrentPasswordMismatch(t *testing.T) {
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
+		Changes:             newPasswordChanges(t),
 	}, ChangePasswordInput{
 		Sub:             passwordUserID,
 		CurrentPassword: "wrong-password",
@@ -154,6 +161,7 @@ func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
+		Changes:             newPasswordChanges(t),
 		Policy:              strict,
 	}, ChangePasswordInput{
 		Sub:             passwordUserID,
@@ -194,6 +202,7 @@ func TestChangePasswordRejectsBreachedPassword(t *testing.T) {
 		UserRepo:                userRepo,
 		PasswordHasher:          hasher,
 		PasswordHistoryRepo:     historyRepo,
+		Changes:                 newPasswordChanges(t),
 		BreachedPasswordChecker: breachedChecker{},
 	}, ChangePasswordInput{
 		Sub:             passwordUserID,
@@ -243,6 +252,7 @@ func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
+		Changes:             newPasswordChanges(t),
 	}, ChangePasswordInput{
 		Sub:             passwordUserID,
 		CurrentPassword: "demo-password-1234",

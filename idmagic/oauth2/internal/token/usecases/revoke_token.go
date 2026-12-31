@@ -50,28 +50,6 @@ func RevokeToken(ctx context.Context, deps RevokeDeps, clientID, token string, n
 	return nil
 }
 
-// RevokeTokensBySid は sid (OIDC session id) を共有する全 family/client の
-// RefreshTokenRecord を一括で失効させる。LoginSession revoke から呼ばれ、
-// RevokeBySid の UPDATE ... WHERE sid = $1 相当により再実行しても idempotent。
-func RevokeTokensBySid(ctx context.Context, deps RevokeDeps, sid string, now time.Time) error {
-	if sid == "" {
-		return nil
-	}
-	return deps.RefreshStore.RevokeBySid(ctx, sid)
-}
-
-// SessionTokenRevoker は、ログインセッションの失効に合わせて、その sid に結び付いたトークンを
-// 失効させる。Authentication が要求するポートを、型を import せずに満たす。RefreshStore を
-// 結ばない組み立てでは何もしない。
-type SessionTokenRevoker struct{ RefreshStore oauthports.RefreshTokenStore }
-
-func (r SessionTokenRevoker) RevokeTokensBySid(ctx context.Context, sid string) error {
-	if r.RefreshStore == nil {
-		return nil
-	}
-	return RevokeTokensBySid(ctx, RevokeDeps{RefreshStore: r.RefreshStore}, sid, clock.Now())
-}
-
 func revokeAccessToken(
 	ctx context.Context,
 	deps RevokeDeps,

@@ -6,7 +6,6 @@
 package deps_http
 
 import (
-	"context"
 	"time"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -53,9 +52,9 @@ type Deps struct {
 	PasswordHasher      passwordports.PasswordHasher
 	PasswordDelegation  passwordports.PasswordDelegation
 	PasswordHistoryRepo passwordports.PasswordHistoryRepository
-	// SessionTokens はセッションの失効に合わせて、その sid に結び付いた OAuth のトークンを
-	// 失効させる。RegisterRoutes が必須の引数として受け取る。
-	SessionTokens           SessionTokenRevoker
+	PasswordChanges     passwordports.PasswordChangeStore
+	// RevokeUserAccess は、管理者が User のアクセスを止める操作で、発行済みのトークンを先に失効させる。
+	RevokeUserAccess        sessionports.RevokeUserAccess
 	MfaFactorRepo           totpports.MfaFactorRepository
 	MfaEnrollmentBypassRepo mfaports.MfaEnrollmentBypassRepository
 	AuthEventBucketStore    authnports.AuthEventBucketStore
@@ -136,12 +135,6 @@ func (d Deps) ResolveAuthentication(c *echo.Context) (*authdomain.Authentication
 		return nil, err
 	}
 	return authdomain.ContextOf(authn), nil
-}
-
-// SessionTokenRevoker は、sid のログインセッションに結び付いた OAuth のトークンを失効させる。
-// 実装は OAuth2 が所有し、組み立て地点が結ぶ。
-type SessionTokenRevoker interface {
-	RevokeTokensBySid(ctx context.Context, sid string) error
 }
 
 // NotificationPreferenceDeps はセキュリティ通知の受信設定の use case へ渡す依存。

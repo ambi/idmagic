@@ -14,14 +14,21 @@ import (
 
 // PasswordResetTokenStore (Authentication)
 type PasswordResetTokenStore struct {
-	pool      sharedpg.DB
-	usersInTx func(pgx.Tx) userports.UserWriter
+	pool    sharedpg.DB
+	changes *PasswordChangeStore
 }
 
 // NewPasswordResetTokenStore は、使用済み化と同じトランザクションで User を保存するため、
 // IdManagement の UserWriter を作る usersInTx を受け取る。
 func NewPasswordResetTokenStore(pool sharedpg.DB, usersInTx func(pgx.Tx) userports.UserWriter) *PasswordResetTokenStore {
-	return &PasswordResetTokenStore{pool: pool, usersInTx: usersInTx}
+	return &PasswordResetTokenStore{pool: pool, changes: &PasswordChangeStore{Pool: pool, UsersInTx: usersInTx}}
+}
+
+// WithAccessRevocation は、再設定と同じトランザクションで revoke を行う保存先を返す。
+func (s *PasswordResetTokenStore) WithAccessRevocation(revoke RevokeUserAccessInTx) *PasswordResetTokenStore {
+	changes := *s.changes
+	changes.RevokeInTx = revoke
+	return &PasswordResetTokenStore{pool: s.pool, changes: &changes}
 }
 
 var _ passwordports.PasswordResetTokenStore = (*PasswordResetTokenStore)(nil)
@@ -78,7 +85,7 @@ func (s *PasswordResetTokenStore) Find(
 	}, nil
 }
 
-// ConsumeAndApply は使用済み化、User の保存、パスワード履歴の追加を一つの
+// ConsumeAndApply は使用済み化、User の保存、パスワード履歴の追加、以前のトークンの失効を一つの
 // トランザクションで確定する。どれかが失敗すれば ROLLBACK が全体を戻すので、
 // トークンは未使用のまま残り、同じトークンで作用が二回成功する状態を作らない。
 func (s *PasswordResetTokenStore) ConsumeAndApply(
@@ -101,17 +108,14 @@ func (s *PasswordResetTokenStore) ConsumeAndApply(
 		}
 		return err
 	}
-	updated, err := s.usersInTx(tx).Update(ctx, commit.UserID, commit.Apply)
+	updated, err := s.changes.applyInTx(ctx, tx, passwordports.PasswordChange{
+		UserID: commit.UserID, Now: commit.Now, Apply: commit.Apply, PasswordEncoded: commit.PasswordEncoded,
+	})
 	if err != nil {
 		return err
 	}
 	if updated == nil {
 		return passwordports.ErrResetUserMissing
-	}
-	if err := q.InsertPasswordHistory(ctx, InsertPasswordHistoryParams{
-		UserID: commit.UserID, Encoded: commit.PasswordEncoded, CreatedAt: commit.Now,
-	}); err != nil {
-		return err
 	}
 	return tx.Commit(ctx)
 }

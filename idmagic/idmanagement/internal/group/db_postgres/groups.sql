@@ -90,6 +90,22 @@ SELECT (SELECT count(*) FROM group_members gm JOIN groups g ON g.id=gm.group_id
 INSERT INTO group_members (group_id,user_id,source,rule_version,created_at) VALUES ($1,$2,$3,$4,$5)
 ON CONFLICT (group_id,user_id) DO NOTHING;
 
+-- name: LockGroupForMembership :execrows
+-- 規則の更新は Group の行を排他するので、確定まで規則が変わらない。
+SELECT 1 FROM groups WHERE id = $1 FOR KEY SHARE;
+
+-- name: AddDynamicGroupMember :execrows
+INSERT INTO group_members (group_id,user_id,source,rule_version,created_at)
+SELECT r.group_id, @user_id, 'dynamic_rule', r.version, @created_at
+FROM dynamic_group_rules r
+WHERE r.group_id = @group_id AND r.enabled AND r.version = @rule_version
+ON CONFLICT (group_id,user_id) DO NOTHING;
+
+-- name: RemoveAllGroupMembers :exec
+DELETE FROM group_members
+WHERE group_id = @group_id
+  AND group_id IN (SELECT id FROM groups WHERE tenant_id = @tenant_id AND id = @group_id);
+
 -- name: RemoveGroupMember :execrows
 DELETE FROM group_members
 WHERE group_id=$2 AND user_id=$3

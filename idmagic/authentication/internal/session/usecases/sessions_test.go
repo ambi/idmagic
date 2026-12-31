@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -101,7 +100,7 @@ func TestRevokeOtherSessionsKeepsCurrent(t *testing.T) {
 	seedSession(t, store, pgstore.ID("s3"), pgstore.ID("alice"), base.Add(2*time.Minute))
 
 	var events []spec.DomainEvent
-	revokedIDs, err := sessionusecases.RevokeOtherSessions(ctx, sessionusecases.SessionDeps{
+	err := sessionusecases.RevokeOtherSessions(ctx, sessionusecases.SessionDeps{
 		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		Store:          store, Emit: func(e spec.DomainEvent) { events = append(events, e) },
 	}, pgstore.ID("alice"), pgstore.ID("s2"), base)
@@ -114,11 +113,6 @@ func TestRevokeOtherSessionsKeepsCurrent(t *testing.T) {
 	}
 	if len(events) != 2 {
 		t.Fatalf("len(events)=%d, want 2", len(events))
-	}
-	// oauth2 側の RevokeTokensBySid 呼び出し元 (account_sessions_handler) が失効対象の
-	// sid 一覧をここから受け取る。
-	if len(revokedIDs) != 2 || !slices.Contains(revokedIDs, pgstore.ID("s1")) || !slices.Contains(revokedIDs, pgstore.ID("s3")) {
-		t.Fatalf("revokedIDs=%#v, want [s1 s3]", revokedIDs)
 	}
 }
 
@@ -240,15 +234,12 @@ func TestAdminRevokeUserSessionsRevokesAllWithNoExclusion(t *testing.T) {
 	seedSession(t, store, pgstore.ID("s3"), pgstore.ID("bob"), base)
 
 	var events []spec.DomainEvent
-	revokedIDs, err := sessionusecases.AdminRevokeUserSessions(ctx, sessionusecases.SessionDeps{
+	err := sessionusecases.AdminRevokeUserSessions(ctx, sessionusecases.SessionDeps{
 		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		Store:          store, Emit: func(event spec.DomainEvent) { events = append(events, event) },
 	}, pgstore.ID("admin-1"), pgstore.ID("alice"), base)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if len(revokedIDs) != 2 || !slices.Contains(revokedIDs, pgstore.ID("s1")) || !slices.Contains(revokedIDs, pgstore.ID("s2")) {
-		t.Fatalf("revokedIDs=%#v, want [s1 s2]", revokedIDs)
 	}
 	remaining, _ := sessionusecases.AdminListSessions(ctx, store, pgstore.ID("alice"), time.Now().UTC())
 	if len(remaining) != 0 {

@@ -371,6 +371,9 @@ func (r *GroupRepository) AddMember(ctx context.Context, member *groupdomain.Gro
 	if err := member.Validate(); err != nil {
 		return false, err
 	}
+	if member.Source.Effective() == groupdomain.MembershipSourceDynamicRule {
+		return r.addDynamicMember(ctx, member)
+	}
 	n, err := New(r.Pool).AddGroupMember(ctx, AddGroupMemberParams{
 		GroupID: member.GroupID, UserID: member.UserID, Source: string(member.Source.Effective()), RuleVersion: int8OrNil(member.RuleVersion), CreatedAt: member.CreatedAt,
 	})
@@ -458,15 +461,34 @@ func (r *GroupRepository) UpdateDynamicRule(ctx context.Context, tenantID, group
 			return nil, err
 		}
 		if exists {
-			return rule, q.UpdateDynamicGroupRule(ctx, UpdateDynamicGroupRuleParams{
+			if err := q.UpdateDynamicGroupRule(ctx, UpdateDynamicGroupRuleParams{
 				TenantID: tenantID, GroupID: groupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
 				ReferencedAttributes: refs, UpdatedAt: rule.UpdatedAt,
-			})
+			}); err != nil || rule.Enabled {
+				return rule, err
+			}
+			return rule, q.RemoveAllGroupMembers(ctx, RemoveAllGroupMembersParams{TenantID: tenantID, GroupID: groupID})
 		}
 		return rule, q.CreateDynamicGroupRule(ctx, CreateDynamicGroupRuleParams{
 			TenantID: tenantID, GroupID: groupID, Expression: rule.Expression, Enabled: rule.Enabled, Version: rule.Version,
 			ReferencedAttributes: refs, CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
 		})
+	})
+}
+
+// addDynamicMember は、有効な規則の現在のバージョンによる所属だけを足す。
+// 規則を読んだ後に規則が変わった再評価は、無効になった規則の所属を足せない。
+func (r *GroupRepository) addDynamicMember(ctx context.Context, member *groupdomain.GroupMember) (bool, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (bool, error) {
+		q := New(tx)
+		// 規則は、行を固定した後の別の文で読む。同じ文で読むと、待つ前の規則を見る。
+		if _, err := q.LockGroupForMembership(ctx, member.GroupID); err != nil {
+			return false, err
+		}
+		n, err := q.AddDynamicGroupMember(ctx, AddDynamicGroupMemberParams{
+			GroupID: member.GroupID, UserID: member.UserID, RuleVersion: *member.RuleVersion, CreatedAt: member.CreatedAt,
+		})
+		return n > 0, err
 	})
 }
 

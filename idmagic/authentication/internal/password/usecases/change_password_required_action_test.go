@@ -54,6 +54,7 @@ func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 		UserRepo:            idm.UserRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: history,
+		Changes:             &passwordpg.PasswordChangeStore{Pool: pgstore.DB(t), UsersInTx: idmanagement.UserWriterInTx},
 		Emit:                emit,
 	}, passwordusecases.ChangePasswordInput{
 		Sub:             user.ID,

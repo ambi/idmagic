@@ -16,6 +16,7 @@ import (
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -36,6 +37,8 @@ type AuthenticatorResetDeps struct {
 	RecoveryCodeRepo recoveryports.RecoveryCodeRepository
 	// TrustedDevices はリセットの後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
 	TrustedDevices trusteddeviceports.UserDeviceRevoker
+	// RevokeUserAccess は、認証器を消す前に発行済みのトークンを失効させる (REQ-SHAREDSIGNALS-012)。
+	RevokeUserAccess sessionports.RevokeUserAccess
 }
 
 type AuthenticatorResetResult struct {
@@ -70,6 +73,13 @@ func ResetUserAuthenticators(
 		return nil, ErrAuthenticatorResetNotAllowed
 	}
 
+	now = authusecases.NormalizedNow(now)
+	if err := deps.RevokeUserAccess.Revoke(ctx, sessionports.UserAccessEnd{
+		TenantID: user.TenantID, UserID: userID, ActorUserID: actorID, Reason: spec.SessionEndMfaChange, At: now,
+	}); err != nil {
+		return nil, err
+	}
+
 	emitMfaEnrollmentEvent(deps.Emit, &authdomain.AuthenticatorResetRequested{
 		At: now, TenantID: user.TenantID, ActorUserID: actorID, UserID: userID, Targets: targets,
 	})
@@ -97,7 +107,6 @@ func ResetUserAuthenticators(
 		}
 	}
 
-	now = authusecases.NormalizedNow(now)
 	if err := authusecases.SyncMfaEnrolled(ctx, deps.UserRepo, deps.MfaFactorRepo, deps.WebAuthnCredentialRepo, user, now); err != nil {
 		return nil, err
 	}

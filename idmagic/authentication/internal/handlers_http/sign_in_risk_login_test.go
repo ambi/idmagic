@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy/testing_signinpolicy"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
@@ -129,7 +131,11 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		t.Fatal(err)
 	}
 
-	postgres := newPostgresAuthentication(t)
+	tokens := &testing_server.SessionTokens{}
+	postgres := newPostgresAuthentication(t).WithAccessRevocation(authentication.AccessRevocation{
+		SessionTokens:   tokens.RevokeInTx,
+		PasswordChanged: func(context.Context, pgx.Tx, string, string, time.Time) error { return nil },
+	})
 	limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}
 	module := authentication.Module{
 		SessionStore:            postgres.SessionStore,
@@ -140,6 +146,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		IPIntelligence:          opts.intelligence,
 		UserRiskRepo:            postgres.UserRiskRepo,
 		PasswordHistoryRepo:     postgres.PasswordHistoryRepo,
+		PasswordChanges:         postgres.PasswordChanges,
 		PasswordResetTokenStore: postgres.PasswordResetTokenStore,
 		TrustedDeviceRepo:       postgres.TrustedDeviceRepo,
 		LoginAttemptThrottle:    postgres.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
@@ -171,7 +178,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}
 
 	server := &riskServer{
-		module: module, identities: testing_http.NewIdentities(), tokens: &testing_server.SessionTokens{},
+		module: module, identities: testing_http.NewIdentities(), tokens: tokens,
 	}
 	e := newModuleServer(&testing_server.Server{
 		PaginationCodec: support.NewCursorCodec([]byte("risk-pagination-secret")),
@@ -180,10 +187,9 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 			defer server.mu.Unlock()
 			server.events = append(server.events, event)
 		},
-		Module:        module,
-		Routes:        authentication.RouteDeps{UserRepo: users, DefaultSignInPolicyRepo: policies},
-		Identities:    server.identities,
-		SessionTokens: server.tokens,
+		Module:     module,
+		Routes:     authentication.RouteDeps{UserRepo: users, DefaultSignInPolicyRepo: policies},
+		Identities: server.identities,
 	})
 	e.IPExtractor = support.ClientIPExtractor([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")})
 	httpServer := httptest.NewServer(e)

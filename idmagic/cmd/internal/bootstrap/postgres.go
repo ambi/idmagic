@@ -61,7 +61,7 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	}
 	resilientDB := postgres.NewResilientDB(pool, dbBreaker, cfg.DB.QueryTimeout)
 	tenancyModule := tenancy.NewPostgresModule(resilientDB)
-	idmModule := idmanagement.NewPostgresModule(resilientDB).WithPostgresImports(resilientDB, idmanagement.PostgresImportDeps{
+	idmModule := idmanagement.NewPostgresModule(resilientDB).WithStopRevocation(sharedsignals.RecordStopInTx).WithPostgresImports(resilientDB, idmanagement.PostgresImportDeps{
 		QuotasInTx:  tenancy.QuotaRepositoryInTx,
 		AuditInTx:   audit.RecordWriterInTxCapturing(captureAuditRecordInTx),
 		HistoryInTx: authentication.PasswordHistoryWriterInTx,
@@ -98,7 +98,10 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	idempotencyLedger := idempotency.New(&idempotencypg.Store{Pool: resilientDB}, dataKeysModule.FieldCipher())
 	dataKeysModule.Migrators.Register("http_idempotency_response", idempotencyLedger)
 	authnModule := authentication.NewPostgresModule(resilientDB, dataKeysModule.FieldCipher(), idmanagement.UserWriterInTx).
-		WithLogoutRecord(resilientDB, recordLogoutInTx)
+		WithAccessRevocation(authentication.AccessRevocation{
+			SessionTokens: oauth2.RevokeSessionTokensInTx, PasswordChanged: sharedsignals.RecordPasswordChangeInTx,
+		}).
+		WithLogoutRecord(recordLogoutInTx)
 	// dataKeysModule.Migrators feeds the data_key_reencryption job:
 	// every owning module registers its FieldMigrator here so Rotate can
 	// enqueue per-migrator backfill jobs and Destroy's gate can verify no

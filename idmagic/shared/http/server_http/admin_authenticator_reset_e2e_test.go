@@ -224,6 +224,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 			WebAuthnCredentialRepo:  webAuthnCredentialRepo,
 			RecoveryCodeRepo:        recoveryCodeRepo,
 			PasswordHistoryRepo:     passwordHistoryRepo,
+			PasswordChanges:         authModule.PasswordChanges,
 			PasswordHasher:          hasher,
 			SessionManager:          sessionManager,
 			AuthnResolver:           sessionManager,

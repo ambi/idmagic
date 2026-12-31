@@ -44,6 +44,7 @@ type Module struct {
 	MfaFactorRepo            totpports.MfaFactorRepository
 	MfaEnrollmentBypassRepo  mfaports.MfaEnrollmentBypassRepository
 	PasswordHistoryRepo      passwordports.PasswordHistoryRepository
+	PasswordChanges          passwordports.PasswordChangeStore
 	PasswordResetTokenStore  passwordports.PasswordResetTokenStore
 	SessionStore             sessionports.SessionStore
 	WebAuthnCredentialRepo   webauthnports.WebAuthnCredentialRepository

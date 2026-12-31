@@ -9,6 +9,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -18,7 +19,37 @@ import (
 // する。すべての参照はテナント境界に閉じる。agent_credential_bindings は agents への
 // ON DELETE CASCADE FK を持つため、DeleteAgent の cascade は DB 側でも保証される。
 // クエリは sqlc 生成; Pool は DBTX を構造的に満たす。
-type AgentRepository struct{ Pool sharedpg.DB }
+type AgentRepository struct {
+	Pool sharedpg.DB
+	// RecordStopInTx は、Agent を止める変更と同じトランザクションで失効を記録する。失効の所有者を知らずに
+	// 済むよう、組み立て地点が結ぶ。nil なら記録しない。
+	RecordStopInTx func(ctx context.Context, tx pgx.Tx, event spec.DomainEvent) error
+}
+
+func (r *AgentRepository) recordStop(ctx context.Context, tx pgx.Tx, event spec.DomainEvent) error {
+	if r.RecordStopInTx == nil {
+		return nil
+	}
+	return r.RecordStopInTx(ctx, tx, event)
+}
+
+// recordStatusStop は、agent が無効化か緊急停止へ変わったときの失効を記録する。
+func (r *AgentRepository) recordStatusStop(ctx context.Context, tx pgx.Tx, agent *agentdomain.Agent) error {
+	at := func(changed *time.Time) time.Time {
+		if changed != nil {
+			return *changed
+		}
+		return agent.UpdatedAt
+	}
+	switch agent.Status {
+	case idmdomain.AgentStatusDisabled:
+		return r.recordStop(ctx, tx, &idmdomain.AgentDisabled{At: at(agent.DisabledAt), TenantID: agent.TenantID, AgentID: agent.ID})
+	case idmdomain.AgentStatusKilled:
+		return r.recordStop(ctx, tx, &idmdomain.AgentKilled{At: at(agent.KilledAt), TenantID: agent.TenantID, AgentID: agent.ID})
+	case idmdomain.AgentStatusActive:
+	}
+	return nil
+}
 
 func timestamptzOrNil(t *time.Time) pgtype.Timestamptz {
 	if t == nil {
@@ -176,7 +207,8 @@ func (r *AgentRepository) Create(ctx context.Context, agent *agentdomain.Agent) 
 }
 
 // Update は行を FOR UPDATE で固定して読み直し、change を当てて同じトランザクションで保存する。
-// 固定はトランザクションの終わりまで続くので、その間の別の書き込みは確定を待つ。
+// 固定はトランザクションの終わりまで続くので、その間の別の書き込みは確定を待つ。change が Agent を止めたら、
+// 失効の記録も同じトランザクションで確定する。
 func (r *AgentRepository) Update(
 	ctx context.Context, tenantID, id string, change agentports.AgentChange,
 ) (*agentdomain.Agent, error) {
@@ -196,6 +228,7 @@ func (r *AgentRepository) Update(
 	if err != nil {
 		return nil, err
 	}
+	before := agent.Status
 	changed, err := change(agent)
 	if err != nil {
 		return nil, err
@@ -213,6 +246,11 @@ func (r *AgentRepository) Update(
 		UpdatedAt: updated.UpdatedAt, DisabledAt: updated.DisabledAt, KilledAt: updated.KilledAt,
 	}); err != nil {
 		return nil, err
+	}
+	if agent.Status != before {
+		if err := r.recordStatusStop(ctx, tx, agent); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -294,6 +332,16 @@ func (r *AgentRepository) RemoveBinding(ctx context.Context, tenantID, agentID, 
 		return false, err
 	}
 	return n > 0, nil
+}
+
+func (r *AgentRepository) RevokeBinding(ctx context.Context, tenantID, agentID, clientID string, at time.Time) (bool, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (bool, error) {
+		removed, err := New(tx).RemoveAgentBinding(ctx, RemoveAgentBindingParams{TenantID: tenantID, AgentID: agentID, ClientID: clientID})
+		if err != nil || removed == 0 {
+			return false, err
+		}
+		return true, r.recordStop(ctx, tx, &idmdomain.AgentCredentialUnbound{At: at, TenantID: tenantID, AgentID: agentID, ClientID: clientID})
+	})
 }
 
 func (r *AgentRepository) FindByClientID(ctx context.Context, tenantID, clientID string) (*agentdomain.Agent, error) {

@@ -36,7 +36,7 @@ func TestLogoutRevokerCommitsTheRevocationWithItsRecord(t *testing.T) {
 
 	// 記録の途中で要求が打ち切られると、確定できない。
 	canceled, cancel := context.WithCancel(ctx)
-	stopped := LogoutRevoker{Pool: db, Record: func(context.Context, pgx.Tx, sessionports.Logout) { cancel() }}
+	stopped := LogoutRevoker{Sessions: repo, Record: func(context.Context, pgx.Tx, sessionports.Logout) { cancel() }}
 	if revoked, err := stopped.RevokeForLogout(canceled, logout); err == nil {
 		t.Fatalf("打ち切った RevokeForLogout = (%v, nil), want エラー", revoked)
 	}
@@ -44,7 +44,7 @@ func TestLogoutRevokerCommitsTheRevocationWithItsRecord(t *testing.T) {
 		t.Fatalf("確定しなかった失効の後の Find = (%+v, %v), want 有効なセッション", found, err)
 	}
 
-	revoker := LogoutRevoker{Pool: db, Record: record}
+	revoker := LogoutRevoker{Sessions: repo, Record: record}
 	if revoked, err := revoker.RevokeForLogout(ctx, logout); err != nil || !revoked {
 		t.Fatalf("RevokeForLogout = (%v, %v), want true", revoked, err)
 	}

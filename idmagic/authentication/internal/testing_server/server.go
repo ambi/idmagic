@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -59,9 +60,6 @@ type Server struct {
 	// Identities は、管理 API とアカウント API に提示するアクセストークンと API アクセストークンである。
 	// nil ならトークンは認証されない。
 	Identities *testing_http.Identities
-	// SessionTokens は、ログインセッションの失効に伴う OAuth2 のトークンの失効の依頼を記録する。
-	// nil なら New が作る。
-	SessionTokens *SessionTokens
 	// Authorizations は、ログインが認証を終えたあとに続ける認可要求である。nil なら、認可要求の
 	// ないログインとして扱う。
 	Authorizations signinports.PendingAuthorizations
@@ -106,9 +104,6 @@ func New(s *Server) *echo.Echo {
 	if routes.Notifier == nil && routes.EmailSender != nil {
 		routes.Notifier = &template.Notifier{Sender: routes.EmailSender}
 	}
-	if s.SessionTokens == nil {
-		s.SessionTokens = &SessionTokens{}
-	}
 	authorizations := s.Authorizations
 	if authorizations == nil {
 		authorizations = NoPendingAuthorizations{}
@@ -123,7 +118,7 @@ func New(s *Server) *echo.Echo {
 	}
 	hostTenant, pathTenant := s.Tenants(deps.Issuer, deps.TenantBaseDomain)
 	return testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
-		module.RegisterRoutes(g, routes, s.SessionTokens, authorizations)
+		module.RegisterRoutes(g, routes, authorizations)
 		module.RegisterFederationRoutes(g, routes, provisionUser)
 	})
 }
@@ -146,8 +141,8 @@ type SessionTokens struct {
 	revoked []string
 }
 
-// RevokeTokensBySid は、失効を依頼されたログインセッションの ID を記録する。
-func (s *SessionTokens) RevokeTokensBySid(_ context.Context, sid string) error {
+// RevokeInTx は、失効を依頼されたログインセッションの ID を記録する。セッションの保存先に参加させて使う。
+func (s *SessionTokens) RevokeInTx(_ context.Context, _ pgx.Tx, _, sid string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.revoked = append(s.revoked, sid)

@@ -51,6 +51,19 @@ func NewPostgresModule(pool postgres.DB) Module {
 	}
 }
 
+// WithStopRevocation は、User か Agent を止める変更と同じ Tx で、record に失効を記録させる。
+func (m Module) WithStopRevocation(record func(ctx context.Context, tx pgx.Tx, event spec.DomainEvent) error) Module {
+	users, usersOK := m.UserRepo.(*userpostgres.UserRepository)
+	agents, agentsOK := m.AgentRepo.(*agentpostgres.AgentRepository)
+	if !usersOK || !agentsOK || record == nil {
+		panic("idmanagement: stop revocation requires PostgreSQL users and agents and a transactional writer")
+	}
+	stoppingUsers, stoppingAgents := *users, *agents
+	stoppingUsers.RecordStopInTx, stoppingAgents.RecordStopInTx = record, record
+	m.UserRepo, m.AgentRepo = &stoppingUsers, &stoppingAgents
+	return m
+}
+
 // PostgresImportDeps は、CSV の行と同じ Tx に参加する所有者の操作である。
 type PostgresImportDeps struct {
 	QuotasInTx  func(pgx.Tx) tenantports.QuotaRepository

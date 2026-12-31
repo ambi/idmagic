@@ -46,17 +46,11 @@ func sessionStore(d httpdeps.Deps) sessionports.SessionStore {
 }
 
 func accountSessionDeps(d httpdeps.Deps) sessionusecases.SessionDeps {
-	deps := sessionusecases.SessionDeps{Store: sessionStore(d), Emit: d.Emit, TrustedDevices: d.TrustedDeviceRevoker()}
+	deps := sessionusecases.SessionDeps{Store: sessionStore(d), Emit: d.Emit, TrustedDevices: d.TrustedDeviceRevoker(), RevokeUserAccess: d.RevokeUserAccess}
 	if d.SessionManager != nil {
 		deps.QuotaRepo = d.SessionManager.QuotaRepo
 	}
 	return deps
-}
-
-// revokeOAuthSessionTokens は sid (LoginSession.id) に紐づく OAuth のトークンを
-// family/client を横断して失効させる。
-func revokeOAuthSessionTokens(d httpdeps.Deps, c *echo.Context, sid string) error {
-	return d.SessionTokens.RevokeTokensBySid(c.Request().Context(), sid)
 }
 
 // requireAuthenticatedSession は認証済み (pending でない) セッションの sub と sessionID を
@@ -107,9 +101,6 @@ func HandleRevokeAccountSession(d httpdeps.Deps, c *echo.Context) error {
 	case err != nil:
 		return err
 	}
-	if err := revokeOAuthSessionTokens(d, c, targetSessionID); err != nil {
-		return err
-	}
 	return r.Status204(c, contract.NoContent())
 }
 
@@ -151,8 +142,7 @@ func HandleAdminListSessions(d httpdeps.Deps, c *echo.Context) error {
 }
 
 // HandleAdminRevokeSession は admin が対象ユーザーのセッション 1 件を失効する。
-// session revoke に続けて、同じ sid を共有する RefreshTokenRecord も
-// family/client を横断して失効させる (T004 の RevokeTokensBySid を再利用)。
+// 同じ sid を共有する RefreshTokenRecord も一緒に失効する。
 func HandleAdminRevokeSession(d httpdeps.Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
@@ -172,9 +162,6 @@ func HandleAdminRevokeSession(d httpdeps.Deps, c *echo.Context) error {
 	case err != nil:
 		return err
 	}
-	if err := revokeOAuthSessionTokens(d, c, targetSessionID); err != nil {
-		return err
-	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
 }
@@ -191,16 +178,11 @@ func HandleAdminRevokeAllSessions(d httpdeps.Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	targetUserID := c.Param("sub")
-	revokedIDs, err := sessionusecases.AdminRevokeUserSessions(
+	err = sessionusecases.AdminRevokeUserSessions(
 		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, clock.Now(),
 	)
 	if err != nil {
 		return err
-	}
-	for _, revokedID := range revokedIDs {
-		if err := revokeOAuthSessionTokens(d, c, revokedID); err != nil {
-			return err
-		}
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
@@ -215,16 +197,11 @@ func HandleRevokeOtherAccountSessions(d httpdeps.Deps, c *echo.Context) error {
 	if err != nil {
 		return httpdeps.RefuseWithoutStepUp(c, err, contract.RevokeMyOtherSessions{})
 	}
-	revokedIDs, err := sessionusecases.RevokeOtherSessions(
+	err = sessionusecases.RevokeOtherSessions(
 		c.Request().Context(), accountSessionDeps(d), sub, sessionID, clock.Now(),
 	)
 	if err != nil {
 		return err
-	}
-	for _, revokedID := range revokedIDs {
-		if err := revokeOAuthSessionTokens(d, c, revokedID); err != nil {
-			return err
-		}
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)

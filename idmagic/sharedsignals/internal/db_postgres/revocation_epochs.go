@@ -49,6 +49,19 @@ func (r *AgentRevocationEpochRepository) Advance(ctx context.Context, epoch ssdo
 	return err
 }
 
+// Record は、Pool のトランザクションでエポックを進め、まだイベントで伝えていない前進として残す。確定の後に、
+// 同じ時刻の Advance が成功して伝える。既存以後のエポックがあれば何も変えない。
+func (r *AgentRevocationEpochRepository) Record(ctx context.Context, epoch ssdomain.AgentRevocationEpoch) error {
+	if err := epoch.Validate(); err != nil {
+		return err
+	}
+	return New(r.Pool).RecordAgentRevocationEpoch(ctx, RecordAgentRevocationEpochParams{
+		AgentID: epoch.AgentID, TenantID: epoch.TenantID, Epoch: epoch.Epoch,
+		Reason: string(epoch.Reason), AdvancedAt: epoch.AdvancedAt,
+		SourceEventID: textOrNilPtr(epoch.SourceEventID),
+	})
+}
+
 // UserRevocationEpochRepository は UserRevocationEpoch を PostgreSQL に永続化する。
 // 単調増加は AgentRevocationEpochRepository と同じ条件付き ON CONFLICT で強制する。
 type UserRevocationEpochRepository struct{ Pool sharedpg.DB }
@@ -87,4 +100,16 @@ func (r *UserRevocationEpochRepository) Advance(ctx context.Context, epoch ssdom
 		return ssdomain.ErrEpochNotAdvancing
 	}
 	return err
+}
+
+// Record は、AgentRevocationEpochRepository.Record と同じ約束で User のエポックを進める。
+func (r *UserRevocationEpochRepository) Record(ctx context.Context, epoch ssdomain.UserRevocationEpoch) error {
+	if err := epoch.Validate(); err != nil {
+		return err
+	}
+	return New(r.Pool).RecordUserRevocationEpoch(ctx, RecordUserRevocationEpochParams{
+		UserID: epoch.UserID, TenantID: epoch.TenantID, Epoch: epoch.Epoch,
+		Reason: string(epoch.Reason), AdvancedAt: epoch.AdvancedAt,
+		SourceEventID: textOrNilPtr(epoch.SourceEventID),
+	})
 }

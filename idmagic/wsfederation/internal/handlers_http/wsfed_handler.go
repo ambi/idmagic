@@ -183,7 +183,10 @@ func (d Deps) handleWsFedSignOut(c *echo.Context, req wsfeddomain.WsFedSignInReq
 	tenantID := support.RequestTenantID(c)
 
 	if d.SessionManager != nil {
-		_ = d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie"))
+		// 失効できなければ、利用者がやり直せるように Cookie を残す。
+		if err := d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie")); err != nil {
+			return err
+		}
 	}
 	d.clearSessionCookie(c)
 	d.emit(&wsfeddomain.WsFedSignOut{At: clock.Now(), TenantID: tenantID, Wtrealm: req.Wtrealm})

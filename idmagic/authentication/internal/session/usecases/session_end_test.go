@@ -137,14 +137,10 @@ func TestRevokingAllSessionsSkipsTheOnesAnotherPathEnded(t *testing.T) {
 	deps := SessionDeps{Store: revokedWhileListing{f.store}, Emit: f.manager.Emit, QuotaRepo: f.quota}
 	deps.TrustedDevices = trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)}
 
-	revoked, err := AdminRevokeUserSessions(f.ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-1"), time.Now().UTC())
-	if err != nil {
+	if err := AdminRevokeUserSessions(f.ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-1"), time.Now().UTC()); err != nil {
 		t.Fatalf("AdminRevokeUserSessions: %v", err)
 	}
 
-	if len(revoked) != 1 {
-		t.Fatalf("revoked = %v, want the listed session", revoked)
-	}
 	if got := f.activeSessions(t); got != 2 {
 		t.Fatalf("active_sessions = %d, want 2 (the other path owns the release)", got)
 	}

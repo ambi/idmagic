@@ -31,7 +31,10 @@ func (d Deps) handleSamlSLO(c *echo.Context) error {
 	relayState := samlParam(c, "RelayState", "")
 
 	if d.SessionManager != nil {
-		_ = d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie"))
+		// 失効できなければ、利用者がやり直せるように Cookie を残す。
+		if err := d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie")); err != nil {
+			return err
+		}
 	}
 	d.clearSessionCookie(c)
 	d.emit(&samldomain.SamlLogout{At: clock.Now(), TenantID: tenantID, EntityID: entityID})
@@ -94,7 +97,10 @@ func (d Deps) handleSamlLogoutRequest(c *echo.Context, encodedRequest, relayStat
 	sp := decision.SP
 
 	if d.SessionManager != nil {
-		_ = d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie"))
+		// 失効できなければ、利用者がやり直せるように Cookie を残す。
+		if err := d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie")); err != nil {
+			return err
+		}
 	}
 	d.clearSessionCookie(c)
 	d.emit(&samldomain.SamlLogout{At: now, TenantID: tenantID, EntityID: req.Issuer})

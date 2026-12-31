@@ -560,7 +560,7 @@ function AdminSessionRow({
 // 編集画面 (allowEditing=true) に一本化する (決定9 の操作を、
 // 詳細/編集の分離ポリシーに合わせて移設)。
 // 終了 (revoke) はサーバー側で同じ sid を共有する RefreshTokenRecord も
-// family/client を横断して失効させる (T004 の RevokeTokensBySid)。
+// family/client を横断して、セッションと同時に失効させる。
 export function UserSessionsSection({
   user,
   csrfToken,

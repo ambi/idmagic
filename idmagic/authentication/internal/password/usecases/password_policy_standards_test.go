@@ -67,6 +67,7 @@ func newStandardsFixture(t *testing.T, username string, policy PasswordPolicySna
 			UserRepo:            userRepo,
 			PasswordHasher:      hasher,
 			PasswordHistoryRepo: historyRepo,
+			Changes:             newPasswordChanges(t),
 			Policy:              policy,
 		},
 		now: now,

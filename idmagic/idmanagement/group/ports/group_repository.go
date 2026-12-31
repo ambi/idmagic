@@ -42,7 +42,7 @@ type GroupRepository interface {
 	ListGroupsByUsers(ctx context.Context, tenantID string, userIDs []string) (map[string][]*groupdomain.Group, error)
 	CountMembers(ctx context.Context, tenantID, groupID string) (int, error)
 	// AddMember は membership を追加し、新規追加なら true を返す。既に所属済みなら
-	// false を返し no-op とする (冪等)。
+	// false を返し no-op とする (冪等)。規則による所属は、規則が有効でバージョンが一致するときだけ追加する。
 	AddMember(ctx context.Context, member *groupdomain.GroupMember) (bool, error)
 	// RemoveMember は membership を削除し、削除されたなら true を返す。非所属なら
 	// false を返し no-op とする (冪等)。
@@ -63,6 +63,7 @@ type GroupRepository interface {
 	ListDynamicRules(ctx context.Context, tenantID string) ([]*groupdomain.DynamicGroupRule, error)
 	// UpdateDynamicRule は、Group を固定して読み直した規則に change を当てて書く。規則がなければ change に nil を渡す。
 	// change が nil を返せば何も書かず、nil を返す。Group がなければ change を呼ばず、nil を返す。
+	// 無効な規則を書くときは、Group の User の所属も同じトランザクションですべて外す。
 	UpdateDynamicRule(ctx context.Context, tenantID, groupID string, change DynamicRuleChange) (*groupdomain.DynamicGroupRule, error)
 }
 

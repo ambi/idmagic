@@ -10,6 +10,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,7 +19,28 @@ import (
 
 // UserRepository (IdManagement)。クエリは sqlc 生成;
 // Pool は DBTX を構造的に満たす。
-type UserRepository struct{ Pool sharedpg.DB }
+type UserRepository struct {
+	Pool sharedpg.DB
+	// RecordStopInTx は、User を止める変更と同じトランザクションで失効を記録する。失効の所有者を知らずに
+	// 済むよう、組み立て地点が結ぶ。nil なら記録しない。
+	RecordStopInTx func(ctx context.Context, tx pgx.Tx, event spec.DomainEvent) error
+}
+
+// stopEvent は、user の状態が止まった状態なら、状態を変えた時刻の停止のイベントを返す。
+func stopEvent(user *userdomain.User) spec.DomainEvent {
+	at := user.UpdatedAt
+	if user.Lifecycle.StatusChangedAt != nil {
+		at = *user.Lifecycle.StatusChangedAt
+	}
+	switch user.Lifecycle.EffectiveStatus() {
+	case idmdomain.UserStatusDisabled:
+		return &idmdomain.UserDisabled{At: at, TenantID: user.TenantID, TargetUserID: user.ID}
+	case idmdomain.UserStatusPendingDeletion:
+		return &idmdomain.UserSoftDeleted{At: at, TenantID: user.TenantID, TargetUserID: user.ID}
+	case idmdomain.UserStatusActive, idmdomain.UserStatusDeleted:
+	}
+	return nil
+}
 
 func escapeLikePattern(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
@@ -350,15 +372,29 @@ func (r *UserRepository) Create(ctx context.Context, u *userdomain.User) error {
 	return tx.Commit(ctx)
 }
 
+// Update は、change が User を無効化するか削除を予約したら、失効の記録も同じトランザクションで確定する。
 func (r *UserRepository) Update(ctx context.Context, sub string, change userports.UserChange) (*userdomain.User, error) {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	updated, err := updateUserInTx(ctx, tx, sub, change)
+	var stopped spec.DomainEvent
+	updated, err := updateUserInTx(ctx, tx, sub, func(user *userdomain.User) (bool, error) {
+		before := user.Lifecycle.EffectiveStatus()
+		changed, err := change(user)
+		if changed && user.Lifecycle.EffectiveStatus() != before {
+			stopped = stopEvent(user)
+		}
+		return changed, err
+	})
 	if err != nil {
 		return nil, err
+	}
+	if stopped != nil && r.RecordStopInTx != nil {
+		if err := r.RecordStopInTx(ctx, tx, stopped); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

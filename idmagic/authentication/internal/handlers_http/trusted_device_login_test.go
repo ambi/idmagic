@@ -145,6 +145,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 		TrustedDeviceRepo:   postgres.TrustedDeviceRepo,
 		MfaFactorRepo:       postgres.MfaFactorRepo,
 		PasswordHistoryRepo: postgres.PasswordHistoryRepo,
+		PasswordChanges:     postgres.PasswordChanges,
 		PasswordHasher:      hasher,
 	}
 	if opts.webAuthn {

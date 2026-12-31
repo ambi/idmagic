@@ -178,6 +178,18 @@ func (r SessionEndReason) Valid() bool {
 	return false
 }
 
+// WithdrawsTokens は、この理由の終了が、セッションで発行したリフレッシュトークンも失効させるかを返す。
+// 期限と主体の状態による終了は、利用者や管理者がアクセスを止めた操作ではないので、トークンに触れない。
+func (r SessionEndReason) WithdrawsTokens() bool {
+	switch r {
+	case SessionEndLogout, SessionEndSelfRevoke, SessionEndAdminRevoke, SessionEndPasswordChange, SessionEndMfaChange:
+		return true
+	case SessionEndIdle, SessionEndAbsolute, SessionEndOther:
+		return false
+	}
+	return false
+}
+
 // TrustedDeviceRevokeReason は信頼済みデバイスの失効理由。self_revoke は本人の
 // 明示的な失効、それ以外は資格情報の変更・管理操作・アカウント状態の変化に伴う一括失効。
 type TrustedDeviceRevokeReason string

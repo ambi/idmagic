@@ -244,6 +244,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 			WebAuthnSessionStore:     fixture.challenges,
 			PasswordHasher:           hasher,
 			PasswordHistoryRepo:      &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)},
+			PasswordChanges:          &passwordpg.PasswordChangeStore{Pool: pgstore.DB(t), UsersInTx: idmanagement.UserWriterInTx},
 			PasswordResetTokenStore:  fixture.resetTokens,
 			FederationConnectionRepo: fixture.federation.Connections,
 			FederationIdentityRepo:   fixture.federation.Identities,

@@ -19,9 +19,9 @@ type RefreshTokenStore interface {
 	// 行は含めないので、繰り返し呼んでも同じ id を返さない (呼び出し側が TokenRevoked を
 	// token ごとに一度だけ発行できる)。
 	RevokeFamily(ctx context.Context, familyID string) ([]string, error)
-	// RevokeBySid は sid (OIDC session id) を共有する全 family/client の RefreshTokenRecord を
-	// 一括で Revoked にする。UPDATE ... WHERE sid = $1 相当で idempotent。
-	RevokeBySid(ctx context.Context, sid string) error
+	// RevokeBySid は、テナントの sid (OIDC session id) を共有する全 family/client の RefreshTokenRecord を
+	// Revoked にする。繰り返しても同じ結果になる。戻った後に、並行な Rotate の子は有効なまま残らない。
+	RevokeBySid(ctx context.Context, tenantID, sid string) error
 	// RevokeForGrant は、利用者がクライアントに与えたすべての family を Revoked にし、この呼び出しで
 	// 新たに Revoked へ遷移した TokenID の一覧を返す。戻った後に、並行な Rotate の子は有効なまま残らない。
 	RevokeForGrant(ctx context.Context, tenantID, userID, clientID string) ([]string, error)

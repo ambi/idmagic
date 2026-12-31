@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDynamicGroupMember = `-- name: AddDynamicGroupMember :execrows
+INSERT INTO group_members (group_id,user_id,source,rule_version,created_at)
+SELECT r.group_id, $1, 'dynamic_rule', r.version, $2
+FROM dynamic_group_rules r
+WHERE r.group_id = $3 AND r.enabled AND r.version = $4
+ON CONFLICT (group_id,user_id) DO NOTHING
+`
+
+type AddDynamicGroupMemberParams struct {
+	UserID      string
+	CreatedAt   time.Time
+	GroupID     string
+	RuleVersion int64
+}
+
+func (q *Queries) AddDynamicGroupMember(ctx context.Context, arg AddDynamicGroupMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addDynamicGroupMember,
+		arg.UserID,
+		arg.CreatedAt,
+		arg.GroupID,
+		arg.RuleVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addGroupAgentMember = `-- name: AddGroupAgentMember :execrows
 INSERT INTO group_agent_members (tenant_id,group_id,agent_id,created_at) VALUES ($1,$2,$3,$4)
 ON CONFLICT (group_id,agent_id) DO NOTHING
@@ -721,6 +749,19 @@ func (q *Queries) ListRoleNames(ctx context.Context, tenantID string) ([]string,
 	return items, nil
 }
 
+const lockGroupForMembership = `-- name: LockGroupForMembership :execrows
+SELECT 1 FROM groups WHERE id = $1 FOR KEY SHARE
+`
+
+// 規則の更新は Group の行を排他するので、確定まで規則が変わらない。
+func (q *Queries) LockGroupForMembership(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, lockGroupForMembership, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockGroupForUpdate = `-- name: LockGroupForUpdate :one
 SELECT id FROM groups WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
@@ -748,6 +789,22 @@ type RemoveAgentGroupMembershipsParams struct {
 
 func (q *Queries) RemoveAgentGroupMemberships(ctx context.Context, arg RemoveAgentGroupMembershipsParams) error {
 	_, err := q.db.Exec(ctx, removeAgentGroupMemberships, arg.TenantID, arg.AgentID)
+	return err
+}
+
+const removeAllGroupMembers = `-- name: RemoveAllGroupMembers :exec
+DELETE FROM group_members
+WHERE group_id = $1
+  AND group_id IN (SELECT id FROM groups WHERE tenant_id = $2 AND id = $1)
+`
+
+type RemoveAllGroupMembersParams struct {
+	GroupID  string
+	TenantID string
+}
+
+func (q *Queries) RemoveAllGroupMembers(ctx context.Context, arg RemoveAllGroupMembersParams) error {
+	_, err := q.db.Exec(ctx, removeAllGroupMembers, arg.GroupID, arg.TenantID)
 	return err
 }
 

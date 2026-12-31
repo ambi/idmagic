@@ -23,7 +23,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/discovery_http"
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/usecases"
-	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -93,11 +92,6 @@ type Module struct {
 // AccountConsents は、利用者本人の同意の一覧と撤回の操作を返す。
 func (m Module) AccountConsents(emit func(spec.DomainEvent), quota tenantports.QuotaRepository) consentports.AccountConsents {
 	return consentusecases.AccountConsents{ConsentRepo: m.ConsentRepo, Emit: emit, QuotaRepo: quota, RefreshTokens: m.RefreshStore}
-}
-
-// SessionTokenRevoker は、ログインセッション単位でトークンを失効させる操作を返す。
-func (m Module) SessionTokenRevoker() tokenusecases.SessionTokenRevoker {
-	return tokenusecases.SessionTokenRevoker{RefreshStore: m.RefreshStore}
 }
 
 // ClientAdministration は、ほかのモジュールの管理画面が使うクライアントの管理操作を返す。

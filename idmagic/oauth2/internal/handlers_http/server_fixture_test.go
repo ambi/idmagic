@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/sharedsignals"
+
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_oauth2"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement/testing_put"
@@ -114,10 +116,11 @@ func (d *serverDeps) signer(t *testing.T) *oauth2.JWTSigner {
 	return signer
 }
 
-// newSessionStore は、ログインセッションの保存先を返す。
+// newSessionStore は、失効にリフレッシュトークンの失効が参加する、ログインセッションの保存先を返す。
 func newSessionStore(t *testing.T) sessionports.SessionStore {
 	t.Helper()
-	return authentication.NewPostgresModule(pgstore.DB(t), nil, nil).SessionStore
+	return authentication.NewPostgresModule(pgstore.DB(t), nil, nil).
+		WithAccessRevocation(authentication.AccessRevocation{SessionTokens: oauth2.RevokeSessionTokensInTx, PasswordChanged: sharedsignals.RecordPasswordChangeInTx}).SessionStore
 }
 
 // useSessions は、ログインセッションの保存と解決を配線する。テストはログインの代わりに、返した

@@ -428,8 +428,9 @@ func SetUserDisabled(
 	}
 	if !changed {
 		if disabled {
-			// 前回の伝播が途中で失敗していても、無効化の再実行で残った端末と Agent を止める。
-			if err := stopUserEffects(ctx, deps, updated.TenantID, updated.ID, actorUserID, now); err != nil {
+			// 前回の伝播が途中で失敗していても、無効化の再実行で残った作用を終える。
+			at := stoppedAt(updated)
+			if err := resumeUserStop(ctx, deps, updated, actorUserID, &idmdomain.UserDisabled{At: at, TenantID: updated.TenantID, ActorUserID: actorUserID, TargetUserID: updated.ID}, now); err != nil {
 				return nil, err
 			}
 		}
@@ -469,6 +470,26 @@ func stopUserEffects(ctx context.Context, deps AdminUserDeps, tenantID, userID, 
 		return err
 	}
 	return disableOwnedAgents(ctx, deps, tenantID, userID, actorUserID, now)
+}
+
+// resumeUserStop は、すでに止まった User への再実行で、前回に終わらなかった作用を終える。停止のイベントは
+// 状態を変えた要求が発行するので、stopped は失効の反応だけに渡す。
+func resumeUserStop(ctx context.Context, deps AdminUserDeps, user *userdomain.User, actorUserID string, stopped spec.DomainEvent, now time.Time) error {
+	if err := syncDynamicGroups(ctx, deps, user, now); err != nil {
+		return err
+	}
+	if err := idmusecases.ReactToRevocation(ctx, deps.Revocation, stopped); err != nil {
+		return err
+	}
+	return stopUserEffects(ctx, deps, user.TenantID, user.ID, actorUserID, now)
+}
+
+// stoppedAt は User の状態を変えた時刻を返す。変えた時刻を持たない User では、最後に保存した時刻とする。
+func stoppedAt(user *userdomain.User) time.Time {
+	if user.Lifecycle.StatusChangedAt != nil {
+		return *user.Lifecycle.StatusChangedAt
+	}
+	return user.UpdatedAt
 }
 
 // disableOwnedAgents は、止めた User が所有する Active の Agent を無効化する。
@@ -813,8 +834,10 @@ func SoftDeleteUser(ctx context.Context, deps AdminUserDeps, in SoftDeleteUserIn
 		return missingUserError(in.CheckCurrent)
 	}
 	if !changed {
-		// 前回の伝播が途中で失敗していても、削除の予約の再実行で残った端末と Agent を止める。
-		return stopUserEffects(ctx, deps, updated.TenantID, updated.ID, in.ActorUserID, now)
+		// 前回の伝播が途中で失敗していても、削除の予約の再実行で残った作用を終える。
+		return resumeUserStop(ctx, deps, updated, in.ActorUserID, &idmdomain.UserSoftDeleted{
+			At: stoppedAt(updated), TenantID: updated.TenantID, ActorUserID: in.ActorUserID, TargetUserID: updated.ID, Reason: in.Reason,
+		}, now)
 	}
 	if err := syncDynamicGroups(ctx, deps, updated, now); err != nil {
 		return err
