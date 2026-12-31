@@ -544,6 +544,21 @@ model ApplicationOidcConfigUpdateRequest {
 }
 
 
+@doc("OIDC のアプリケーションの基本情報と OIDC 設定を一度に更新するリクエスト。省いた側と、省いたフィールドは変えない。")
+model OidcApplicationSettingsUpdateRequest {
+  application?: AdminApplicationUpdateRequest;
+  oidc?: ApplicationOidcConfigUpdateRequest;
+}
+
+
+@doc("OIDC のアプリケーションの更新を入力の検証で拒否した。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:invalid_request` である。")
+model InvalidOidcApplicationSettingsError {
+  ...ProblemDetails;
+  @doc("拒否の原因になった項目の、リクエスト内の位置。`application.name` や `oidc.redirect_uris` の形で示す。特定できなければ空である。")
+  fields: string[];
+}
+
+
 @doc("Application の OIDC のプロトコルのシークレットをローテーションするリクエスト。`grace_days` は省くと 7 で、受け付けるのは 0（即座に失効）または 1 から 30 日だけである。")
 model RotateApplicationClientSecretRequest {
   grace_days?: int64;

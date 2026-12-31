@@ -169,6 +169,9 @@ export const adminApplicationsDictionary = defineDictionary(
     iconTooLargeError: 'アイコン画像は 256 KiB 以下にしてください。',
     iconInvalidTypeError: 'アイコン画像は PNG / JPEG / WebP / GIF を選択してください。',
     applicationUpdateFailedError: 'アプリケーションを更新できませんでした。',
+    iconChangeFailedError:
+      'アイコンを変更できませんでした。アイコン以外の変更は保存済みです。原因：{reason}',
+    refusedFieldError: 'この値は受け付けられませんでした：{detail}',
     editTitle: '{name} の編集',
     backToDetail: '詳細に戻る',
     basicInfoHeading: '基本情報',
@@ -541,6 +544,9 @@ export const adminApplicationsDictionary = defineDictionary(
     iconTooLargeError: 'The icon image must be 256 KiB or smaller.',
     iconInvalidTypeError: 'Select a PNG, JPEG, WebP, or GIF icon image.',
     applicationUpdateFailedError: "Couldn't update the application.",
+    iconChangeFailedError:
+      "Couldn't change the icon. Your other changes are saved. Reason: {reason}",
+    refusedFieldError: 'This value was refused: {detail}',
     editTitle: 'Edit {name}',
     backToDetail: 'Back to details',
     basicInfoHeading: 'Basic information',

@@ -5,12 +5,13 @@ import type {
 } from '../../types'
 import { afterEach, beforeEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { chooseSelectValue, selectOptionValues } from '../../test/select'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { AdminApplicationEditPage } from './AdminApplicationEditPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { ENTRA_REALM } from '../../lib/entraNavigation'
 
 const t = adminApplicationsDictionary.en
@@ -186,11 +187,11 @@ describe('AdminApplicationEditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: t.save }))
     await new Promise((resolve) => setTimeout(resolve, 0))
     const writes = fetchMock.mock.calls.filter(
-      ([url, init]) => String(url).endsWith('/oidc') && init?.method === 'PATCH',
+      ([url, init]) => String(url).endsWith('/oidc-settings') && init?.method === 'PATCH',
     )
     expect(writes).toHaveLength(1)
     expect(JSON.parse(String(writes[0]?.[1]?.body))).toEqual({
-      mcp_entitlement_resource_ids: ['payments'],
+      oidc: { mcp_entitlement_resource_ids: ['payments'] },
     })
   })
 
@@ -242,6 +243,130 @@ describe('AdminApplicationEditPage', () => {
     expect(settingsForm).not.toContainElement(secretRegion)
     expect(clientID.closest('form')).toBe(settingsForm)
     expect(secretRegion).not.toBe(settingsForm?.parentElement)
+  })
+})
+
+const oidcDetailOf = (redirectURI: string, name = app.name): AdminApplicationDetailResponse => ({
+  sign_in_policy: inheritedPolicy,
+  application: { ...app, name },
+  oidc: {
+    client_id: 'client-1',
+    client_type: 'confidential',
+    redirect_uris: [redirectURI],
+    grant_types: ['authorization_code'],
+    response_types: ['code'],
+    token_endpoint_auth_method: 'client_secret_basic',
+    scope: 'openid',
+    require_pushed_authorization_requests: false,
+    dpop_bound_access_tokens: false,
+    fapi_profile: 'none',
+    client_secret_rotatable: false,
+    secret_credentials: [],
+    sub_source_attribute: 'user_id',
+    rules: [],
+    mcp_entitlement_resource_ids: [],
+  },
+})
+
+describe('AdminApplicationEditPage saving an OIDC application', () => {
+  const callback = 'https://app.example/callback'
+  const next = 'https://next.example/callback'
+  const lists = response(200, { assignments: [], categories: [], groups: [], users: [] })
+  const writesOf = (fetchMock: ReturnType<typeof mock>) =>
+    (fetchMock.mock.calls as [string, RequestInit?][])
+      .filter(([, init]) => init?.method && init.method !== 'GET')
+      .map(([url, init]) => [init?.method, String(url).replace(/^.*\/applications\/app-1/, '')])
+
+  async function renderAndEdit(save: () => unknown, icon: () => unknown = () => lists) {
+    const assign = mock()
+    stubGlobal('location', { ...window.location, assign })
+    const fetchMock = mock((url: string, init?: RequestInit) => {
+      if (url.endsWith('/oidc-settings') && init?.method === 'PATCH') return Promise.resolve(save())
+      if (url.endsWith('/icon')) return Promise.resolve(icon())
+      return Promise.resolve(lists)
+    })
+    stubGlobal('fetch', fetchMock)
+    await renderWithRouter(
+      <AdminApplicationEditPage csrfToken="csrf" detail={oidcDetailOf(callback)} />,
+    )
+    fireEvent.change(screen.getByLabelText(t.nameFieldLabel), { target: { value: 'Renamed App' } })
+    const redirects = screen.getByLabelText(new RegExp(t.redirectUriFieldLabel))
+    fireEvent.change(redirects, { target: { value: next } })
+    return { assign, fetchMock, redirects }
+  }
+  const clickSave = () => fireEvent.click(screen.getByRole('button', { name: t.save }))
+
+  afterEach(() => restoreGlobals())
+
+  //spec:covers REQ-APPLICATION-024: 基本情報と OIDC 設定を一つの要求で送ること
+  it('sends the name and the redirect URI in one request', async () => {
+    const { assign, fetchMock } = await renderAndEdit(() =>
+      response(200, oidcDetailOf(next, 'Renamed App')),
+    )
+    clickSave()
+    await waitFor(() => expect(assign).toHaveBeenCalled())
+    expect(writesOf(fetchMock)).toEqual([['PATCH', '/oidc-settings']])
+    const body = (fetchMock.mock.calls as [string, RequestInit?][]).find(([url]) =>
+      url.endsWith('/oidc-settings'),
+    )?.[1]?.body
+    expect(JSON.parse(String(body))).toEqual({
+      application: { name: 'Renamed App' },
+      oidc: { redirect_uris: [next] },
+    })
+  })
+
+  //spec:covers REQ-APPLICATION-024: 拒否された欄を示し、入力を残すこと
+  it('marks the refused field and keeps the input', async () => {
+    const { assign, redirects } = await renderAndEdit(() =>
+      response(400, {
+        type: 'urn:idmagic:error:invalid_request',
+        detail: 'redirect_uris is refused',
+        fields: ['oidc.redirect_uris'],
+      }),
+    )
+    clickSave()
+    await waitFor(() => expect(redirects).toHaveAttribute('aria-invalid', 'true'))
+    expect(redirects).toHaveAccessibleDescription(
+      t.refusedFieldError.replace('{detail}', 'redirect_uris is refused'),
+    )
+    expect(redirects).toHaveValue(next)
+    expect(screen.getByLabelText(t.nameFieldLabel)).toHaveValue('Renamed App')
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  //spec:covers REQ-APPLICATION-024: 編集の競合を示し、入力を残すこと
+  it('reports an edit conflict and keeps the input', async () => {
+    const { assign, redirects } = await renderAndEdit(() =>
+      response(412, { type: 'urn:idmagic:error:precondition_failed' }),
+    )
+    clickSave()
+    expect(await screen.findByText(commonDictionary.en.editConflict)).toBeInTheDocument()
+    expect(redirects).toHaveValue(next)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  //spec:covers REQ-APPLICATION-024: アイコンだけの失敗を保存済みの変更と分けて示し、再送でほかの変更を送り直さないこと
+  it('separates an icon failure from the saved settings and retries only the icon', async () => {
+    const { assign, fetchMock } = await renderAndEdit(
+      () => response(200, oidcDetailOf(next, 'Renamed App')),
+      () => response(400, { type: 'urn:idmagic:error:invalid_icon', detail: 'bad image' }),
+    )
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    fireEvent.change(screen.getByLabelText(t.iconImageFieldLabel), {
+      target: { files: [new File([png], 'logo.png', { type: 'image/png' })] },
+    })
+    await screen.findByText('logo.png')
+    clickSave()
+    const message = t.iconChangeFailedError.replace('{reason}', 'bad image')
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    clickSave()
+    await waitFor(() => expect(writesOf(fetchMock)).toHaveLength(3))
+    expect(writesOf(fetchMock)).toEqual([
+      ['PATCH', '/oidc-settings'],
+      ['POST', '/icon'],
+      ['POST', '/icon'],
+    ])
+    expect(assign).not.toHaveBeenCalled()
   })
 })
 

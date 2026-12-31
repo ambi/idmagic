@@ -61,6 +61,8 @@ type Module struct {
 	OrderingRepo         appports.ApplicationOrderingRepository
 	CategoryRepo         appports.ApplicationCategoryRepository
 	RegisterMicrosoft365 appports.RegisterMicrosoft365
+	// InTransaction は、別の所有者の更新と Application の更新を一つに確定する組み立てが使う。
+	InTransaction Transaction
 	// ProvisioningNotifier is the outbound Provisioning boundary port. nil means outbound provisioning is not wired.
 	ProvisioningNotifier appports.ProvisioningNotifier
 }

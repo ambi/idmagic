@@ -52,7 +52,6 @@ import type {
   ApplicationFromTemplateRequest,
   ApplicationFromTemplateResponse,
   ApplicationIconUploadResponse,
-  ApplicationOidcConfigUpdateRequest,
   ApplicationSamlConfigUpdateRequest,
   ApplicationTemplate,
   ApplicationTemplateListResponse,
@@ -133,6 +132,7 @@ import type {
   NotificationTemplatePreviewResponse,
   NotificationTemplateTestSendResponse,
   NotificationTemplateUpdateRequest,
+  OidcApplicationSettingsUpdateRequest,
   PreviewDynamicGroupRuleHttpResponse,
   PreviewIdentityProviderMappingHttpResponse,
   ProvisioningConnection,
@@ -1812,14 +1812,16 @@ export async function createAdminApplication(
   return request('/api/admin/v1/applications', adminRequest(csrfToken, 'POST', input))
 }
 
-export async function updateApplicationOidcConfig(
+// updateOidcApplicationSettings は、基本情報と OIDC 設定を一つの確定で更新する。どちらかが拒否されれば、どちらも変わらない。
+export async function updateOidcApplicationSettings(
   csrfToken: string,
   id: string,
-  input: ApplicationOidcConfigUpdateRequest,
-): Promise<void> {
-  await request(
-    `/api/admin/v1/applications/${encodeURIComponent(id)}/oidc`,
-    adminRequest(csrfToken, 'PATCH', input),
+  input: OidcApplicationSettingsUpdateRequest,
+  snapshot?: object,
+): Promise<AdminApplicationDetailResponse> {
+  return request(
+    `/api/admin/v1/applications/${encodeURIComponent(id)}/oidc-settings`,
+    conditionalAdminRequest(csrfToken, 'PATCH', input, snapshot),
   )
 }
 

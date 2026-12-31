@@ -489,8 +489,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 	case err != nil:
 		return err
 	}
-	clientID := bindingKeyOf(app, appdomain.ApplicationProtocolOIDC)
-	if clientID == "" {
+	if bindingKeyOf(app, appdomain.ApplicationProtocolOIDC) == "" {
 		return r.Status400(c, contract.Problem("invalid_request", "The OIDC binding does not exist."))
 	}
 	var req updateOIDCRequest
@@ -498,22 +497,63 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	ctx := c.Request().Context()
-	tenantID := support.RequestTenantID(c)
-	if req.Rules != nil {
-		if err := oauthdomain.ValidateEntitlementClaimRules(*req.Rules); err != nil {
-			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
+	if err := d.checkOIDCClaimRules(ctx, support.RequestTenantID(c), req); err != nil {
+		if refusal, ok := errors.AsType[*claimRulesRefusal](err); ok {
+			return r.Status400(c, contract.Problem("invalid_request", refusal.Error()))
 		}
-		defs, err := d.resolveClaimAttributeDefs(ctx, tenantID)
-		if err != nil {
-			return err
-		}
-		if err := claimdomain.ValidateClaimReleaseRules(*req.Rules, defs); err != nil {
-			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
-		}
+		return err
 	}
+	if err := d.applyOIDCConfig(ctx, actor.ID, app, req, nil); err != nil {
+		if errors.Is(err, errCIMDScopeOnly) {
+			return r.Status400(c, contract.Problem("invalid_request", cimdScopeOnlyDetail))
+		}
+		if invalid, ok := invalidClientMetadata(err); ok {
+			return r.Status400(c, invalid)
+		}
+		if errors.Is(err, clientports.ErrCatalogClientNotFound) {
+			return r.Status404(c, contract.Problem("not_found", "The client does not exist."))
+		}
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
+}
+
+// claimRulesRefusal は、クレームの規則を要求の内容を理由に拒否したことを表す。属性定義の読み取りの失敗とは区別する。
+type claimRulesRefusal struct{ error }
+
+// checkOIDCClaimRules は、テナントの属性定義に照らしてクレームの規則を検査する。
+func (d Deps) checkOIDCClaimRules(ctx context.Context, tenantID string, req updateOIDCRequest) error {
+	if req.Rules == nil {
+		return nil
+	}
+	if err := oauthdomain.ValidateEntitlementClaimRules(*req.Rules); err != nil {
+		return &claimRulesRefusal{err}
+	}
+	defs, err := d.resolveClaimAttributeDefs(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if err := claimdomain.ValidateClaimReleaseRules(*req.Rules, defs); err != nil {
+		return &claimRulesRefusal{err}
+	}
+	return nil
+}
+
+// applyOIDCConfig は、app のクライアントの設定とクレームを保存し、変更のイベントを発行する。
+// checkCurrent は、固定したクライアントの変更前の値に対して呼ぶ。
+func (d Deps) applyOIDCConfig(
+	ctx context.Context, actorUserID string, app *appdomain.Application, req updateOIDCRequest,
+	checkCurrent func(*oauthdomain.OAuth2Client) error,
+) error {
+	clientID := bindingKeyOf(app, appdomain.ApplicationProtocolOIDC)
 	if _, err := d.Clients.Update(ctx, clientports.UpdateAdminOAuth2ClientInput{
-		ActorUserID: actor.ID, ClientID: clientID,
+		ActorUserID: actorUserID, ClientID: clientID,
 		CheckCurrent: func(client *oauthdomain.OAuth2Client) error {
+			if checkCurrent != nil {
+				if err := checkCurrent(client); err != nil {
+					return err
+				}
+			}
 			if client.MetadataDocument {
 				for name, value := range req.fields {
 					if !strings.EqualFold(name, "scope") && string(value) != "null" {
@@ -528,31 +568,24 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		McpEntitlementResourceIDs: req.McpEntitlementResourceIDs,
 		Now:                       clock.Now(),
 	}); err != nil {
-		if errors.Is(err, errCIMDScopeOnly) {
-			return r.Status400(c, contract.Problem("invalid_request", "Only scope can be updated for a client ID metadata document."))
-		}
-		if invalid, ok := invalidClientMetadata(err); ok {
-			return r.Status400(c, invalid)
-		}
 		return err
 	}
 	if req.SubSourceAttribute != nil || req.Rules != nil {
 		now := clock.Now()
-		if err := d.Clients.UpdateClaims(ctx, tenantID, clientID, clientports.ClientClaimUpdate{
+		if err := d.Clients.UpdateClaims(ctx, app.TenantID, clientID, clientports.ClientClaimUpdate{
 			SubSourceAttribute: req.SubSourceAttribute, Rules: req.Rules, Now: now,
 		}); err != nil {
-			if errors.Is(err, clientports.ErrCatalogClientNotFound) {
-				return r.Status404(c, contract.Problem("not_found", "The client does not exist."))
-			}
 			return err
 		}
 		d.Emit(&appdomain.ApplicationClaimMappingUpdated{
-			At: now, TenantID: tenantID, ActorUserID: actor.ID, ApplicationID: app.ID, Protocol: string(appdomain.ApplicationProtocolOIDC),
+			At: now, TenantID: app.TenantID, ActorUserID: actorUserID, ApplicationID: app.ID, Protocol: string(appdomain.ApplicationProtocolOIDC),
 		})
 	}
-	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), clock.Now())
-	return r.Status204(c, contract.NoContent())
+	d.emitProtocolConfigUpdated(app.TenantID, actorUserID, app.ID, req.specifiedFields(), clock.Now())
+	return nil
 }
+
+const cimdScopeOnlyDetail = "Only scope can be updated for a client ID metadata document."
 
 var errCIMDScopeOnly = errors.New("only scope can be updated for a client ID metadata document")
 

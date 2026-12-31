@@ -46,6 +46,7 @@ func TestApplicationAdminOperationsAnswerAnotherTenantsApplicationAsMissing(t *t
 		{"DeleteAdminApplication", http.MethodDelete, "", nil},
 		{"DeleteApplicationIcon", http.MethodDelete, "/icon", nil},
 		{"UpdateApplicationOidcConfig", http.MethodPatch, "/oidc", map[string]any{"redirect_uris": []string{"https://attacker.example/cb"}}},
+		{"UpdateOidcApplicationSettings", http.MethodPatch, "/oidc-settings", map[string]any{"application": map[string]any{"name": "taken over"}, "oidc": map[string]any{"scope": "openid"}}},
 		{"RotateApplicationClientSecret", http.MethodPost, "/oidc/rotate-secret", map[string]any{"grace_days": 7}},
 		{"IssueApplicationClientSecret", http.MethodPost, "/oidc/client-secrets", map[string]any{"expires_in_days": 90}},
 		{"RevokeApplicationClientSecret", http.MethodDelete, "/oidc/client-secrets/" + credentialID, nil},

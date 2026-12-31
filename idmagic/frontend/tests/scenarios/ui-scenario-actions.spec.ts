@@ -688,9 +688,19 @@ test('admin application lifecycle and agent credential binding work from the bro
       })()`),
     )
     expect(clientID).not.toBe('')
+    // 名前（Application）とスコープ（クライアント）を一度の保存で変え、詳細が両方を示す（REQ-APPLICATION-024）。
+    await clickLinkByText(view, adminApplicationsDictionary.en.edit)
+    await waitForUrl(view, /\/admin\/applications\/[^/]+\/edit$/)
+    await setInputValue(view, '#edit-name', `${appName} renamed`)
+    await setInputValue(view, '#edit-scope', 'openid email')
+    await clickEnabledButtonByText(view, adminApplicationsDictionary.en.save)
+    await waitForUrl(view, /\/admin\/applications\/(?!new$)[^/]+$/)
+    await waitForText(view, `${appName} renamed`)
+
     await clickLinkByText(view, adminApplicationsDictionary.en.edit)
     await waitForUrl(view, /\/admin\/applications\/[^/]+\/edit$/)
     await waitForText(view, demo.username)
+    expect(await view.evaluate(`document.querySelector('#edit-scope')?.value`)).toBe('openid email')
     await chooseSearchOption(
       view,
       adminApplicationsDictionary.en.selectUserFieldLabel,

@@ -508,6 +508,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Clients:              d.OAuth2.ClientAdministration(d.Emit, d.Tenancy.QuotaRepo),
 		DeleteClientBindings: d.IdManagement.DeleteClientBindings,
 		ClientRepo:           d.OAuth2.ClientRepo,
+		OIDCSettings:         applicationcatalog.OIDCSettingsTransaction(d.Application.InTransaction, oauth2.ClientAdministrationInTx),
 		RelyingParties:       d.WsFederation.RelyingPartyAdministration(),
 		ServiceProviders:     d.Saml.ServiceProviderAdministration(),
 		ProvisioningNotifier: d.Application.ProvisioningNotifier,

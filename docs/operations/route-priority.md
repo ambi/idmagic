@@ -127,7 +127,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：232
+経路の数：233
 
 | 経路 | メソッド |
 | --- | --- |
@@ -198,6 +198,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/applications/{id}/categories` | PUT |
 | `/api/admin/v1/applications/{id}/icon` | DELETE, POST |
 | `/api/admin/v1/applications/{id}/oidc` | PATCH |
+| `/api/admin/v1/applications/{id}/oidc-settings` | PATCH |
 | `/api/admin/v1/applications/{id}/oidc/client-secrets` | POST |
 | `/api/admin/v1/applications/{id}/oidc/client-secrets/{credential_id}` | DELETE |
 | `/api/admin/v1/applications/{id}/oidc/rotate-secret` | POST |

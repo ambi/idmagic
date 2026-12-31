@@ -50,7 +50,7 @@ var rolePermissionInterfaces = map[string][]string{
 	"AdminGroupsRead":                      {"ListGroups", "GetGroup", "ListUserGroups"},
 	"AdminGroupsWrite":                     {"CreateGroup", "UpdateGroup", "DeleteGroup", "AddGroupMember", "RemoveGroupMember"},
 	"AdminAgentsManage":                    {"ListAgents", "GetAgent", "RegisterAgent", "UpdateAgent", "DisableAgent", "EnableAgent", "KillAgent", "DeleteAgent", "BindAgentCredential", "UnbindAgentCredential"},
-	"AdminApplicationsManage":              {"ListAdminApplications", "GetAdminApplication", "CreateAdminApplication", "RegisterMicrosoft365Application", "UpdateAdminApplication", "DeleteAdminApplication", "UpdateApplicationOidcConfig", "UpdateApplicationWsFedConfig", "UpdateApplicationSamlConfig"},
+	"AdminApplicationsManage":              {"ListAdminApplications", "GetAdminApplication", "CreateAdminApplication", "RegisterMicrosoft365Application", "UpdateAdminApplication", "DeleteAdminApplication", "UpdateApplicationOidcConfig", "UpdateOidcApplicationSettings", "UpdateApplicationWsFedConfig", "UpdateApplicationSamlConfig"},
 	"AdminApplicationAssignmentsManage":    {"ListApplicationAssignments", "AssignApplication", "UnassignApplication", "RegisterMicrosoft365Application"},
 	"AdminApplicationPoliciesManage":       {"GetAppSignInPolicy", "UpdateAppSignInPolicy"},
 	"AdminTenantDefaultSignInPolicyManage": {"GetTenantDefaultSignInPolicy", "UpdateTenantDefaultSignInPolicy"},

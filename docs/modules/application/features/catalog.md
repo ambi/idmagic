@@ -166,6 +166,20 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - AuthnRequest の署名を必須にしたのに検証できる証明書がない SAML の設定を指定された場合、Application は、400 と `invalid_request` で拒否し、設定を変えない。
 - **例**：EX-APPLICATION-005-01、EX-APPLICATION-005-02
 
+#### REQ-APPLICATION-024 管理者は OIDC アプリケーションの基本情報と OIDC 設定を一度の保存で更新できる
+
+- 管理者が OIDC のアプリケーションの基本情報（名前、状態、起動の URL）と OIDC 設定を一つの要求で更新したとき、Application は、両方を一つの確定で保存し、更新後の詳細とその `ETag` を返す。
+- 更新が確定したとき、Application は、変わった基本情報の項目と、指定した OIDC 設定の項目のイベントを、別々の更新と同じ種類で発行する。
+- 片方だけを指定したとき、Application は、指定した側だけを変える。
+- 基本情報か OIDC 設定のどちらかが検証で拒否された場合、Application は、400 と `invalid_request` で拒否し、両方の保存済みの値を保ち、イベントを発行しない。
+- 原因の項目を特定できる検証で拒否する場合、Application は、応答の `fields` に、その項目の要求の中の位置を示す。
+- `If-Match` が、アプリケーションの詳細の現在の `ETag` と一致しない場合、Application は、412 と `precondition_failed` で拒否し、両方の保存済みの値を保ち、イベントを発行しない。
+- OIDC 以外のアプリケーションを指定された場合、Application は、400 と `invalid_request` で拒否する。
+- 管理者が編集画面で保存に失敗したとき、Application は、管理画面に入力を残し、原因の欄または編集の競合を示す。
+- 管理者が基本情報や OIDC 設定と一緒にアイコンの変更を保存し、アイコンの変更だけが失敗したとき、Application は、管理画面に、ほかの変更は保存済みであることとアイコンの変更が失敗したことを示す。
+- **判断**：対象は、CIMD とサービスを含む、OIDC のクライアントを関連付けたすべてのアプリケーションとする。CIMD で変えられる OIDC 設定は、REQ-APPLICATION-005 と同じく `scope` だけである。
+- **判断**：条件付きの更新には、新しいバージョン番号ではなく、詳細の `ETag` を使う。詳細は基本情報と OIDC 設定の両方を含むので、どちらが変わっていても一致しない。
+
 #### REQ-APPLICATION-006 管理者は Application ごとに公開するクレームを制限できる
 
 - 管理者がアプリケーションのクレームの公開の規則を保存したとき、Application は、そのアプリケーションの規則だけを置き換え、`ApplicationClaimMappingUpdated` を発行する。
