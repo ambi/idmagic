@@ -159,7 +159,7 @@ func (d Deps) startLinking(c *echo.Context) error {
 // 戻ったときにその User へ外部の ID を連携する。
 func (d Deps) redirectToProvider(c *echo.Context, providerID, returnTo, linkUserID string) error {
 	connection, err := d.Broker.Connections.Find(c.Request().Context(), support.RequestTenantID(c), providerID)
-	if err != nil || connection == nil {
+	if err != nil || connection == nil || !connection.Active() {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The identity provider is unavailable.")
 	}
 	callbackPath := "/api/auth/federation/oidc/callback"
