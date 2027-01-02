@@ -88,6 +88,30 @@
 - But 同一 JobKind に複数の異なるレーンが重複登録されようとした
 - Then `worker` の起動処理が重複登録を検出して起動を失敗させる
 
+## Rule: REQ-JOBS-016 単一テナントの滞留は、同じレーンの他テナントの取得を妨げない
+
+### Example: EX-JOBS-016-01 滞留しているテナントより後に投入した他テナントのジョブを取得する
+
+- Given テナント "tenant-a" の Job が、`worker` の並行数を超えて `bulk` レーンに滞留し、すべての枠で実行中である
+- And テナント "tenant-b" の Job を、"tenant-a" のどの Job より後に `bulk` レーンへ投入する
+- When "tenant-a" の Job が一つ終わり、枠が一つ空く
+- Then `worker` は "tenant-b" の Job を取得する
+- Then "tenant-a" の滞留は `queued` のまま残る
+
+### Example: EX-JOBS-016-02 取得できるジョブを持つテナントが一つだけである
+
+- Given テナント "tenant-a" の Job だけが `bulk` レーンに 5 件 `queued` である
+- When `worker` が 4 件の空いた枠で取得する
+- Then "tenant-a" の Job を `run_at` の古い順に 4 件取得する
+
+### Example: EX-JOBS-016-03 リースの切れたジョブとほかのレーンのジョブは実行中に数えない
+
+- Given テナント "tenant-a" に、リースの期限を過ぎた `bulk` レーンの Job と、`default` レーンで実行中の Job がある
+- And テナント "tenant-b" に、`bulk` レーンで実行中の Job が一つある
+- And 両方のテナントの Job が `bulk` レーンに `queued` で、"tenant-b" の Job の `run_at` のほうが古い
+- When `worker` が `bulk` レーンの空いた枠一つで取得する
+- Then `worker` は "tenant-a" の Job を取得する
+
 ## Rule: REQ-JOBS-011 レーンのカラムを省略したレコードは `default` レーンで補完され取得対象になる
 
 ### Example: EX-JOBS-011-01 通常経路

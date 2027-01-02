@@ -79,7 +79,9 @@ type JobRepository interface {
 	// run_at <= now (transitions to StatusRunning), or already StatusRunning
 	// with an expired lease from a crashed/drained worker (status unchanged,
 	// re-leased to workerID). Jobs outside lane are never selected (
-	// lane isolation). Each claimed Job's Attempts is incremented by 1 as part
+	// lane isolation). Within lane, free slots go one at a time to the tenant
+	// with the fewest unexpired leases, oldest run_at first among equals
+	// (REQ-JOBS-016). Each claimed Job's Attempts is incremented by 1 as part
 	// of the claim, so the returned Job's Attempts is the attempt number now
 	// starting (JobStarted's Attempt payload).
 	ClaimBatch(ctx context.Context, workerID string, lane jobsdomain.ExecutionLane, batchSize int, leaseDuration time.Duration, now time.Time) ([]*jobsdomain.Job, error)

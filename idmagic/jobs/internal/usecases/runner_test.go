@@ -856,3 +856,76 @@ func TestRunner_ReclaimsAfterWorkerCrash(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// 全枠と滞留を一つのテナントで埋めてから、別のテナントの Job を最後に投入し、枠を一つだけ空ける。
+//
+//spec:covers EX-JOBS-016-01: 一つのテナントが並行数を超えて滞留していても、空いた枠は後から投入した他テナントの Job に渡り、滞留は queued のまま残る。
+func TestRunner_ATenantsBacklogDoesNotStarveOtherTenants(t *testing.T) {
+	repo := newJobRepository(t)
+	handlers := jobsusecases.NewHandlerRegistry()
+	const concurrency = 2
+	started := make(chan string, 10)
+	release := make(chan struct{})
+	handlers.Register(jobsdomain.KindUserImportPreview, func(ctx context.Context, job *jobsdomain.Job) (json.RawMessage, error) {
+		started <- job.TenantID
+		select {
+		case <-release:
+			return json.RawMessage(`{}`), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	enqueue := func(tenantID string) {
+		t.Helper()
+		if _, err := jobsusecases.Enqueue(context.Background(), jobsusecases.EnqueueDeps{Repo: repo}, jobsports.EnqueueInput{
+			TenantID: tenantID, Kind: jobsdomain.KindUserImportPreview, Params: json.RawMessage(`{}`),
+		}, pgtest.Now()); err != nil {
+			t.Fatalf("Enqueue() error = %v", err)
+		}
+	}
+	nextStarted := func() string {
+		t.Helper()
+		select {
+		case tenantID := <-started:
+			return tenantID
+		case <-time.After(5 * time.Second):
+			t.Fatal("空いた枠で Job が始まらなかった")
+			return ""
+		}
+	}
+	for range concurrency + 3 {
+		enqueue(tenantA)
+	}
+
+	runner := jobsusecases.NewRunner(
+		jobsusecases.RunnerConfig{WorkerID: "bulk-worker", Lane: jobsdomain.LaneBulk, PollInterval: 5 * time.Millisecond, LeaseDuration: time.Minute, Concurrency: concurrency},
+		jobsusecases.RunnerDeps{Repo: repo, Handlers: handlers},
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- runner.Run(ctx) }()
+	defer func() {
+		cancel()
+		close(release)
+		<-done
+	}()
+	for range concurrency {
+		if got := nextStarted(); got != tenantA {
+			t.Fatalf("始まった Job のテナント = %q, want %q", got, tenantA)
+		}
+	}
+	enqueue(tenantB)
+
+	release <- struct{}{}
+	if got := nextStarted(); got != tenantB {
+		t.Fatalf("空いた枠で始まった Job のテナント = %q, want %q", got, tenantB)
+	}
+	depths, err := repo.LaneDepths(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := jobsports.LaneDepth{Lane: jobsdomain.LaneBulk, Queued: 3, Running: concurrency}
+	if len(depths) != 1 || depths[0] != want {
+		t.Fatalf("LaneDepths() = %+v, want [%+v]", depths, want)
+	}
+}

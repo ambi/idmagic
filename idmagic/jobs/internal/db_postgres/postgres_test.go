@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -712,4 +713,117 @@ func TestListForAdmin(t *testing.T) {
 			t.Fatalf("err = %v, want ErrAdminJobFilterUnscoped", err)
 		}
 	})
+}
+
+// enqueueInLane は runAt に取得できるようになるジョブを lane へ投入する。
+func enqueueInLane(t *testing.T, r *postgres.JobRepository, tenantID string, lane jobsdomain.ExecutionLane, runAt time.Time) string {
+	t.Helper()
+	job, _, err := r.Enqueue(context.Background(), jobsports.EnqueueInput{
+		TenantID: tenantID, Kind: jobsdomain.KindNoopEcho, Lane: lane, Params: json.RawMessage(`{}`),
+		MaxAttempts: jobsdomain.DefaultMaxAttempts, Now: runAt, RunAt: runAt,
+	})
+	if err != nil {
+		t.Fatalf("Enqueue() error = %v", err)
+	}
+	return job.ID
+}
+
+func claimBulk(t *testing.T, r *postgres.JobRepository, slots int, lease time.Duration, now time.Time) []string {
+	t.Helper()
+	claimed, err := r.ClaimBatch(context.Background(), "worker-1", jobsdomain.LaneBulk, slots, lease, now)
+	if err != nil {
+		t.Fatalf("ClaimBatch() error = %v", err)
+	}
+	ids := make([]string, 0, len(claimed))
+	for _, job := range claimed {
+		ids = append(ids, job.ID)
+	}
+	return ids
+}
+
+func assertClaimed(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("取得したジョブ = %v, want %v", got, want)
+	}
+}
+
+// 一度の取得でも、滞留の古さではなくテナントごとの件数で枠を分ける。
+//
+//spec:covers REQ-JOBS-016: 空いた枠を一つずつ、実行中が最も少ないテナントへ割り当て、残りの枠は滞留しているテナントへ run_at の古い順に割り当てる。
+func TestClaimBatch_SharesFreeSlotsAmongTenants(t *testing.T) {
+	pool := pgtest.Require(t)
+	resetJobsTable(t, pool)
+	noisy, quiet := pgfixtures.SeedTenant(t, pool).ID, pgfixtures.SeedTenant(t, pool).ID
+	r := &postgres.JobRepository{Pool: pool}
+	now := pgtest.Now()
+	var backlog []string
+	for i := range 6 {
+		backlog = append(backlog, enqueueInLane(t, r, noisy, jobsdomain.LaneBulk, now.Add(time.Duration(i-10)*time.Minute)))
+	}
+	late := enqueueInLane(t, r, quiet, jobsdomain.LaneBulk, now)
+
+	assertClaimed(t, claimBulk(t, r, 4, time.Minute, now), backlog[0], backlog[1], backlog[2], late)
+}
+
+// 実行中の件数が差を持つ間は、後から投入したテナントが続けて枠を得る。
+//
+//spec:covers REQ-JOBS-016: 前の取得で実行中になった件数を次の取得で数え、実行中の少ないテナントへ複数の枠を続けて割り当てる。
+func TestClaimBatch_CountsRunningJobsPerTenant(t *testing.T) {
+	pool := pgtest.Require(t)
+	resetJobsTable(t, pool)
+	noisy, quiet := pgfixtures.SeedTenant(t, pool).ID, pgfixtures.SeedTenant(t, pool).ID
+	r := &postgres.JobRepository{Pool: pool}
+	now := pgtest.Now()
+	for i := range 6 {
+		enqueueInLane(t, r, noisy, jobsdomain.LaneBulk, now.Add(time.Duration(i-10)*time.Minute))
+	}
+	if got := claimBulk(t, r, 3, time.Hour, now); len(got) != 3 {
+		t.Fatalf("実行中にしたジョブ = %d 件, want 3", len(got))
+	}
+	first := enqueueInLane(t, r, quiet, jobsdomain.LaneBulk, now)
+	second := enqueueInLane(t, r, quiet, jobsdomain.LaneBulk, now)
+
+	assertClaimed(t, claimBulk(t, r, 2, time.Hour, now), first, second)
+}
+
+//spec:covers EX-JOBS-016-02: 取得できるジョブを持つテナントが一つなら、空いた枠のすべてで run_at の古い順に取得する。
+func TestClaimBatch_GivesEverySlotToTheOnlyTenant(t *testing.T) {
+	pool := pgtest.Require(t)
+	resetJobsTable(t, pool)
+	tenantID := pgfixtures.SeedTenant(t, pool).ID
+	r := &postgres.JobRepository{Pool: pool}
+	now := pgtest.Now()
+	// 投入の順と run_at の順を逆にして、取得が run_at に従うことを確かめる。
+	var newestFirst []string
+	for i := range 5 {
+		newestFirst = append(newestFirst, enqueueInLane(t, r, tenantID, jobsdomain.LaneBulk, now.Add(-time.Duration(i)*time.Minute)))
+	}
+
+	assertClaimed(t, claimBulk(t, r, 4, time.Minute, now), newestFirst[1:]...)
+}
+
+//spec:covers EX-JOBS-016-03: リースの切れたジョブとほかのレーンで実行中のジョブを数えず、同じレーンで実行中のジョブがあるテナントを後にする。
+func TestClaimBatch_CountsOnlyLiveLeasesInTheLane(t *testing.T) {
+	pool := pgtest.Require(t)
+	resetJobsTable(t, pool)
+	tenantA, tenantB := pgfixtures.SeedTenant(t, pool).ID, pgfixtures.SeedTenant(t, pool).ID
+	r := &postgres.JobRepository{Pool: pool}
+	now := pgtest.Now()
+	past := now.Add(-time.Hour)
+	expired := enqueueInLane(t, r, tenantA, jobsdomain.LaneBulk, past)
+	assertClaimed(t, claimBulk(t, r, 1, time.Minute, past), expired)
+	enqueueInLane(t, r, tenantA, jobsdomain.LaneDefault, past)
+	if claimed, err := r.ClaimBatch(context.Background(), "worker-1", jobsdomain.LaneDefault, 1, 2*time.Hour, past); err != nil || len(claimed) != 1 {
+		t.Fatalf("ClaimBatch(default) = %v, %v", claimed, err)
+	}
+	running := enqueueInLane(t, r, tenantB, jobsdomain.LaneBulk, past)
+	// tenantA のリースはまだ切れていない時刻に、tenantB のジョブだけを実行中にする。
+	assertClaimed(t, claimBulk(t, r, 1, 2*time.Hour, past), running)
+	enqueueInLane(t, r, tenantB, jobsdomain.LaneBulk, now.Add(-2*time.Hour))
+	enqueueInLane(t, r, tenantA, jobsdomain.LaneBulk, now)
+
+	assertClaimed(t, claimBulk(t, r, 1, time.Minute, now), expired)
 }
