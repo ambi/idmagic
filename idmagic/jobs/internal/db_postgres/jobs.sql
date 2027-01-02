@@ -21,13 +21,34 @@ WHERE tenant_id = $1 AND dedup_key = $2 AND status IN ('queued', 'running');
 -- a new attempt without changing its status), restricted to a single lane
 -- (lane isolation: a lane's worker never claims another lane's backlog).
 -- Both cases increment attempts.
-WITH claimable AS (
-    SELECT id FROM jobs
-    WHERE jobs.lane = $2
-      AND ((status = 'queued' AND run_at <= $1)
-       OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at < $1))
-    ORDER BY run_at
-    FOR UPDATE SKIP LOCKED
+--
+-- Free slots go to the tenant with the fewest live leases in the lane
+-- (REQ-JOBS-016): share is the number of jobs the tenant would be running once
+-- this candidate is claimed, so ordering by it deals the slots out one at a time.
+-- claimable repeats the claimable condition because, after a concurrent claim
+-- commits, PostgreSQL rechecks only the locked row's own predicates, not ranked.
+WITH active AS (
+    SELECT leased.tenant_id, count(*) AS running FROM jobs AS leased
+    WHERE leased.lane = $2 AND leased.status = 'running' AND leased.lease_expires_at >= $1
+    GROUP BY leased.tenant_id
+), ranked AS (
+    SELECT candidate.id,
+        COALESCE(active.running, 0) + row_number() OVER (
+            PARTITION BY candidate.tenant_id ORDER BY candidate.run_at, candidate.id
+        ) AS share
+    FROM jobs AS candidate
+    LEFT JOIN active ON active.tenant_id = candidate.tenant_id
+    WHERE candidate.lane = $2
+      AND ((candidate.status = 'queued' AND candidate.run_at <= $1)
+       OR (candidate.status = 'running' AND candidate.lease_expires_at < $1))
+), claimable AS (
+    SELECT due.id FROM jobs AS due
+    JOIN ranked ON ranked.id = due.id
+    WHERE due.lane = $2
+      AND ((due.status = 'queued' AND due.run_at <= $1)
+       OR (due.status = 'running' AND due.lease_expires_at < $1))
+    ORDER BY ranked.share, due.run_at, due.id
+    FOR UPDATE OF due SKIP LOCKED
     LIMIT $3
 )
 UPDATE jobs SET

@@ -17,6 +17,12 @@ type Querier interface {
 	// a new attempt without changing its status), restricted to a single lane
 	// (lane isolation: a lane's worker never claims another lane's backlog).
 	// Both cases increment attempts.
+	//
+	// Free slots go to the tenant with the fewest live leases in the lane
+	// (REQ-JOBS-016): share is the number of jobs the tenant would be running once
+	// this candidate is claimed, so ordering by it deals the slots out one at a time.
+	// claimable repeats the claimable condition because, after a concurrent claim
+	// commits, PostgreSQL rechecks only the locked row's own predicates, not ranked.
 	ClaimJobs(ctx context.Context, arg ClaimJobsParams) ([]*Job, error)
 	CompleteJob(ctx context.Context, arg CompleteJobParams) (*Job, error)
 	// $4 (next_status) is 'queued' (retry) or 'failed' (dead-letter), decided by the

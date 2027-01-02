@@ -155,7 +155,7 @@ LINDDUN は併用しない。Linking、Detecting、Unawareness は、主体を�
 | THREAT-019 | Elevation of privilege | 非同期の実行が処理の途中で別テナントの範囲へ到達する | Jobs | REQ-JOBS-006、[認可設計：テナント境界](authorization.md#テナント境界) | `covered` |
 | THREAT-020 | Spoofing | 他テナントの署名鍵で発行したトークンが受理される | SigningKeys, OAuth2 | REQ-SIGNINGKEYS-004、REQ-OAUTH2-034 | `covered` |
 | THREAT-021 | Elevation of privilege | 他テナントのワークロード信頼設定を使って資格情報を得る | WorkloadIdentity | REQ-WORKLOADIDENTITY-007、REQ-WORKLOADIDENTITY-009 | `covered` |
-| THREAT-022 | Denial of service | 単一テナントの投入がレーンを占め、他テナントの非同期処理が滞る | Jobs, Tenancy | REQ-JOBS-009 | `planned` |
+| THREAT-022 | Denial of service | 単一テナントの投入がレーンを占め、他テナントの非同期処理が滞る | Jobs, Tenancy | REQ-JOBS-016、REQ-TENANCY-036 | `covered` |
 | THREAT-023 | Information disclosure | 管理者が別テナントの監査記録を検索し、別所有者や別範囲の監査成果物を取得できる | Audit | REQ-AUDIT-001、REQ-AUDIT-011、[認可設計：テナント境界](authorization.md#テナント境界)。成果物の各操作で現在の権限、所有者、範囲を照合し、成功状態と期限を検査する | `covered` |
 
 ## 主体と権限
@@ -290,7 +290,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-069 | Tampering | ログアウトトークンを再生し、任意のセッションを落とす | OAuth2 | OIDC-BACKCHANNEL-REPLAY、OIDC-BACKCHANNEL-LOGOUT-TOKEN、REQ-OAUTH2-025 | `covered` |
 | THREAT-070 | Tampering | 署名のない、または検証されないセキュリティイベントが受信側で信じられる | SharedSignals | RFC8417-SET-SIGNED、RFC8417-SET-VERIFY | `covered` |
 | THREAT-071 | Information disclosure | ジョブの入出力に混ざった個人データやシークレットが管理 API から出る | Jobs | REQ-JOBS-014、[Jobs の設計判断：管理 API を参照と取り消しに限る](../../modules/jobs/decisions.md#管理-api-を参照と取り消しに限る) | `covered` |
-| THREAT-072 | Denial of service | 下流の障害が実行枠を占有し、同じレーンの他の非同期処理を止める | Jobs, Provisioning | REQ-JOBS-005、REQ-JOBS-009 | `planned` |
+| THREAT-072 | Denial of service | 下流の障害が実行枠を占有し、同じレーンの他の非同期処理を止める | Jobs, Provisioning | REQ-JOBS-005、REQ-JOBS-009、REQ-JOBS-016 | `planned` |
 | THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | UpstreamOAuth | REQ-UPSTREAMOAUTH-016、REQ-MCPGATEWAY-004、REQ-UPSTREAMOAUTH-015 | `covered` |
 | THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-009、REQ-UPSTREAMOAUTH-010 | `covered` |
 | THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | UpstreamOAuth, OAuth2 | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-005、REQ-MCPGATEWAY-036: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
